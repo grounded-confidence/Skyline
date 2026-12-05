@@ -1,0 +1,18 @@
+# Build output (tracked only in GitHub Releases, ignored in source repo)
+main.js
+*.js.map
+
+# Dependencies
+node_modules/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Obsidian local plugin data
+data.json
+
+# Test coverage
+coverage/
