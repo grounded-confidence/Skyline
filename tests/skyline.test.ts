@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildBoardModel, buildCellGroupTree, compareItems } from "../src/boardBuilder";
-import { normalizeFolderPath, parseNoteEntry, resolvePathHierarchy } from "../src/parser";
+import {
+	extractCustomProperties,
+	normalizeFolderPath,
+	parseNoteEntry,
+	resolvePathHierarchy,
+	stripFrontmatter,
+} from "../src/parser";
 import { DEFAULT_SETTINGS, NEEDS_ATTENTION_COLUMN, RawNoteEntry, SkylineSettings } from "../src/types";
 
 const baseSettings: SkylineSettings = {
@@ -108,6 +114,41 @@ describe("Frontmatter parsing", () => {
 		expect(parsed?.estimate).toBe("3h");
 		expect(parsed?.subtasksDone).toBe(2);
 		expect(parsed?.subtasksTotal).toBe(4);
+	});
+
+	it("merges inline #tags with frontmatter tags and extracts custom user properties", () => {
+		const entry: RawNoteEntry = {
+			path: "Skyline/Clothing Designs/SelfLess.md",
+			basename: "SelfLess",
+			frontmatter: {
+				status: "Inbox",
+				priority: "low",
+				tags: ["streetwear"],
+				fabric: "Heavyweight cotton",
+				gsm: 320,
+				aliases: ["SL-01"],
+			},
+			inlineTags: ["#streetwear", "#summer-drop"],
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+
+		const parsed = parseNoteEntry(entry, baseSettings);
+		expect(parsed).not.toBeNull();
+		expect(parsed?.tags).toEqual(["streetwear", "summer-drop"]);
+		expect(parsed?.customProperties).toEqual([
+			{ key: "fabric", value: "Heavyweight cotton" },
+			{ key: "gsm", value: "320" },
+		]);
+		expect(extractCustomProperties({ status: "Inbox", cssclasses: ["wide"] })).toEqual([]);
+	});
+
+	it("strips YAML frontmatter cleanly when rendering card note content", () => {
+		const raw = "---\r\nstatus: Inbox\r\npriority: low\r\n---\r\n\r\n## Sketch notes\r\n- [ ] Front print";
+		expect(stripFrontmatter(raw)).toBe("## Sketch notes\n- [ ] Front print");
+		expect(stripFrontmatter("Plain body without frontmatter")).toBe(
+			"Plain body without frontmatter"
+		);
 	});
 });
 

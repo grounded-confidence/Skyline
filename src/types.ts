@@ -17,6 +17,8 @@ export interface SkylineSettings {
 	defaultPriority: Priority;
 	/** Whether notes with a `status` outside `rootFolder` should appear in the Unassigned row. */
 	includeOutsideRootInUnassigned: boolean;
+	/** Whether cards display rendered Markdown note content in addition to title and properties. */
+	showNoteContent: boolean;
 	/** Persisted collapsed row keys. */
 	collapsedRows: string[];
 	/** Persisted collapsed group keys (`rowKey::column::groupPath`). */
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
 	completeColumn: "Archive",
 	defaultPriority: "medium",
 	includeOutsideRootInUnassigned: false,
+	showNoteContent: false,
 	collapsedRows: [],
 	collapsedGroups: [],
 };
@@ -38,10 +41,17 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
  * Raw metadata extracted for a single Markdown file from Obsidian's MetadataCache,
  * kept decoupled from Obsidian classes so pure functions can be unit-tested directly.
  */
+export interface CustomProperty {
+	key: string;
+	value: string;
+}
+
 export interface RawNoteEntry {
 	path: string;
 	basename: string;
 	frontmatter?: Record<string, unknown>;
+	/** Inline `#tags` extracted from the Markdown body via Obsidian's MetadataCache */
+	inlineTags?: string[];
 	subtasksTotal: number;
 	subtasksDone: number;
 }
@@ -77,6 +87,8 @@ export interface SkylineItem {
 	subtasksTotal: number;
 	/** Checked Markdown checklist items in the note body */
 	subtasksDone: number;
+	/** Additional user-defined frontmatter properties (key/value pairs) */
+	customProperties: CustomProperty[];
 }
 
 export interface GroupTreeNode {

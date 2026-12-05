@@ -48,6 +48,20 @@ export class SkylineSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
+			.setName("Show note content on cards")
+			.setDesc(
+				"Display the Markdown body of each note on board cards (can also be toggled directly from the Skyline toolbar)."
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.showNoteContent)
+					.onChange(async (value) => {
+						this.plugin.settings.showNoteContent = value;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
 			.setName("Default priority")
 			.setDesc("Priority pre-selected when adding new items.")
 			.addDropdown((dropdown) =>

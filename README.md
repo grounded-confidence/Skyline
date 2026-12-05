@@ -74,6 +74,8 @@ Standard Markdown note body and checklists:
 ## Features
 
 - **Single-page swimlane board**: View all projects, lists, and workflow stages together.
+- **Comprehensive card properties**: Displays explicit priority pills (`High`, `Medium`, `Low`), `start` and `due` dates (with overdue/today highlights), effort `estimate`, checklist progress (`done/total`), `completed` date, frontmatter + inline `#tags`, and any custom Obsidian properties you add to a note.
+- **Note content toggle (`Content: Off / On`)**: Switch the entire board between compact **title + properties** cards and rich **rendered Markdown note bodies** directly from the toolbar (or peek at an individual card's content anytime).
 - **Collapsible nested group trees**: Subfolders appear automatically inside cells when they hold cards in that stage, complete with subtree counts and remembered collapse states.
 - **Desktop drag-and-drop & mobile tap-to-move**:
   - Drag cards across stages (updates frontmatter `status` while preserving folder group), onto a group header (moves file into that group), or across project rows.
@@ -95,8 +97,9 @@ Standard Markdown note body and checklists:
 Open the board from the **left ribbon Skyline icon** (`Open Skyline board`) or via the Command Palette (`Ctrl/Cmd + P`):
 
 - `Skyline: Open board` — Open or focus the Skyline board tab.
-- `Skyline: Quick add item` — Capture a new note into any project, group, and stage.
+- `Skyline: Quick add item` — Capture a new note into any project, group, and stage (with optional dates, tags, estimate, and Markdown body).
 - `Skyline: New project or list` — Create a new top-level folder under your Skyline root folder.
+- `Skyline: Toggle note content on cards` — Switch between showing rendered Markdown note content or just title and properties.
 
 ### Card Ordering
 

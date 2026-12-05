@@ -1,4 +1,21 @@
-import { Priority, RawNoteEntry, SkylineItem, SkylineSettings } from "./types";
+import { CustomProperty, Priority, RawNoteEntry, SkylineItem, SkylineSettings } from "./types";
+
+const RESERVED_FRONTMATTER_KEYS = new Set([
+	"status",
+	"priority",
+	"start",
+	"due",
+	"tags",
+	"tag",
+	"estimate",
+	"completed",
+	"archived",
+	"position",
+	"aliases",
+	"alias",
+	"cssclasses",
+	"cssclass",
+]);
 
 /**
  * Normalizes a vault folder path by stripping leading/trailing slashes and collapsing repeats.
@@ -115,6 +132,51 @@ export function normalizeStringField(raw: unknown): string | null {
 	return null;
 }
 
+export function extractCustomProperties(fm: Record<string, unknown>): CustomProperty[] {
+	const result: CustomProperty[] = [];
+	for (const [key, raw] of Object.entries(fm)) {
+		if (RESERVED_FRONTMATTER_KEYS.has(key.toLowerCase())) continue;
+		if (raw === null || raw === undefined || raw === "") continue;
+
+		if (typeof raw === "string") {
+			const trimmed = raw.trim();
+			if (trimmed.length > 0) result.push({ key, value: trimmed });
+		} else if (typeof raw === "number" || typeof raw === "boolean") {
+			result.push({ key, value: String(raw) });
+		} else if (raw instanceof Date && !isNaN(raw.getTime())) {
+			result.push({ key, value: raw.toISOString().slice(0, 10) });
+		} else if (Array.isArray(raw)) {
+			const formatted = raw
+				.map((v) => (v === null || v === undefined ? "" : String(v).trim()))
+				.filter((v) => v.length > 0)
+				.join(", ");
+			if (formatted.length > 0) result.push({ key, value: formatted });
+		}
+	}
+	return result;
+}
+
+/**
+ * Strips a leading YAML frontmatter block (`--- ... ---`) from raw Markdown content
+ * so only the note body is rendered inside card previews.
+ */
+export function stripFrontmatter(markdown: string): string {
+	const normalized = markdown.replace(/\r\n/g, "\n");
+	if (!normalized.startsWith("---\n") && normalized !== "---") {
+		return markdown.trim();
+	}
+	const closingIdx = normalized.indexOf("\n---", 4);
+	if (closingIdx === -1) {
+		return "";
+	}
+	const afterFence = normalized.slice(closingIdx + 4);
+	const nextNewline = afterFence.indexOf("\n");
+	if (nextNewline === -1) {
+		return afterFence.trim();
+	}
+	return afterFence.slice(nextNewline + 1).trim();
+}
+
 /**
  * Parses a RawNoteEntry into a SkylineItem if it belongs on the Skyline board.
  * Only notes with a non-empty `status` frontmatter property are included.
@@ -147,6 +209,16 @@ export function parseNoteEntry(
 	const columnSet = new Set(settings.columns);
 	const isNeedsAttention = !columnSet.has(status);
 
+	// Merge frontmatter `tags` / `tag` and inline `#tags` without duplicates
+	const mergedTags = normalizeTags(fm["tags"] ?? fm["tag"]);
+	if (entry.inlineTags) {
+		for (const inlineTag of normalizeTags(entry.inlineTags)) {
+			if (!mergedTags.includes(inlineTag)) {
+				mergedTags.push(inlineTag);
+			}
+		}
+	}
+
 	return {
 		path: entry.path,
 		title: entry.basename,
@@ -158,10 +230,11 @@ export function parseNoteEntry(
 		priority: normalizePriority(fm["priority"]),
 		start: normalizeDateValue(fm["start"]),
 		due: normalizeDateValue(fm["due"]),
-		tags: normalizeTags(fm["tags"]),
+		tags: mergedTags,
 		estimate: normalizeStringField(fm["estimate"]),
 		completed: normalizeDateValue(fm["completed"]),
 		subtasksTotal: entry.subtasksTotal,
 		subtasksDone: entry.subtasksDone,
+		customProperties: extractCustomProperties(fm),
 	};
 }

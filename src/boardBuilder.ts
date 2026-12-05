@@ -304,5 +304,17 @@ function matchesSearch(item: SkylineItem, query: string): boolean {
 	if (item.groupPath && item.groupPath.toLowerCase().includes(query)) return true;
 	if (item.tags.some((t) => t.toLowerCase().includes(query))) return true;
 	if (item.priority && item.priority.includes(query)) return true;
+	if (item.due && item.due.toLowerCase().includes(query)) return true;
+	if (item.start && item.start.toLowerCase().includes(query)) return true;
+	if (item.estimate && item.estimate.toLowerCase().includes(query)) return true;
+	if (
+		item.customProperties.some(
+			(p) =>
+				p.key.toLowerCase().includes(query) ||
+				p.value.toLowerCase().includes(query)
+		)
+	) {
+		return true;
+	}
 	return false;
 }

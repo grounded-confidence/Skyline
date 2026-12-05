@@ -120,11 +120,12 @@
 
 .skyline-search-icon {
 	position: absolute;
-	left: 8px;
+	left: 9px;
 	display: flex;
 	align-items: center;
 	color: var(--text-faint);
 	pointer-events: none;
+	z-index: 1;
 }
 
 .skyline-search-icon svg {
@@ -132,10 +133,11 @@
 	height: 13px;
 }
 
+.skyline-root input[type="text"].skyline-search-input,
 .skyline-search-input {
 	height: 28px;
-	width: 160px;
-	padding: 0 26px 0 26px;
+	width: 165px;
+	padding: 0 26px 0 28px;
 	font-size: var(--font-ui-small);
 	border-radius: var(--radius-s);
 	background-color: var(--background-secondary);
@@ -143,8 +145,9 @@
 	transition: width 120ms ease, border-color 120ms ease;
 }
 
+.skyline-root input[type="text"].skyline-search-input:focus,
 .skyline-search-input:focus {
-	width: 210px;
+	width: 215px;
 	background-color: var(--background-primary);
 	border-color: var(--interactive-accent);
 }
@@ -181,6 +184,16 @@
 
 .skyline-btn-subtle:hover {
 	background-color: var(--background-modifier-hover);
+}
+
+.skyline-content-toggle.is-active {
+	border-color: var(--interactive-accent);
+	color: var(--text-normal);
+	background-color: var(--background-modifier-hover);
+}
+
+.skyline-content-toggle.is-active .skyline-btn-icon {
+	color: var(--interactive-accent);
 }
 
 .skyline-btn-ghost {
@@ -595,12 +608,18 @@
 	flex: 1;
 }
 
+.skyline-card-actions {
+	display: flex;
+	align-items: center;
+	gap: 1px;
+	flex-shrink: 0;
+}
+
 .skyline-priority-dot {
-	width: 7px;
-	height: 7px;
+	width: 6px;
+	height: 6px;
 	border-radius: 50%;
 	flex-shrink: 0;
-	transform: translateY(-1px);
 }
 
 .skyline-priority-dot.is-high {
@@ -634,8 +653,13 @@
 
 .skyline-card:hover .skyline-card-menu-btn,
 .skyline-card-menu-btn:focus-visible,
+.skyline-card-menu-btn.is-active,
 .is-mobile .skyline-card-menu-btn {
 	opacity: 1;
+}
+
+.skyline-card-menu-btn.is-active {
+	color: var(--interactive-accent);
 }
 
 .skyline-card-meta {
@@ -648,18 +672,21 @@
 .skyline-badge {
 	display: inline-flex;
 	align-items: center;
-	gap: 3px;
-	padding: 1px 6px;
+	gap: 4px;
+	padding: 2px 6px;
 	border-radius: 4px;
 	font-size: 11px;
-	line-height: 1.4;
+	line-height: 1.35;
 	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
 	color: var(--text-muted);
+	max-width: 100%;
 }
 
 .skyline-badge-icon {
 	display: inline-flex;
 	align-items: center;
+	flex-shrink: 0;
 }
 
 .skyline-badge-icon svg {
@@ -667,27 +694,132 @@
 	height: 10.5px;
 }
 
+/* Priority Pills */
+.skyline-priority-badge.is-high {
+	color: var(--color-red);
+	background-color: rgba(224, 82, 82, 0.11);
+	border-color: rgba(224, 82, 82, 0.25);
+}
+
+.skyline-priority-badge.is-medium {
+	color: var(--color-orange);
+	background-color: rgba(230, 150, 50, 0.11);
+	border-color: rgba(230, 150, 50, 0.25);
+}
+
+.skyline-priority-badge.is-low {
+	color: var(--color-blue);
+	background-color: rgba(68, 138, 255, 0.11);
+	border-color: rgba(68, 138, 255, 0.25);
+}
+
 .skyline-badge.is-overdue {
 	color: var(--color-red);
 	background-color: rgba(224, 82, 82, 0.12);
+	border-color: rgba(224, 82, 82, 0.28);
 }
 
 .skyline-badge.is-today {
 	color: var(--color-orange);
 	background-color: rgba(230, 150, 50, 0.12);
+	border-color: rgba(230, 150, 50, 0.28);
 }
 
 .skyline-badge.is-done {
 	color: var(--color-green);
+	background-color: rgba(68, 207, 110, 0.1);
+	border-color: rgba(68, 207, 110, 0.25);
 }
 
 .skyline-badge.is-attention {
 	color: var(--color-orange);
 	background-color: rgba(235, 150, 50, 0.14);
+	border-color: rgba(235, 150, 50, 0.3);
 }
 
-.skyline-tag {
+/* Custom frontmatter key: value pills */
+.skyline-custom-prop {
+	max-width: 190px;
+}
+
+.skyline-prop-key {
 	color: var(--text-faint);
+	flex-shrink: 0;
+}
+
+.skyline-prop-val {
+	color: var(--text-normal);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Tags */
+.skyline-tag {
+	border-radius: 999px;
+	padding: 1px 7px;
+	color: var(--text-muted);
+	background-color: var(--background-secondary);
+}
+
+/* Rendered Markdown Note Content Preview */
+.skyline-card-content {
+	margin-top: 2px;
+	padding-top: 7px;
+	border-top: 1px solid var(--background-modifier-border);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.48;
+	color: var(--text-muted);
+	max-height: 210px;
+	overflow-y: auto;
+	word-break: break-word;
+}
+
+.skyline-card-content.is-empty {
+	display: none;
+}
+
+.skyline-card-content-empty-msg {
+	font-style: italic;
+	color: var(--text-faint);
+}
+
+.skyline-card-content > *:first-child {
+	margin-top: 0;
+}
+
+.skyline-card-content > *:last-child {
+	margin-bottom: 0;
+}
+
+.skyline-card-content p,
+.skyline-card-content ul,
+.skyline-card-content ol,
+.skyline-card-content blockquote,
+.skyline-card-content pre {
+	margin: 0 0 6px 0;
+}
+
+.skyline-card-content ul,
+.skyline-card-content ol {
+	padding-left: 18px;
+}
+
+.skyline-card-content ul.contains-task-list {
+	padding-left: 4px;
+	list-style: none;
+}
+
+.skyline-card-content h1,
+.skyline-card-content h2,
+.skyline-card-content h3,
+.skyline-card-content h4,
+.skyline-card-content h5,
+.skyline-card-content h6 {
+	font-size: var(--font-ui-small);
+	font-weight: 600;
+	color: var(--text-normal);
+	margin: 6px 0 4px 0;
 }
 
 /* --------------------------------------------------------------------------
@@ -916,7 +1048,8 @@
    Modals & Undo Toast
    -------------------------------------------------------------------------- */
 
-.skyline-modal .skyline-input-full {
+.skyline-modal .skyline-input-full,
+.skyline-modal .skyline-textarea-full {
 	width: 100%;
 }
 

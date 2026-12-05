@@ -62,6 +62,17 @@ export default class SkylinePlugin extends Plugin {
 			},
 		});
 
+		this.addCommand({
+			id: "toggle-note-content",
+			name: "Toggle note content on cards",
+			callback: () => {
+				void (async () => {
+					this.settings.showNoteContent = !this.settings.showNoteContent;
+					await this.saveSettings();
+				})();
+			},
+		});
+
 		this.addSettingTab(new SkylineSettingTab(this.app, this));
 	}
 

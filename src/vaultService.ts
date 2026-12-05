@@ -1,6 +1,6 @@
 import { App, Notice, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
 import { FolderSnapshot } from "./boardBuilder";
-import { normalizeFolderPath } from "./parser";
+import { normalizeFolderPath, stripFrontmatter } from "./parser";
 import { Priority, RawNoteEntry, SkylineItem, SkylineSettings } from "./types";
 
 const ILLEGAL_FILENAME_CHARS = /[\\/:*?"<>|]/g;
@@ -115,10 +115,13 @@ export class VaultService {
 				}
 			}
 
+			const inlineTags = cache.tags?.map((t) => t.tag) ?? [];
+
 			entries.push({
 				path: file.path,
 				basename: file.basename,
 				frontmatter: cache.frontmatter,
+				inlineTags,
 				subtasksTotal,
 				subtasksDone,
 			});
@@ -414,6 +417,16 @@ export class VaultService {
 		}
 		const leaf = this.app.workspace.getLeaf(newTab ? "tab" : false);
 		await leaf.openFile(abstractFile);
+	}
+
+	/**
+	 * Reads a note's Markdown body (with frontmatter stripped) via Obsidian's memory cache.
+	 */
+	async readNoteBody(path: string): Promise<string> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(path);
+		if (!(abstractFile instanceof TFile)) return "";
+		const raw = await this.app.vault.cachedRead(abstractFile);
+		return stripFrontmatter(raw);
 	}
 
 	private showUndoNotice(params: {

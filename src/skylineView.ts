@@ -1,4 +1,13 @@
-import { ItemView, Menu, Notice, Platform, WorkspaceLeaf, setIcon } from "obsidian";
+import {
+	Component,
+	ItemView,
+	MarkdownRenderer,
+	Menu,
+	Notice,
+	Platform,
+	WorkspaceLeaf,
+	setIcon,
+} from "obsidian";
 import { SKYLINE_ICON_ID } from "./icon";
 import {
 	BoardCell,
@@ -27,8 +36,12 @@ export class SkylineView extends ItemView {
 	private mobileSurface: MobileSurface = "projects";
 	/** Cell/group target currently showing an inline quick-add input */
 	private activeInlineAddKey: string | null = null;
+	/** Per-card content preview overrides when global `showNoteContent` is off */
+	private expandedCardPaths = new Set<string>();
 	private draggedItem: SkylineItem | null = null;
 	private refreshTimer: number | null = null;
+	private renderComponent: Component | null = null;
+	private renderGeneration = 0;
 
 	private rootContainerEl: HTMLElement | null = null;
 	private boardScrollEl: HTMLElement | null = null;
@@ -80,6 +93,10 @@ export class SkylineView extends ItemView {
 			window.clearTimeout(this.refreshTimer);
 			this.refreshTimer = null;
 		}
+		if (this.renderComponent) {
+			this.renderComponent.unload();
+			this.renderComponent = null;
+		}
 		this.draggedItem = null;
 	}
 
@@ -96,6 +113,14 @@ export class SkylineView extends ItemView {
 	render(): void {
 		const container = this.rootContainerEl;
 		if (!container) return;
+
+		this.renderGeneration++;
+		const currentGen = this.renderGeneration;
+		if (this.renderComponent) {
+			this.renderComponent.unload();
+		}
+		this.renderComponent = new Component();
+		this.renderComponent.load();
 
 		// Preserve scroll positions and active search input state across re-renders
 		const prevScrollTop = this.boardScrollEl?.scrollTop ?? 0;
@@ -152,7 +177,8 @@ export class SkylineView extends ItemView {
 					model,
 					row,
 					snapshot.folders.projectNames,
-					snapshot.folders.projectGroups
+					snapshot.folders.projectGroups,
+					currentGen
 				);
 			}
 		} else {
@@ -160,7 +186,8 @@ export class SkylineView extends ItemView {
 				container,
 				model,
 				snapshot.folders.projectNames,
-				snapshot.folders.projectGroups
+				snapshot.folders.projectGroups,
+				currentGen
 			);
 		}
 
@@ -333,16 +360,41 @@ export class SkylineView extends ItemView {
 			this.render();
 		});
 		if (this.searchQuery.length > 0) {
-			const clearBtn = searchWrap.createEl("button", {
+			searchWrap.createEl("button", {
 				cls: "clickable-icon skyline-search-clear",
 				attr: { "aria-label": "Clear filter" },
-			});
-			setIcon(clearBtn, "x");
-			clearBtn.addEventListener("click", () => {
+			}).addEventListener("click", () => {
 				this.searchQuery = "";
 				this.render();
 			});
+			const clearBtn = searchWrap.lastElementChild as HTMLElement | null;
+			if (clearBtn) setIcon(clearBtn, "x");
 		}
+
+		// Toggle: Note content vs Title & properties only
+		const showContent = this.plugin.settings.showNoteContent;
+		const contentToggleBtn = right.createEl("button", {
+			cls: `skyline-btn-subtle skyline-content-toggle ${showContent ? "is-active" : ""}`,
+			attr: {
+				"aria-pressed": showContent ? "true" : "false",
+				title: showContent
+					? "Showing note content on cards — click to show only title and properties"
+					: "Showing title and properties — click to also show note content",
+			},
+		});
+		const contentIcon = contentToggleBtn.createSpan({ cls: "skyline-btn-icon" });
+		setIcon(contentIcon, showContent ? "book-open" : "file-text");
+		contentToggleBtn.createSpan({
+			text: showContent ? "Content: On" : "Content: Off",
+			cls: "skyline-btn-label",
+		});
+		contentToggleBtn.addEventListener("click", () => {
+			void (async () => {
+				this.plugin.settings.showNoteContent = !this.plugin.settings.showNoteContent;
+				await this.plugin.saveSettingsWithoutRefresh();
+				this.render();
+			})();
+		});
 
 		// Collapse / Expand all rows toggle (when viewing multi-row swimlane)
 		if (
@@ -456,7 +508,8 @@ export class SkylineView extends ItemView {
 		model: BoardModel,
 		row: BoardRow,
 		projectNames: string[],
-		projectGroups: Map<string, string[]>
+		projectGroups: Map<string, string[]>,
+		renderGen: number
 	): void {
 		const scroll = container.createDiv({ cls: "skyline-board-scroll is-focused" });
 		this.boardScrollEl = scroll;
@@ -469,7 +522,15 @@ export class SkylineView extends ItemView {
 		const cellsRow = grid.createDiv({ cls: "skyline-row-cells" });
 		for (const col of model.columns) {
 			const cell = row.cells.get(col)!;
-			this.renderCell(cellsRow, row, cell, model.columns, projectNames, projectGroups);
+			this.renderCell(
+				cellsRow,
+				row,
+				cell,
+				model.columns,
+				projectNames,
+				projectGroups,
+				renderGen
+			);
 		}
 	}
 
@@ -477,7 +538,8 @@ export class SkylineView extends ItemView {
 		container: HTMLElement,
 		model: BoardModel,
 		projectNames: string[],
-		projectGroups: Map<string, string[]>
+		projectGroups: Map<string, string[]>,
+		renderGen: number
 	): void {
 		const scroll = container.createDiv({ cls: "skyline-board-scroll" });
 		this.boardScrollEl = scroll;
@@ -516,7 +578,8 @@ export class SkylineView extends ItemView {
 						cell,
 						model.columns,
 						projectNames,
-						projectGroups
+						projectGroups,
+						renderGen
 					);
 				}
 			}
@@ -671,7 +734,8 @@ export class SkylineView extends ItemView {
 		cell: BoardCell,
 		effectiveColumns: string[],
 		projectNames: string[],
-		projectGroups: Map<string, string[]>
+		projectGroups: Map<string, string[]>,
+		renderGen: number
 	): void {
 		const cellEl = parent.createDiv({
 			cls: `skyline-cell ${cell.isNeedsAttentionColumn ? "is-attention" : ""}`,
@@ -701,7 +765,8 @@ export class SkylineView extends ItemView {
 					item,
 					effectiveColumns,
 					projectNames,
-					projectGroups
+					projectGroups,
+					renderGen
 				);
 			}
 		} else {
@@ -714,7 +779,8 @@ export class SkylineView extends ItemView {
 					groupNode,
 					effectiveColumns,
 					projectNames,
-					projectGroups
+					projectGroups,
+					renderGen
 				);
 			}
 
@@ -742,7 +808,8 @@ export class SkylineView extends ItemView {
 						item,
 						effectiveColumns,
 						projectNames,
-						projectGroups
+						projectGroups,
+						renderGen
 					);
 				}
 			}
@@ -762,7 +829,8 @@ export class SkylineView extends ItemView {
 		node: GroupTreeNode,
 		effectiveColumns: string[],
 		projectNames: string[],
-		projectGroups: Map<string, string[]>
+		projectGroups: Map<string, string[]>,
+		renderGen: number
 	): void {
 		const collapseKey = groupCollapseKey(row.key, cell.column, node.fullPath);
 		const isCollapsed = this.plugin.settings.collapsedGroups.includes(collapseKey);
@@ -852,7 +920,8 @@ export class SkylineView extends ItemView {
 					item,
 					effectiveColumns,
 					projectNames,
-					projectGroups
+					projectGroups,
+					renderGen
 				);
 			}
 
@@ -869,7 +938,8 @@ export class SkylineView extends ItemView {
 					child,
 					effectiveColumns,
 					projectNames,
-					projectGroups
+					projectGroups,
+					renderGen
 				);
 			}
 		}
@@ -976,8 +1046,12 @@ export class SkylineView extends ItemView {
 		item: SkylineItem,
 		effectiveColumns: string[],
 		projectNames: string[],
-		projectGroups: Map<string, string[]>
+		projectGroups: Map<string, string[]>,
+		renderGen: number
 	): void {
+		const shouldShowContent =
+			this.plugin.settings.showNoteContent || this.expandedCardPaths.has(item.path);
+
 		const cardEl = parent.createDiv({
 			cls: `skyline-card ${item.priority ? `priority-${item.priority}` : ""}`,
 			attr: { draggable: Platform.isMobile ? "false" : "true" },
@@ -1002,23 +1076,39 @@ export class SkylineView extends ItemView {
 			});
 		}
 
-		// Top row: priority dot + title + tap/more menu button
+		// Top row: title + quick actions
 		const topRow = cardEl.createDiv({ cls: "skyline-card-top" });
 		const titleWrap = topRow.createDiv({ cls: "skyline-card-title-wrap" });
-
-		if (item.priority) {
-			titleWrap.createSpan({
-				cls: `skyline-priority-dot is-${item.priority}`,
-				attr: { title: `Priority: ${item.priority}` },
-			});
-		}
 
 		const titleEl = titleWrap.createSpan({
 			text: item.title,
 			cls: "skyline-card-title",
 		});
 
-		const moreBtn = topRow.createEl("button", {
+		const cardActions = topRow.createDiv({ cls: "skyline-card-actions" });
+
+		if (!this.plugin.settings.showNoteContent) {
+			const isExpanded = this.expandedCardPaths.has(item.path);
+			const peekBtn = cardActions.createEl("button", {
+				cls: `clickable-icon skyline-card-menu-btn ${isExpanded ? "is-active" : ""}`,
+				attr: {
+					"aria-label": isExpanded ? "Hide note content" : "Preview note content",
+					title: isExpanded ? "Hide note content" : "Show note content",
+				},
+			});
+			setIcon(peekBtn, isExpanded ? "chevron-up" : "file-text");
+			peekBtn.addEventListener("click", (e) => {
+				e.stopPropagation();
+				if (this.expandedCardPaths.has(item.path)) {
+					this.expandedCardPaths.delete(item.path);
+				} else {
+					this.expandedCardPaths.add(item.path);
+				}
+				this.render();
+			});
+		}
+
+		const moreBtn = cardActions.createEl("button", {
 			cls: "clickable-icon skyline-card-menu-btn",
 			attr: {
 				"aria-label": "Move or edit item",
@@ -1053,17 +1143,22 @@ export class SkylineView extends ItemView {
 			});
 		});
 
-		// Metadata badges (rendered only when at least one metadata attribute exists)
-		const hasMeta =
+		// Comprehensive properties & tags section
+		const hasProperties =
 			item.isNeedsAttention ||
+			Boolean(item.priority) ||
+			Boolean(item.start) ||
 			Boolean(item.due) ||
-			item.subtasksTotal > 0 ||
 			Boolean(item.estimate) ||
+			item.subtasksTotal > 0 ||
+			Boolean(item.completed) ||
+			item.customProperties.length > 0 ||
 			item.tags.length > 0;
 
-		if (hasMeta) {
+		if (hasProperties) {
 			const metaRow = cardEl.createDiv({ cls: "skyline-card-meta" });
 
+			// Unmapped status alert badge
 			if (item.isNeedsAttention) {
 				metaRow.createSpan({
 					text: item.status,
@@ -1072,53 +1167,169 @@ export class SkylineView extends ItemView {
 				});
 			}
 
-			if (item.due) {
-				const today = todayIsoDate();
-				const isOverdue =
-					item.due < today && item.status !== this.plugin.settings.completeColumn;
-				const isToday =
-					item.due === today && item.status !== this.plugin.settings.completeColumn;
-				const dueBadge = metaRow.createSpan({
-					cls: `skyline-badge skyline-due ${isOverdue ? "is-overdue" : ""} ${isToday ? "is-today" : ""}`,
-					attr: { title: `Due ${item.due}` },
+			// Explicit priority pill (High / Medium / Low)
+			if (item.priority) {
+				const prioLabel =
+					item.priority.charAt(0).toUpperCase() + item.priority.slice(1);
+				const prioBadge = metaRow.createSpan({
+					cls: `skyline-badge skyline-priority-badge is-${item.priority}`,
+					attr: { title: `Priority: ${prioLabel}` },
 				});
-				const calIcon = dueBadge.createSpan({ cls: "skyline-badge-icon" });
-				setIcon(calIcon, "calendar");
-				dueBadge.createSpan({ text: formatShortDate(item.due) });
+				prioBadge.createSpan({ cls: `skyline-priority-dot is-${item.priority}` });
+				prioBadge.createSpan({ text: prioLabel });
 			}
 
+			// Start & Due dates
+			if (item.start || item.due) {
+				const today = todayIsoDate();
+				const isCompletedStage = item.status === this.plugin.settings.completeColumn;
+				const isOverdue = Boolean(item.due && item.due < today && !isCompletedStage);
+				const isToday = Boolean(item.due && item.due === today && !isCompletedStage);
+
+				let dateLabel = "";
+				let dateTooltip = "";
+				if (item.start && item.due) {
+					dateLabel = `${formatShortDate(item.start)} → ${formatShortDate(item.due)}`;
+					dateTooltip = `Start: ${item.start} · Due: ${item.due}`;
+				} else if (item.due) {
+					dateLabel = isToday
+						? "Due today"
+						: `Due ${formatShortDate(item.due)}`;
+					dateTooltip = `Due ${item.due}`;
+				} else if (item.start) {
+					dateLabel = `Start ${formatShortDate(item.start)}`;
+					dateTooltip = `Starts ${item.start}`;
+				}
+
+				const dateBadge = metaRow.createSpan({
+					cls: `skyline-badge skyline-due ${isOverdue ? "is-overdue" : ""} ${isToday ? "is-today" : ""}`,
+					attr: { title: dateTooltip },
+				});
+				const calIcon = dateBadge.createSpan({ cls: "skyline-badge-icon" });
+				setIcon(calIcon, "calendar");
+				dateBadge.createSpan({ text: dateLabel });
+			}
+
+			// Effort estimate
+			if (item.estimate) {
+				const estBadge = metaRow.createSpan({
+					cls: "skyline-badge",
+					attr: { title: `Estimate: ${item.estimate}` },
+				});
+				const clockIcon = estBadge.createSpan({ cls: "skyline-badge-icon" });
+				setIcon(clockIcon, "clock");
+				estBadge.createSpan({ text: item.estimate });
+			}
+
+			// Checklist subtasks progress
 			if (item.subtasksTotal > 0) {
 				const allDone = item.subtasksDone === item.subtasksTotal;
+				const pct = Math.round((item.subtasksDone / item.subtasksTotal) * 100);
 				const taskBadge = metaRow.createSpan({
-					cls: `skyline-badge ${allDone ? "is-done" : ""}`,
-					attr: { title: `${item.subtasksDone} of ${item.subtasksTotal} subtasks completed` },
+					cls: `skyline-badge skyline-subtasks-badge ${allDone ? "is-done" : ""}`,
+					attr: {
+						title: `${item.subtasksDone} of ${item.subtasksTotal} subtasks completed (${pct}%)`,
+					},
 				});
 				const checkIcon = taskBadge.createSpan({ cls: "skyline-badge-icon" });
 				setIcon(checkIcon, "check-square");
 				taskBadge.createSpan({ text: `${item.subtasksDone}/${item.subtasksTotal}` });
 			}
 
-			if (item.estimate) {
-				metaRow.createSpan({
-					text: item.estimate,
-					cls: "skyline-badge",
-					attr: { title: `Estimate: ${item.estimate}` },
+			// Completed date stamp
+			if (item.completed) {
+				const doneBadge = metaRow.createSpan({
+					cls: "skyline-badge is-done",
+					attr: { title: `Completed ${item.completed}` },
 				});
+				const doneIcon = doneBadge.createSpan({ cls: "skyline-badge-icon" });
+				setIcon(doneIcon, "check-circle-2");
+				doneBadge.createSpan({ text: formatShortDate(item.completed) });
 			}
 
-			for (const tag of item.tags.slice(0, 3)) {
+			// Any custom user-defined frontmatter properties
+			for (const prop of item.customProperties) {
+				const propBadge = metaRow.createSpan({
+					cls: "skyline-badge skyline-custom-prop",
+					attr: { title: `${prop.key}: ${prop.value}` },
+				});
+				propBadge.createSpan({ text: `${prop.key}:`, cls: "skyline-prop-key" });
+				propBadge.createSpan({ text: prop.value, cls: "skyline-prop-val" });
+			}
+
+			// Tags (frontmatter + inline #tags)
+			for (const tag of item.tags.slice(0, 6)) {
 				metaRow.createSpan({
 					text: `#${tag}`,
 					cls: "skyline-badge skyline-tag",
+					attr: { title: `#${tag}` },
 				});
 			}
-			if (item.tags.length > 3) {
+			if (item.tags.length > 6) {
 				metaRow.createSpan({
-					text: `+${item.tags.length - 3}`,
+					text: `+${item.tags.length - 6}`,
 					cls: "skyline-badge skyline-tag",
+					attr: { title: item.tags.map((t) => `#${t}`).join(" ") },
 				});
 			}
 		}
+
+		// Rendered Markdown note content (when global toggle or per-card preview is enabled)
+		if (shouldShowContent) {
+			const contentPreviewEl = cardEl.createDiv({
+				cls: "skyline-card-content is-empty",
+			});
+			contentPreviewEl.addEventListener("click", (e: MouseEvent) => {
+				const target = e.target as HTMLElement | null;
+				const anchor = target?.closest("a");
+				if (anchor) {
+					e.stopPropagation();
+					if (anchor.classList.contains("internal-link")) {
+						e.preventDefault();
+						const href = anchor.getAttribute("data-href") ?? anchor.getAttribute("href");
+						if (href) {
+							void this.app.workspace.openLinkText(
+								href,
+								item.path,
+								e.metaKey || e.ctrlKey
+							);
+						}
+					}
+				}
+			});
+
+			void this.populateCardMarkdown(item, contentPreviewEl, renderGen);
+		}
+	}
+
+	private async populateCardMarkdown(
+		item: SkylineItem,
+		containerEl: HTMLElement,
+		renderGen: number
+	): Promise<void> {
+		const body = await this.plugin.vaultService.readNoteBody(item.path);
+		if (this.renderGeneration !== renderGen || !this.renderComponent) {
+			return;
+		}
+		if (!body) {
+			if (!this.plugin.settings.showNoteContent && this.expandedCardPaths.has(item.path)) {
+				containerEl.removeClass("is-empty");
+				containerEl.createDiv({
+					text: "No note body content yet.",
+					cls: "skyline-card-content-empty-msg",
+				});
+			}
+			return;
+		}
+
+		containerEl.removeClass("is-empty");
+		await MarkdownRenderer.render(
+			this.app,
+			body,
+			containerEl,
+			item.path,
+			this.renderComponent
+		);
 	}
 
 	private attachDropTarget(

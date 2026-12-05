@@ -1,4 +1,5 @@
 import { App, Modal, Notice, Setting } from "obsidian";
+import { normalizeTags } from "./parser";
 import { Priority, SkylineItem, SkylineSettings, UNASSIGNED_LABEL } from "./types";
 import { VaultService } from "./vaultService";
 
@@ -16,8 +17,11 @@ export class QuickAddModal extends Modal {
 	private groupPath: string;
 	private selectedStatus: string;
 	private selectedPriority: Priority;
+	private startDate = "";
 	private dueDate = "";
 	private estimate = "";
+	private tagsInput = "";
+	private bodyText = "";
 
 	constructor(
 		app: App,
@@ -140,7 +144,14 @@ export class QuickAddModal extends Modal {
 			});
 		});
 
-		// Due date & Estimate
+		// Start & Due dates
+		new Setting(contentEl).setName("Start date").addText((text) => {
+			text.inputEl.type = "date";
+			text.onChange((val) => {
+				this.startDate = val;
+			});
+		});
+
 		new Setting(contentEl).setName("Due date").addText((text) => {
 			text.inputEl.type = "date";
 			text.onChange((val) => {
@@ -149,12 +160,35 @@ export class QuickAddModal extends Modal {
 		});
 
 		new Setting(contentEl)
+			.setName("Tags")
+			.setDesc("Comma or space separated (for example, design, summer).")
+			.addText((text) => {
+				text.setPlaceholder("e.g. clothing, v1");
+				text.inputEl.addClass("skyline-input-full");
+				text.onChange((val) => {
+					this.tagsInput = val;
+				});
+			});
+
+		new Setting(contentEl)
 			.setName("Estimate")
 			.setDesc("Optional free-text effort estimate (for example, 30m or 3h).")
 			.addText((text) => {
 				text.setPlaceholder("e.g. 2h");
 				text.onChange((val) => {
 					this.estimate = val;
+				});
+			});
+
+		new Setting(contentEl)
+			.setName("Note content")
+			.setDesc("Optional Markdown body or subtasks (- [ ] item).")
+			.addTextArea((area) => {
+				area.setPlaceholder("Write notes, ideas, or - [ ] checklist items…");
+				area.inputEl.rows = 3;
+				area.inputEl.addClass("skyline-textarea-full");
+				area.onChange((val) => {
+					this.bodyText = val;
 				});
 			});
 
@@ -185,8 +219,11 @@ export class QuickAddModal extends Modal {
 				groupPath: this.selectedProject ? this.groupPath : "",
 				status: this.selectedStatus,
 				priority: this.selectedPriority,
+				start: this.startDate,
 				due: this.dueDate,
 				estimate: this.estimate,
+				tags: normalizeTags(this.tagsInput),
+				body: this.bodyText,
 			});
 			this.close();
 			this.onCreated?.();
