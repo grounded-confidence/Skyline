@@ -1,4 +1,5 @@
 import { ItemView, Menu, Notice, Platform, WorkspaceLeaf, setIcon } from "obsidian";
+import { SKYLINE_ICON_ID } from "./icon";
 import {
 	BoardCell,
 	BoardModel,
@@ -48,7 +49,7 @@ export class SkylineView extends ItemView {
 	}
 
 	getIcon(): string {
-		return "layout-grid";
+		return SKYLINE_ICON_ID;
 	}
 
 	async onOpen(): Promise<void> {
@@ -184,7 +185,7 @@ export class SkylineView extends ItemView {
 		const card = wrap.createDiv({ cls: "skyline-onboarding-card" });
 
 		const iconBox = card.createDiv({ cls: "skyline-onboarding-icon" });
-		setIcon(iconBox, "layout-grid");
+		setIcon(iconBox, SKYLINE_ICON_ID);
 
 		card.createEl("h2", { text: "Welcome to Skyline", cls: "skyline-onboarding-title" });
 		card.createEl("p", {

@@ -2,6 +2,7 @@
 	"name": "obsidian-skyline",
 	"version": "0.1.0",
 	"description": "A minimal swimlane board for ideas, projects, and todo lists in Obsidian.",
+	"author": "Grounded Confidence",
 	"main": "main.js",
 	"type": "module",
 	"scripts": {

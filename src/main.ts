@@ -1,4 +1,5 @@
-import { Plugin, WorkspaceLeaf } from "obsidian";
+import { addIcon, Plugin, removeIcon, WorkspaceLeaf } from "obsidian";
+import { SKYLINE_ICON_ID, SKYLINE_ICON_SVG } from "./icon";
 import { NewProjectModal, QuickAddModal } from "./modals";
 import { SkylineSettingTab } from "./settingsTab";
 import { SkylineView, VIEW_TYPE_SKYLINE } from "./skylineView";
@@ -12,6 +13,9 @@ export default class SkylinePlugin extends Plugin {
 	async onload(): Promise<void> {
 		await this.loadSettings();
 
+		addIcon(SKYLINE_ICON_ID, SKYLINE_ICON_SVG);
+		this.register(() => removeIcon(SKYLINE_ICON_ID));
+
 		this.vaultService = new VaultService(this.app, () => this.settings);
 
 		this.registerView(
@@ -19,7 +23,7 @@ export default class SkylinePlugin extends Plugin {
 			(leaf: WorkspaceLeaf) => new SkylineView(leaf, this)
 		);
 
-		this.addRibbonIcon("layout-grid", "Open Skyline board", () => {
+		this.addRibbonIcon(SKYLINE_ICON_ID, "Open Skyline board", () => {
 			void this.activateBoardView();
 		});
 

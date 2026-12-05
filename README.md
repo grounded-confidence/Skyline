@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/skyline-logo.png" alt="Skyline logo" width="240">
+</p>
+
 # Skyline
 
 A minimal, portable swimlane board for **ideas, projects, and todo lists** in [Obsidian](https://obsidian.md).
@@ -88,7 +92,7 @@ Standard Markdown note body and checklists:
 
 ## Usage & Commands
 
-Open the board from the **left ribbon grid icon** (`Open Skyline board`) or via the Command Palette (`Ctrl/Cmd + P`):
+Open the board from the **left ribbon Skyline icon** (`Open Skyline board`) or via the Command Palette (`Ctrl/Cmd + P`):
 
 - `Skyline: Open board` — Open or focus the Skyline board tab.
 - `Skyline: Quick add item` — Capture a new note into any project, group, and stage.
@@ -161,6 +165,12 @@ npm test
 - [ ] **v2**: Recurring items.
 
 ---
+
+## Brand assets
+
+- Logo: [`assets/skyline-logo.png`](assets/skyline-logo.png)
+- In-app icon: [`assets/skyline-icon.svg`](assets/skyline-icon.svg)
+- Favicon set: [`assets/favicon/`](assets/favicon/)
 
 ## License
 
