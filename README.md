@@ -91,7 +91,7 @@ The same source is available in the repository as the [Vault structure and migra
 - **Note content toggle (`Content: Off / On`)**: Switch the entire board between compact **title + properties** cards and rich **rendered Markdown note bodies** directly from the toolbar (or peek at an individual card's content anytime). Checklist boxes are visible and can be toggled directly on cards, updating the original note and progress count.
 - **Collapsible nested group trees**: Subfolders appear automatically inside cells when they hold cards in that stage, complete with subtree counts and remembered collapse states.
 - **Per-project workflow subsets**: Restrict a Project such as Journal to `Organised`, or another Project to `Draft` and `Organised`. Disabled cells cannot receive cards, and existing cards in disabled stages remain recoverable under **Needs attention**.
-- **Easy visibility controls**: Use eye buttons in settings to hide or restore global columns and individual Projects in both views. Hiding a Project also hides its linked Tasks; no notes or frontmatter are changed.
+- **Easy visibility controls**: Right-click a column header or Project row to hide it immediately, or use eye buttons in settings to hide and restore items. Visibility applies to both views; hiding a Project also hides its linked Tasks, and no notes or frontmatter are changed.
 - **Desktop drag-and-drop & mobile tap-to-move**:
   - Drag cards across stages (updates frontmatter `status` while preserving folder group), onto a group header (moves file into that group), or across project rows.
   - On touch screens—or via the `⋯` menu / right-click on desktop—move cards between stages, projects, or nested groups in two taps.

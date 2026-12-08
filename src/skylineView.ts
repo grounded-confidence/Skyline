@@ -19,7 +19,7 @@ import {
 	TextPromptModal,
 } from "./modals";
 import { normalizeFolderPath } from "./parser";
-import { getProjectWorkflowColumns } from "./projectColumns";
+import { getProjectWorkflowColumns, getVisibleWorkflowColumns } from "./projectColumns";
 import {
 	ActiveViewMode,
 	BoardCell,
@@ -835,6 +835,11 @@ export class SkylineView extends ItemView {
 		for (const col of prio.columns) {
 			const colHead = colsBar.createDiv({ cls: "skyline-prio-col-header" });
 			colHead.createSpan({ text: col, cls: "skyline-col-name" });
+			colHead.addEventListener("contextmenu", (event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				this.openColumnContextMenu(event, col);
+			});
 		}
 
 		if (prio.rows.length === 0) {
@@ -875,6 +880,13 @@ export class SkylineView extends ItemView {
 				projHead.createSpan({
 					text: row.project.outcome,
 					cls: "skyline-prio-project-outcome",
+				});
+			}
+			if (row.project) {
+				projHead.addEventListener("contextmenu", (event) => {
+					event.preventDefault();
+					event.stopPropagation();
+					this.openProjectContextMenu(event, row.project!);
 				});
 			}
 
@@ -985,6 +997,14 @@ export class SkylineView extends ItemView {
 				});
 				chip.createSpan({ text: col });
 				chip.createSpan({ text: String(count), cls: "skyline-stage-chip-num" });
+			}
+
+			if (row.project) {
+				rowCard.addEventListener("contextmenu", (event) => {
+					event.preventDefault();
+					event.stopPropagation();
+					this.openProjectContextMenu(event, row.project!);
+				});
 			}
 
 			rowCard.addEventListener("click", () => {
@@ -1105,6 +1125,13 @@ export class SkylineView extends ItemView {
 		const colHeader = parent.createDiv({
 			cls: `skyline-col-header ${isNeedsAttention ? "is-attention" : ""} ${isComplete ? "is-complete" : ""}`,
 		});
+		if (!isNeedsAttention) {
+			colHeader.addEventListener("contextmenu", (event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				this.openColumnContextMenu(event, col);
+			});
+		}
 
 		const titleGroup = colHeader.createDiv({ cls: "skyline-col-header-title" });
 		const iconSpan = titleGroup.createSpan({
@@ -1238,6 +1265,7 @@ export class SkylineView extends ItemView {
 		if (row.project) {
 			projCell.addEventListener("contextmenu", (e) => {
 				e.preventDefault();
+				e.stopPropagation();
 				this.openProjectContextMenu(e, row.project!);
 			});
 		}
@@ -2215,6 +2243,30 @@ export class SkylineView extends ItemView {
 		menu.showAtMouseEvent(event);
 	}
 
+	private openColumnContextMenu(event: MouseEvent, column: string): void {
+		if (!this.plugin.settings.columns.includes(column)) return;
+		const menu = new Menu();
+		menu.addItem((item) => {
+			item
+				.setTitle(`Hide column "${column}" from views`)
+				.setIcon("eye-off")
+				.onClick(() => {
+					void (async () => {
+						if (getVisibleWorkflowColumns(this.plugin.settings).length <= 1) {
+							new Notice("Keep at least one workflow column visible.");
+							return;
+						}
+						if (!this.plugin.settings.hiddenColumns.includes(column)) {
+							this.plugin.settings.hiddenColumns.push(column);
+						}
+						await this.plugin.saveSettings();
+						new Notice(`Column "${column}" hidden. Restore it in Skyline settings.`);
+					})();
+				});
+		});
+		menu.showAtMouseEvent(event);
+	}
+
 	private openProjectContextMenu(
 		event: MouseEvent,
 		project: SkylineProject
@@ -2249,6 +2301,21 @@ export class SkylineView extends ItemView {
 				.setIcon("folder-plus")
 				.onClick(() => {
 					this.promptCreateGroup(project.folderName, "");
+				});
+		});
+
+		menu.addSeparator();
+		menu.addItem((mi) => {
+			mi.setTitle(`Hide project "${project.title}" from views`)
+				.setIcon("eye-off")
+				.onClick(() => {
+					void (async () => {
+						if (!this.plugin.settings.hiddenProjects.includes(project.folderName)) {
+							this.plugin.settings.hiddenProjects.push(project.folderName);
+						}
+						await this.plugin.saveSettings();
+						new Notice(`Project "${project.title}" hidden. Restore it in Skyline settings.`);
+					})();
 				});
 		});
 

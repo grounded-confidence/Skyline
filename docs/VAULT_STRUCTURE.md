@@ -38,6 +38,8 @@ The restriction applies to quick add, inline add, drag-and-drop, context-menu mo
 
 ### Visibility controls
 
+Right-click any visible global column header or Project row and choose **Hide ... from views** to hide it immediately. This works for column headers and Project sections in both Priorities and Ideas views, including mobile project cards. The temporary Needs attention column cannot be hidden. A confirmation notice explains that the item can be restored in settings.
+
 Use the eye buttons in settings to hide or restore items in both Priorities and Ideas views:
 
 - Each global column under **Workflow columns** has an eye button. At least one global column remains visible.
