@@ -202,7 +202,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 							this.plugin.settings.columns
 						);
 						await this.plugin.saveSettings();
-						this.display();
+						this.redisplayPreservingScroll();
 					})();
 				});
 			});
@@ -230,7 +230,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 								this.plugin.settings.columns.filter((c) => updated.has(c));
 						}
 						await this.plugin.saveSettings();
-						this.display();
+						this.redisplayPreservingScroll();
 					});
 			});
 
@@ -244,7 +244,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 					.onClick(async () => {
 						this.plugin.settings.completeColumn = isComplete ? "" : colName;
 						await this.plugin.saveSettings();
-						this.display();
+						this.redisplayPreservingScroll();
 					});
 			});
 
@@ -262,7 +262,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 							prioSet.has(c)
 						);
 						await this.plugin.saveSettings();
-						this.display();
+						this.redisplayPreservingScroll();
 					});
 			});
 
@@ -280,7 +280,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 							prioSet.has(c)
 						);
 						await this.plugin.saveSettings();
-						this.display();
+						this.redisplayPreservingScroll();
 					});
 			});
 
@@ -315,7 +315,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 							columns
 						);
 						await this.plugin.saveSettings();
-						this.display();
+						this.redisplayPreservingScroll();
 					});
 			});
 		});
@@ -350,7 +350,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 						this.plugin.settings.columns.push(name);
 						this.newColumnDraft = "";
 						await this.plugin.saveSettings();
-						this.display();
+						this.redisplayPreservingScroll();
 					})
 			);
 
@@ -407,7 +407,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 								this.plugin.settings.projectColumnOverrides[projectName] = ordered;
 							}
 							await this.plugin.saveSettings();
-							this.display();
+							this.redisplayPreservingScroll();
 						});
 					if (isAllowed) button.setCta();
 				});
@@ -421,10 +421,31 @@ export class SkylineSettingTab extends PluginSettingTab {
 						.onClick(async () => {
 							delete this.plugin.settings.projectColumnOverrides[projectName];
 							await this.plugin.saveSettings();
-							this.display();
+							this.redisplayPreservingScroll();
 						});
 				});
 			}
+		}
+	}
+
+	private redisplayPreservingScroll(): void {
+		const scrollPositions: { element: HTMLElement; top: number; left: number }[] = [];
+		let element: HTMLElement | null = this.containerEl;
+		while (element) {
+			if (element.scrollTop !== 0 || element.scrollLeft !== 0) {
+				scrollPositions.push({
+					element,
+					top: element.scrollTop,
+					left: element.scrollLeft,
+				});
+			}
+			element = element.parentElement;
+		}
+
+		this.display();
+		for (const position of scrollPositions) {
+			position.element.scrollTop = position.top;
+			position.element.scrollLeft = position.left;
 		}
 	}
 }
