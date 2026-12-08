@@ -1,5 +1,5 @@
 import { parseIdeaNote, parseProjectNote, parseTaskNote } from "./parser";
-import { getProjectWorkflowColumns } from "./projectColumns";
+import { getProjectWorkflowColumns, getVisibleWorkflowColumns } from "./projectColumns";
 import {
 	BoardCell,
 	BoardRow,
@@ -361,9 +361,18 @@ export function buildWorkspaceModel(
 	const ideas = query ? parsedIdeas.filter((i) => matchesIdeaSearch(i, projectById, query)) : parsedIdeas;
 	const tasks = query ? resolvedAll.filter((t) => matchesTaskSearch(t, query)) : resolvedAll;
 
-	const visibleProjects = settings.showArchivedProjects ? projects : activeProjects;
+	const visibleProjects = (settings.showArchivedProjects ? projects : activeProjects).filter(
+		(project) => !settings.hiddenProjects.includes(project.folderName)
+	);
 	const visibleIds = new Set(visibleProjects.map((p) => p.id));
-	const visibleIdeas = ideas.filter((i) => i.projectId === null || visibleIds.has(i.projectId));
+	const visibleIdeas = ideas.filter(
+		(idea) =>
+			(idea.projectId === null || visibleIds.has(idea.projectId)) &&
+			!settings.hiddenColumns.includes(idea.status)
+	);
+	const visibleTasks = tasks.filter(
+		(resolved) => resolved.project === null || visibleIds.has(resolved.project.id)
+	);
 
 	const ideasBoard = buildIdeasBoard(
 		visibleProjects,
@@ -375,7 +384,7 @@ export function buildWorkspaceModel(
 	const priorities = buildPriorities(
 		visibleProjects,
 		visibleIdeas,
-		tasks,
+		visibleTasks,
 		settings,
 		folders,
 		options.todayIso
@@ -386,7 +395,7 @@ export function buildWorkspaceModel(
 		projects,
 		activeProjects,
 		ideas,
-		tasks,
+		tasks: visibleTasks,
 		ideasBoard: { ...ideasBoard, rootExists: folders.rootExists },
 		priorities,
 		projectGroups: folders.projectGroups,
@@ -410,9 +419,10 @@ function buildIdeasBoard(
 		const projectColumns = getProjectWorkflowColumns(settings, project?.folderName ?? null);
 		return idea.isNeedsAttention || !projectColumns.includes(idea.status);
 	});
+	const visibleColumns = getVisibleWorkflowColumns(settings);
 	const columns = hasNeedsAttention
-		? [...settings.columns, NEEDS_ATTENTION_COLUMN]
-		: [...settings.columns];
+		? [...visibleColumns, NEEDS_ATTENTION_COLUMN]
+		: visibleColumns;
 
 	const rows: BoardRow[] = visibleProjects.map((project) =>
 		buildRow(
@@ -446,8 +456,9 @@ function buildPriorities(
 	folders: FolderSnapshot,
 	todayIso: string
 ): PrioritiesModel {
-	let columns = settings.prioritiesColumns.filter((c) => settings.columns.includes(c));
-	if (columns.length === 0) columns = settings.columns.slice(0, 2);
+	const visibleColumns = getVisibleWorkflowColumns(settings);
+	let columns = settings.prioritiesColumns.filter((column) => visibleColumns.includes(column));
+	if (columns.length === 0) columns = visibleColumns.slice(0, 2);
 
 	const rows: BoardRow[] = [];
 	for (const project of visibleProjects) {

@@ -1028,7 +1028,7 @@ export class SkylineView extends ItemView {
 		this.boardScrollEl = scroll;
 
 		if (
-			workspace.activeProjects.length === 0 &&
+			!model.rows.some((row) => !row.isUnassigned) &&
 			model.totalItems === 0 &&
 			this.searchQuery.trim().length === 0
 		) {
@@ -1367,6 +1367,15 @@ export class SkylineView extends ItemView {
 	): void {
 		const empty = parent.createDiv({ cls: "skyline-empty-board" });
 		const iconEl = empty.createDiv({ cls: "skyline-empty-icon" });
+		const hasVisibleProjectRow = workspace.ideasBoard.rows.some((row) => !row.isUnassigned);
+		if (workspace.projects.length > 0 && !hasVisibleProjectRow) {
+			setIcon(iconEl, "eye-off");
+			empty.createEl("h3", { text: "No visible projects" });
+			empty.createEl("p", {
+				text: "Show hidden projects under Settings → Skyline → Project visibility & workflow columns, or enable archived projects in settings.",
+			});
+			return;
+		}
 		setIcon(iconEl, "sparkles");
 		empty.createEl("h3", { text: "Your Ideas matrix is ready" });
 		empty.createEl("p", {

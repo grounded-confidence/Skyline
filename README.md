@@ -91,6 +91,7 @@ The same source is available in the repository as the [Vault structure and migra
 - **Note content toggle (`Content: Off / On`)**: Switch the entire board between compact **title + properties** cards and rich **rendered Markdown note bodies** directly from the toolbar (or peek at an individual card's content anytime). Checklist boxes are visible and can be toggled directly on cards, updating the original note and progress count.
 - **Collapsible nested group trees**: Subfolders appear automatically inside cells when they hold cards in that stage, complete with subtree counts and remembered collapse states.
 - **Per-project workflow subsets**: Restrict a Project such as Journal to `Organised`, or another Project to `Draft` and `Organised`. Disabled cells cannot receive cards, and existing cards in disabled stages remain recoverable under **Needs attention**.
+- **Easy visibility controls**: Use eye buttons in settings to hide or restore global columns and individual Projects in both views. Hiding a Project also hides its linked Tasks; no notes or frontmatter are changed.
 - **Desktop drag-and-drop & mobile tap-to-move**:
   - Drag cards across stages (updates frontmatter `status` while preserving folder group), onto a group header (moves file into that group), or across project rows.
   - On touch screens—or via the `⋯` menu / right-click on desktop—move cards between stages, projects, or nested groups in two taps.
@@ -133,8 +134,8 @@ Under **Settings → Skyline**:
 - **Root folder**: Folder containing your Project folders and Tasks folder (default `Skyline`; leave empty to use the vault root). Notes outside a non-empty root are not included.
 - **Tasks folder**: Reserved subfolder inside the root that stores Task notes and is never shown as a Project row (default `Tasks`).
 - **Default priority**: Default priority pre-selected in Quick add and inline capture.
-- **Workflow columns**: Add, rename, reorder, or remove global Idea stages, and mark which stage stamps `completed` dates.
-- **Project workflow columns**: For each existing Project, toggle the global columns it uses. Every Project keeps at least one column; enabling all columns removes its override. Renaming or deleting a global column also updates these overrides.
+- **Workflow columns**: Add, rename, reorder, or remove global Idea stages, mark which stage stamps `completed` dates, and use the eye button to hide or restore a column in both views. At least one column stays visible.
+- **Project visibility & workflow columns**: Use each Project's eye button to hide or restore it in both views, including its linked Tasks. Toggle the global columns it uses separately. Every Project keeps at least one column; enabling all columns removes its override. Renaming or deleting a global column also updates these overrides.
 
 ---
 

@@ -2,6 +2,13 @@ import { SkylineSettings } from "./types";
 
 type ProjectColumnSettings = Pick<SkylineSettings, "columns" | "projectColumnOverrides">;
 
+/** Returns globally visible columns without changing their availability for capture or moves. */
+export function getVisibleWorkflowColumns(
+	settings: Pick<SkylineSettings, "columns" | "hiddenColumns">
+): string[] {
+	return settings.columns.filter((column) => !settings.hiddenColumns.includes(column));
+}
+
 /** Returns the global workflow or a project's non-empty subset in global column order. */
 export function getProjectWorkflowColumns(
 	settings: ProjectColumnSettings,

@@ -3,6 +3,7 @@ import type SkylinePlugin from "./main";
 import { normalizeFolderPath } from "./parser";
 import {
 	getProjectWorkflowColumns,
+	getVisibleWorkflowColumns,
 	normaliseProjectColumnOverrides,
 } from "./projectColumns";
 import { ActiveViewMode, NEEDS_ATTENTION_COLUMN, Priority } from "./types";
@@ -139,7 +140,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Workflow columns")
 			.setDesc(
-				"Global stages shown across all projects. Use the lightbulb button on a stage to include it in the Priorities view (default: Draft and Organised)."
+				"Global stages used by projects. Use the eye to hide or show a stage in both views, and the lightbulb to include it in the Priorities view."
 			)
 			.setHeading();
 
@@ -148,10 +149,12 @@ export class SkylineSettingTab extends PluginSettingTab {
 		columns.forEach((colName, index) => {
 			const isComplete = this.plugin.settings.completeColumn === colName;
 			const isInPriorities = this.plugin.settings.prioritiesColumns.includes(colName);
+			const isHidden = this.plugin.settings.hiddenColumns.includes(colName);
 			const row = new Setting(containerEl).setName(`Stage ${index + 1}`);
 
 			const notes: string[] = [];
-			if (isInPriorities) notes.push("Shown in Priorities view");
+			if (isHidden) notes.push("Hidden from views");
+			if (isInPriorities) notes.push(isHidden ? "Selected for Priorities" : "Shown in Priorities view");
 			if (isComplete) notes.push("Stamps completed date");
 			if (notes.length > 0) {
 				row.setDesc(notes.join(" · "));
@@ -189,6 +192,10 @@ export class SkylineSettingTab extends PluginSettingTab {
 						if (prioIdx >= 0) {
 							this.plugin.settings.prioritiesColumns[prioIdx] = nextName;
 						}
+						const hiddenIdx = this.plugin.settings.hiddenColumns.indexOf(colName);
+						if (hiddenIdx >= 0) {
+							this.plugin.settings.hiddenColumns[hiddenIdx] = nextName;
+						}
 						const renamedOverrides = Object.fromEntries(
 							Object.entries(this.plugin.settings.projectColumnOverrides).map(
 								([folderName, allowed]) => [
@@ -205,6 +212,25 @@ export class SkylineSettingTab extends PluginSettingTab {
 						this.redisplayPreservingScroll();
 					})();
 				});
+			});
+
+			row.addExtraButton((btn) => {
+				btn.setIcon(isHidden ? "eye-off" : "eye")
+					.setTooltip(isHidden ? "Show column in both views" : "Hide column from both views")
+					.onClick(async () => {
+						if (isHidden) {
+							this.plugin.settings.hiddenColumns =
+								this.plugin.settings.hiddenColumns.filter((column) => column !== colName);
+						} else {
+							if (getVisibleWorkflowColumns(this.plugin.settings).length <= 1) {
+								new Notice("Keep at least one workflow column visible.");
+								return;
+							}
+							this.plugin.settings.hiddenColumns.push(colName);
+						}
+						await this.plugin.saveSettings();
+						this.redisplayPreservingScroll();
+					});
 			});
 
 			row.addExtraButton((btn) => {
@@ -302,6 +328,12 @@ export class SkylineSettingTab extends PluginSettingTab {
 						if (this.plugin.settings.prioritiesColumns.length === 0) {
 							this.plugin.settings.prioritiesColumns = columns.slice(0, 2);
 						}
+						this.plugin.settings.hiddenColumns = this.plugin.settings.hiddenColumns.filter(
+							(column) => column !== colName
+						);
+						if (getVisibleWorkflowColumns(this.plugin.settings).length === 0) {
+							this.plugin.settings.hiddenColumns = [];
+						}
 						const remainingOverrides = Object.fromEntries(
 							Object.entries(this.plugin.settings.projectColumnOverrides).map(
 								([folderName, allowed]) => [
@@ -355,9 +387,9 @@ export class SkylineSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Project workflow columns")
+			.setName("Project visibility & workflow columns")
 			.setDesc(
-				"Optionally restrict individual projects to a subset of the global columns. Enabled columns are highlighted; every project must keep at least one."
+				"Use the eye to hide or show a project in both views. Optionally restrict its columns below; enabled columns are highlighted and every project keeps at least one."
 			)
 			.setHeading();
 
@@ -377,9 +409,13 @@ export class SkylineSettingTab extends PluginSettingTab {
 				this.plugin.settings.projectColumnOverrides,
 				projectName
 			);
+			const isHidden = this.plugin.settings.hiddenProjects.includes(projectName);
+		 const columnSummary = hasOverride
+				? `Allowed: ${allowedColumns.join(", ")}`
+				: "All workflow columns";
 			const projectSetting = new Setting(containerEl)
 				.setName(projectName)
-				.setDesc(hasOverride ? `Allowed: ${allowedColumns.join(", ")}` : "All workflow columns");
+				.setDesc(isHidden ? `Hidden from views · ${columnSummary}` : columnSummary);
 			projectSetting.settingEl.addClass("skyline-project-columns-setting");
 
 			for (const column of columns) {
@@ -425,6 +461,22 @@ export class SkylineSettingTab extends PluginSettingTab {
 						});
 				});
 			}
+
+			projectSetting.addExtraButton((button) => {
+				button
+					.setIcon(isHidden ? "eye-off" : "eye")
+					.setTooltip(isHidden ? "Show project in both views" : "Hide project from both views")
+					.onClick(async () => {
+						if (isHidden) {
+							this.plugin.settings.hiddenProjects =
+								this.plugin.settings.hiddenProjects.filter((name) => name !== projectName);
+						} else {
+							this.plugin.settings.hiddenProjects.push(projectName);
+						}
+						await this.plugin.saveSettings();
+						this.redisplayPreservingScroll();
+					});
+			});
 		}
 	}
 

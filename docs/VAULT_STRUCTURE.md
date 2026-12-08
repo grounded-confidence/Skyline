@@ -18,13 +18,15 @@ Check **Settings → Skyline** before migrating. The defaults are:
 | Complete column | `Archive` | Entering this column stamps an Idea's `completed` date. |
 | Priorities columns | `Draft`, `Organised` | Idea columns shown in Priorities view. |
 | Project workflow columns | No overrides | Every Project uses all global columns unless given a subset. |
+| Hidden columns | None | Global Idea statuses filtered from both views. |
+| Hidden projects | None | Project folders and their linked Tasks filtered from both views. |
 | Due soon window | `7` days | Controls which dated Tasks appear under Due Soon. |
 
 The root and Tasks folder names are configurable. Replace the names in the examples below if your settings differ. An empty root folder setting means the vault root, so every non-hidden top-level folder except the Tasks folder becomes a Project.
 
 ### Per-project workflow subsets
 
-Under **Settings → Skyline → Project workflow columns**, each existing Project can use all global columns or a selected subset. For example:
+Under **Settings → Skyline → Project visibility & workflow columns**, each existing Project can use all global columns or a selected subset. For example:
 
 - `Journal` can allow only `Organised`.
 - `Archive` can allow only `Archive`.
@@ -33,6 +35,17 @@ Under **Settings → Skyline → Project workflow columns**, each existing Proje
 Projects without an override continue to use every global column, including columns added later. Every restricted Project must keep at least one column. Overrides are stored in plugin settings under `projectColumnOverrides`, keyed by exact Project folder name, not in note frontmatter. Renaming a Project folder requires reviewing its override.
 
 The restriction applies to quick add, inline add, drag-and-drop, context-menu moves, and the move dialog. Unavailable matrix slots are marked as not used. An existing Idea whose status becomes disabled is not hidden or rewritten: it appears under **Needs attention** so it can be moved to an allowed column. A plain note without a status defaults to the Project's first allowed column, or the first global column for an unassigned Idea.
+
+### Visibility controls
+
+Use the eye buttons in settings to hide or restore items in both Priorities and Ideas views:
+
+- Each global column under **Workflow columns** has an eye button. At least one global column remains visible.
+- Each Project under **Project visibility & workflow columns** has its own eye button. For example, hiding `Assets` removes that Project row and its Ideas from both views. Tasks linked to its Ideas are also hidden; standalone Tasks and Tasks linked to unassigned Ideas remain visible.
+
+Visibility changes only plugin settings. No files, folders, IDs, statuses, or frontmatter are changed. Hidden Projects remain available when adding Ideas or Tasks, and hidden statuses remain valid for capture and moves. Ideas in a hidden column are intentionally filtered rather than shown under Needs attention. Restore hidden items using the same settings lists, which remain visible even when their board entries are hidden.
+
+These preferences are stored as `hiddenColumns` and `hiddenProjects` in plugin settings. Project visibility is keyed by exact Project folder name, so review it after renaming a folder.
 
 ## Fastest migration: folders only
 

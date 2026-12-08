@@ -186,6 +186,21 @@ export default class SkylinePlugin extends Plugin {
 			this.settings.projectColumnOverrides,
 			this.settings.columns
 		);
+		this.settings.hiddenColumns = Array.isArray(this.settings.hiddenColumns)
+			? this.settings.columns.filter((column) => this.settings.hiddenColumns.includes(column))
+			: [];
+		if (this.settings.hiddenColumns.length === this.settings.columns.length) {
+			this.settings.hiddenColumns = [];
+		}
+		this.settings.hiddenProjects = Array.isArray(this.settings.hiddenProjects)
+			? [
+					...new Set(
+						this.settings.hiddenProjects.filter(
+							(name): name is string => typeof name === "string" && name.trim().length > 0
+						)
+					),
+				]
+			: [];
 
 		if (
 			this.settings.defaultView !== "priorities" &&
