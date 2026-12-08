@@ -23,6 +23,8 @@ export interface SkylineSettings {
 	completeColumn: string;
 	/** Columns shown in the Priorities view ideas pane. */
 	prioritiesColumns: string[];
+	/** Optional allowed-column subsets keyed by exact project folder name. */
+	projectColumnOverrides: Record<string, string[]>;
 	/** Tasks due within this many days appear under Due Soon. */
 	dueSoonDays: number;
 	/** Default priority assigned when creating new items. */
@@ -45,6 +47,7 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
 	columns: ["Inbox", "Draft", "Organised", "Archive"],
 	completeColumn: "Archive",
 	prioritiesColumns: ["Draft", "Organised"],
+	projectColumnOverrides: {},
 	dueSoonDays: 7,
 	defaultPriority: "medium",
 	showArchivedProjects: false,
@@ -161,6 +164,8 @@ export interface BoardRow {
 	projectFolderName: string | null;
 	isUnassigned: boolean;
 	totalItems: number;
+	/** Columns available to this row, including Needs attention only when required. */
+	columns: string[];
 	/** Relative subfolder paths inside the project (including empty ones) */
 	knownGroups: string[];
 	cells: Map<string, BoardCell>;

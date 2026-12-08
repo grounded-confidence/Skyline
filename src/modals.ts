@@ -1,5 +1,6 @@
-import { App, Modal, Notice, Setting } from "obsidian";
+import { App, DropdownComponent, Modal, Notice, Setting } from "obsidian";
 import { normalizeTags } from "./parser";
+import { getProjectWorkflowColumns } from "./projectColumns";
 import {
 	Priority,
 	ProjectStatus,
@@ -56,7 +57,14 @@ export class QuickAddIdeaModal extends Modal {
 				? defaults.projectId
 				: projects[0]?.id ?? null;
 		this.groupPath = defaults.groupPath ?? "";
-		this.selectedStatus = defaults.status ?? settings.columns[0] ?? "Inbox";
+		const availableColumns = getProjectWorkflowColumns(
+			settings,
+			this.getSelectedProject()?.folderName ?? null
+		);
+		this.selectedStatus =
+			defaults.status && availableColumns.includes(defaults.status)
+				? defaults.status
+				: availableColumns[0] ?? settings.columns[0] ?? "Inbox";
 		this.selectedPriority = settings.defaultPriority;
 	}
 
@@ -75,6 +83,7 @@ export class QuickAddIdeaModal extends Modal {
 		let groupInputEl: HTMLInputElement | null = null;
 		let datalistEl: HTMLDataListElement | null = null;
 		let groupSettingEl: HTMLElement | null = null;
+		let statusDropdown: DropdownComponent | null = null;
 
 		const updateGroupSuggestions = (): void => {
 			if (!datalistEl || !groupSettingEl || !groupInputEl) return;
@@ -91,6 +100,22 @@ export class QuickAddIdeaModal extends Modal {
 			for (const g of groups) {
 				datalistEl.createEl("option", { value: g });
 			}
+		};
+
+		const updateStatusOptions = (): void => {
+			if (!statusDropdown) return;
+			const availableColumns = getProjectWorkflowColumns(
+				this.settings,
+				this.getSelectedProject()?.folderName ?? null
+			);
+			if (!availableColumns.includes(this.selectedStatus)) {
+				this.selectedStatus = availableColumns[0] ?? this.settings.columns[0] ?? "Inbox";
+			}
+			statusDropdown.selectEl.empty();
+			for (const column of availableColumns) {
+				statusDropdown.addOption(column, column);
+			}
+			statusDropdown.setValue(this.selectedStatus);
 		};
 
 		new Setting(contentEl).setName("Title").addText((text) => {
@@ -117,6 +142,7 @@ export class QuickAddIdeaModal extends Modal {
 			dropdown.onChange((val) => {
 				this.selectedProjectId = val === UNASSIGNED_VALUE ? null : val;
 				updateGroupSuggestions();
+				updateStatusOptions();
 			});
 		});
 
@@ -139,13 +165,8 @@ export class QuickAddIdeaModal extends Modal {
 		updateGroupSuggestions();
 
 		new Setting(contentEl).setName("Status").addDropdown((dropdown) => {
-			for (const col of this.settings.columns) {
-				dropdown.addOption(col, col);
-			}
-			if (!this.settings.columns.includes(this.selectedStatus)) {
-				dropdown.addOption(this.selectedStatus, this.selectedStatus);
-			}
-			dropdown.setValue(this.selectedStatus);
+			statusDropdown = dropdown;
+			updateStatusOptions();
 			dropdown.onChange((val) => {
 				this.selectedStatus = val;
 			});
@@ -700,15 +721,19 @@ export class MoveIdeaModal extends Modal {
 		app: App,
 		private readonly idea: SkylineIdea,
 		private readonly vaultService: VaultService,
-		private readonly columns: string[],
+		private readonly settings: SkylineSettings,
 		private readonly projects: SkylineProject[],
 		private readonly projectGroups: Map<string, string[]>
 	) {
 		super(app);
-		this.targetStatus = columns.includes(idea.status)
-			? idea.status
-			: columns[0] ?? idea.status;
 		this.targetProjectId = idea.projectId;
+		const availableColumns = getProjectWorkflowColumns(
+			settings,
+			this.getTargetProject()?.folderName ?? null
+		);
+		this.targetStatus = availableColumns.includes(idea.status)
+			? idea.status
+			: availableColumns[0] ?? idea.status;
 		this.targetGroup = idea.groupPath;
 	}
 
@@ -727,6 +752,7 @@ export class MoveIdeaModal extends Modal {
 		let groupInputEl: HTMLInputElement | null = null;
 		let datalistEl: HTMLDataListElement | null = null;
 		let groupSettingEl: HTMLElement | null = null;
+		let statusDropdown: DropdownComponent | null = null;
 
 		const refreshGroups = (): void => {
 			if (!datalistEl || !groupSettingEl || !groupInputEl) return;
@@ -745,14 +771,25 @@ export class MoveIdeaModal extends Modal {
 			}
 		};
 
+		const refreshStatuses = (): void => {
+			if (!statusDropdown) return;
+			const availableColumns = getProjectWorkflowColumns(
+				this.settings,
+				this.getTargetProject()?.folderName ?? null
+			);
+			if (!availableColumns.includes(this.targetStatus)) {
+				this.targetStatus = availableColumns[0] ?? this.targetStatus;
+			}
+			statusDropdown.selectEl.empty();
+			for (const column of availableColumns) {
+				statusDropdown.addOption(column, column);
+			}
+			statusDropdown.setValue(this.targetStatus);
+		};
+
 		new Setting(contentEl).setName("Status").addDropdown((dropdown) => {
-			for (const col of this.columns) {
-				dropdown.addOption(col, col);
-			}
-			if (!this.columns.includes(this.targetStatus)) {
-				dropdown.addOption(this.targetStatus, this.targetStatus);
-			}
-			dropdown.setValue(this.targetStatus);
+			statusDropdown = dropdown;
+			refreshStatuses();
 			dropdown.onChange((val) => {
 				this.targetStatus = val;
 			});
@@ -778,6 +815,7 @@ export class MoveIdeaModal extends Modal {
 				}
 				this.targetProjectId = nextProjId;
 				refreshGroups();
+				refreshStatuses();
 			});
 		});
 

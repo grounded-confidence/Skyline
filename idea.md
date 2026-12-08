@@ -19,6 +19,7 @@ Existing Obsidian options split the need in two. Kanban boards give columns but 
 - Priorities view answers "what should I do now?" in one glance
 - Ideas view answers "where is everything?" in one glance
 - Optional nested groups (folders) inside a project, shown as a collapsible tree in each cell
+- Optional per-project subsets of the global workflow columns
 - Data stays portable and works without the plugin
 - Works on desktop and mobile
 - Simple enough to learn in minutes, comprehensive enough to run real projects
@@ -29,7 +30,7 @@ Existing Obsidian options split the need in two. Kanban boards give columns but 
 - Recurring items or tasks
 - Nested projects
 - Custom backend, accounts or cloud sync
-- Per-project columns
+- Fully independent column sets per project (optional subsets of the global columns are supported)
 - Dependencies between items
 - Team collaboration features
 - Backwards compatibility with notes that only have a `status` property (a clean data model is preferred)
@@ -134,6 +135,7 @@ A matrix (wireframe 2):
 - Tasks folder name (default `Tasks`)
 - Default view (Priorities or Ideas)
 - Workflow columns (add, rename, reorder, remove, mark one as complete)
+- Per-project workflow column subsets (all global columns by default)
 - Priorities columns (which columns appear in the Priorities view; default Draft and Organised)
 - Due soon window in days (default 7)
 - Default priority

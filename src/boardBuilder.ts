@@ -1,4 +1,5 @@
 import { parseIdeaNote, parseProjectNote, parseTaskNote } from "./parser";
+import { getProjectWorkflowColumns } from "./projectColumns";
 import {
 	BoardCell,
 	BoardRow,
@@ -223,16 +224,24 @@ function buildRow(
 	project: SkylineProject | null,
 	ideas: SkylineIdea[],
 	columns: string[],
-	knownGroups: string[]
+	knownGroups: string[],
+	settings: SkylineSettings
 ): BoardRow {
 	const key = rowKeyForProject(project);
 	const cells = new Map<string, BoardCell>();
+	const projectColumns = getProjectWorkflowColumns(settings, project?.folderName ?? null);
+	const needsAttention = (idea: SkylineIdea): boolean =>
+		idea.isNeedsAttention || !projectColumns.includes(idea.status);
+	const showNeedsAttention = columns.includes(NEEDS_ATTENTION_COLUMN) && ideas.some(needsAttention);
+	const rowColumns = columns.filter((column) =>
+		column === NEEDS_ATTENTION_COLUMN ? showNeedsAttention : projectColumns.includes(column)
+	);
 	let total = 0;
 
-	for (const column of columns) {
+	for (const column of rowColumns) {
 		const isAttention = column === NEEDS_ATTENTION_COLUMN;
 		const cellItems = ideas.filter((idea) =>
-			isAttention ? idea.isNeedsAttention : !idea.isNeedsAttention && idea.status === column
+			isAttention ? needsAttention(idea) : !needsAttention(idea) && idea.status === column
 		);
 		total += cellItems.length;
 		cells.set(
@@ -256,6 +265,7 @@ function buildRow(
 		projectFolderName: project?.folderName ?? null,
 		isUnassigned: project === null,
 		totalItems: total,
+		columns: rowColumns,
 		knownGroups: [...knownGroups].sort((a, b) => COLLATOR.compare(a, b)),
 		cells,
 	};
@@ -394,7 +404,12 @@ function buildIdeasBoard(
 	folders: FolderSnapshot,
 	isFiltering: boolean
 ): IdeasBoardModel {
-	const hasNeedsAttention = ideas.some((i) => i.isNeedsAttention);
+	const projectById = new Map(visibleProjects.map((project) => [project.id, project]));
+	const hasNeedsAttention = ideas.some((idea) => {
+		const project = idea.projectId ? projectById.get(idea.projectId) ?? null : null;
+		const projectColumns = getProjectWorkflowColumns(settings, project?.folderName ?? null);
+		return idea.isNeedsAttention || !projectColumns.includes(idea.status);
+	});
 	const columns = hasNeedsAttention
 		? [...settings.columns, NEEDS_ATTENTION_COLUMN]
 		: [...settings.columns];
@@ -404,13 +419,14 @@ function buildIdeasBoard(
 			project,
 			ideasForProject(ideas, project),
 			columns,
-			folders.projectGroups.get(project.folderName) ?? []
+			folders.projectGroups.get(project.folderName) ?? [],
+			settings
 		)
 	);
 
 	const unassigned = ideasForProject(ideas, null);
 	if (unassigned.length > 0 || (visibleProjects.length === 0 && !isFiltering)) {
-		rows.push(buildRow(null, unassigned, columns, []));
+		rows.push(buildRow(null, unassigned, columns, [], settings));
 	}
 
 	return {
@@ -439,11 +455,12 @@ function buildPriorities(
 			project,
 			ideasForProject(ideas, project),
 			columns,
-			folders.projectGroups.get(project.folderName) ?? []
+			folders.projectGroups.get(project.folderName) ?? [],
+			settings
 		);
 		if (row.totalItems > 0) rows.push(row);
 	}
-	const unassignedRow = buildRow(null, ideasForProject(ideas, null), columns, []);
+	const unassignedRow = buildRow(null, ideasForProject(ideas, null), columns, [], settings);
 	if (unassignedRow.totalItems > 0) rows.push(unassignedRow);
 
 	const byTask = (a: ResolvedTask, b: ResolvedTask): number =>

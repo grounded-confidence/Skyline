@@ -18,6 +18,7 @@ src/
 ├── boardBuilder.ts   # Relational task.idea.project derivation, comparators, group trees, and view models
 ├── guideModal.ts     # Offline renderer for the bundled vault guide and migration-prompt copy action
 ├── migrationGuide.ts # Extracts the agent prompt from the canonical Markdown guide
+├── projectColumns.ts # Per-project column override normalisation and resolution
 ├── vaultService.ts   # MetadataCache snapshot reader + collision-safe file/frontmatter mutations + Undo
 ├── skylineView.ts    # Obsidian ItemView hosting Priorities view (Page 1) and Ideas matrix view (Page 2)
 ├── modals.ts         # ProjectModal, QuickAddIdeaModal, QuickAddTaskModal, EditTaskModal, MoveIdeaModal
@@ -111,6 +112,7 @@ Obsidian parses YAML frontmatter and Markdown task list items (`cache.listItems`
    - Parent container folders remain visible when only deeper child folders hold cards in that status.
    - Sibling groups sort alphabetically; ungrouped items in a mixed cell render last.
    - Collapse state is persisted per cell (`rowKey::column::groupPath`).
+6. **Per-project workflow subsets**: `settings.projectColumnOverrides` maps exact Project folder names to non-empty allowed-column arrays. Missing, invalid, empty, or all-column overrides resolve to the global workflow. Each `BoardRow` exposes its resolved `columns` and only builds cells for those columns. Disallowed global statuses are treated like unknown statuses for that row and collected under Needs attention on the Ideas matrix. Unassigned Ideas always use the global workflow.
 
 ---
 
@@ -126,6 +128,8 @@ All mutations flow through `VaultService`:
 | Drag/move idea across projects | Moves file to target project (preserving `groupPath` if that subfolder exists there) | Updates `project_id` (or removes if Unassigned) and `status` |
 | Create / update task | Stored in `<root>/<tasksFolder>/<Title>.md` | Writes `type: task`, `id`, `status`, `idea_id`, `priority`, `due`, `completed` (never `project_id`) |
 | Toggle task status circle | None | Toggles `status` (`done` / `todo`) and stamps/clears `completed` |
+
+Quick add and move menus resolve their status choices again whenever the selected Project changes. Drop targets exist only for allowed cells. `VaultService` also rejects creation or cross-project/status moves into a disabled column. Rearranging groups within the same Project may preserve an already-disabled status so the note remains editable; the user can then choose an allowed status. Global column renames and deletions update every override, and deleting the last allowed column removes that override so the Project falls back to the remaining global workflow.
 
 ### Collision Protection & Undo
 

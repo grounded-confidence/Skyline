@@ -762,6 +762,30 @@
 	background-color: rgba(235, 150, 50, 0.04);
 }
 
+.skyline-matrix-cell.is-restricted,
+.skyline-prio-cell.is-restricted {
+	justify-content: center;
+	background-color: var(--background-secondary);
+}
+
+.skyline-restricted-cell-label {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: center;
+	min-height: 72px;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	text-align: center;
+	user-select: none;
+}
+
+.skyline-project-columns-setting .setting-control {
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	row-gap: 6px;
+}
+
 /* Empty cell dotted "+ Add idea" box (Wireframe 2) */
 .skyline-matrix-empty-add {
 	flex: 1;

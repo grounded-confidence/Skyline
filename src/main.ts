@@ -3,6 +3,7 @@ import { buildWorkspaceModel } from "./boardBuilder";
 import { VaultStructureGuideModal } from "./guideModal";
 import { SKYLINE_ICON_ID, SKYLINE_ICON_SVG } from "./icon";
 import { ProjectModal, QuickAddIdeaModal, QuickAddTaskModal } from "./modals";
+import { normaliseProjectColumnOverrides } from "./projectColumns";
 import { SkylineSettingTab } from "./settingsTab";
 import { SkylineView, VIEW_TYPE_SKYLINE } from "./skylineView";
 import { ActiveViewMode, DEFAULT_SETTINGS, SkylineSettings } from "./types";
@@ -180,6 +181,11 @@ export default class SkylinePlugin extends Plugin {
 		} else {
 			this.settings.prioritiesColumns = [...this.settings.prioritiesColumns];
 		}
+
+		this.settings.projectColumnOverrides = normaliseProjectColumnOverrides(
+			this.settings.projectColumnOverrides,
+			this.settings.columns
+		);
 
 		if (
 			this.settings.defaultView !== "priorities" &&

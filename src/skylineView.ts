@@ -19,6 +19,7 @@ import {
 	TextPromptModal,
 } from "./modals";
 import { normalizeFolderPath } from "./parser";
+import { getProjectWorkflowColumns } from "./projectColumns";
 import {
 	ActiveViewMode,
 	BoardCell,
@@ -881,8 +882,16 @@ export class SkylineView extends ItemView {
 			grid.style.setProperty("--skyline-prio-cols", String(prio.columns.length));
 
 			for (const col of prio.columns) {
-				const cell = row.cells.get(col)!;
+				const cell = row.cells.get(col);
 				const colWrap = grid.createDiv({ cls: "skyline-prio-cell" });
+				if (!cell) {
+					colWrap.addClass("is-restricted");
+					colWrap.createDiv({
+						text: "Not used by this project",
+						cls: "skyline-restricted-cell-label",
+					});
+					continue;
+				}
 				this.attachDropTarget(colWrap, {
 					targetStatus: col,
 					targetProject: row.project,
@@ -969,7 +978,7 @@ export class SkylineView extends ItemView {
 			}
 
 			const breakdown = rowCard.createDiv({ cls: "skyline-mobile-project-breakdown" });
-			for (const col of model.columns) {
+			for (const col of row.columns) {
 				const count = row.cells.get(col)?.totalCount ?? 0;
 				const chip = breakdown.createSpan({
 					cls: `skyline-stage-chip ${count > 0 ? "has-items" : ""}`,
@@ -991,20 +1000,19 @@ export class SkylineView extends ItemView {
 		row: BoardRow,
 		renderGen: number
 	): void {
-		const model = workspace.ideasBoard;
 		const scroll = container.createDiv({ cls: "skyline-board-scroll is-focused" });
 		this.boardScrollEl = scroll;
 
 		const grid = scroll.createDiv({ cls: "skyline-grid" });
-		grid.style.setProperty("--skyline-col-count", String(model.columns.length));
+		grid.style.setProperty("--skyline-col-count", String(row.columns.length));
 
 		const headerRow = grid.createDiv({ cls: "skyline-col-headers" });
-		for (const col of model.columns) {
+		for (const col of row.columns) {
 			this.renderStageHeaderCell(headerRow, col, [row]);
 		}
 
 		const cellsRow = grid.createDiv({ cls: "skyline-row-cells" });
-		for (const col of model.columns) {
+		for (const col of row.columns) {
 			const cell = row.cells.get(col)!;
 			this.renderMatrixDataCell(cellsRow, row, cell, workspace, renderGen);
 		}
@@ -1054,7 +1062,7 @@ export class SkylineView extends ItemView {
 				const summaryCell = matrixRow.createDiv({
 					cls: "skyline-matrix-collapsed-summary",
 				});
-				for (const col of model.columns) {
+				for (const col of row.columns) {
 					const count = row.cells.get(col)?.totalCount ?? 0;
 					const chip = summaryCell.createSpan({
 						cls: `skyline-stage-chip ${count > 0 ? "has-items" : ""}`,
@@ -1064,14 +1072,18 @@ export class SkylineView extends ItemView {
 				}
 			} else {
 				for (const col of model.columns) {
-					const cell = row.cells.get(col)!;
-					this.renderMatrixDataCell(
-						matrixRow,
-						row,
-						cell,
-						workspace,
-						renderGen
-					);
+					const cell = row.cells.get(col);
+					if (cell) {
+						this.renderMatrixDataCell(
+							matrixRow,
+							row,
+							cell,
+							workspace,
+							renderGen
+						);
+					} else {
+						this.renderRestrictedMatrixCell(matrixRow, col);
+					}
 				}
 			}
 		}
@@ -1103,7 +1115,7 @@ export class SkylineView extends ItemView {
 		if (isNeedsAttention) {
 			colHeader.setAttr(
 				"title",
-				"Ideas whose frontmatter status is not in your configured workflow columns."
+				"Ideas whose status is not configured globally or is disabled for their project."
 			);
 		} else if (isComplete) {
 			colHeader.setAttr(
@@ -1229,6 +1241,16 @@ export class SkylineView extends ItemView {
 				this.openProjectContextMenu(e, row.project!);
 			});
 		}
+	}
+
+	private renderRestrictedMatrixCell(parent: HTMLElement, column: string): void {
+		const cellEl = parent.createDiv({ cls: "skyline-matrix-cell is-restricted" });
+		const mobileColLabel = cellEl.createDiv({ cls: "skyline-cell-mobile-header" });
+		mobileColLabel.createSpan({ text: column, cls: "skyline-cell-mobile-col" });
+		cellEl.createDiv({
+			text: "Not used by this project",
+			cls: "skyline-restricted-cell-label",
+		});
 	}
 
 	private renderMatrixDataCell(
@@ -1946,10 +1968,13 @@ export class SkylineView extends ItemView {
 		workspace: SkylineWorkspaceModel
 	): void {
 		const menu = new Menu();
-		const configuredColumns = this.plugin.settings.columns;
 		const currentProject = idea.projectId
 			? workspace.projects.find((p) => p.id === idea.projectId) ?? null
 			: null;
+		const configuredColumns = getProjectWorkflowColumns(
+			this.plugin.settings,
+			currentProject?.folderName ?? null
+		);
 
 		for (const col of configuredColumns) {
 			menu.addItem((mi) => {
@@ -1991,7 +2016,7 @@ export class SkylineView extends ItemView {
 						this.app,
 						idea,
 						this.plugin.vaultService,
-						configuredColumns,
+						this.plugin.settings,
 						workspace.activeProjects,
 						workspace.projectGroups
 					).open();

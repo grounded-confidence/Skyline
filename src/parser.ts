@@ -9,6 +9,7 @@ import {
 	SkylineTask,
 	TaskStatus,
 } from "./types";
+import { getProjectWorkflowColumns } from "./projectColumns";
 
 const RESERVED_FRONTMATTER_KEYS = new Set([
 	"type",
@@ -217,7 +218,10 @@ function optionalId(raw: unknown): string | null {
 	return normalizeStringField(raw);
 }
 
-type ParseSettings = Pick<SkylineSettings, "rootFolder" | "tasksFolder" | "columns">;
+type ParseSettings = Pick<
+	SkylineSettings,
+	"rootFolder" | "tasksFolder" | "columns" | "projectColumnOverrides"
+>;
 
 /**
  * Parses a project note (`type: project`) located at `<root>/<Project>/<anything>.md`.
@@ -249,7 +253,7 @@ export function parseProjectNote(
 /**
  * Parses an idea note located under `rootFolder` (outside `tasksFolder`).
  * Regular Markdown notes without `type: idea` or `status` frontmatter are supported
- * and default to the first configured workflow column.
+ * and default to the project's first allowed workflow column.
  * `projectId` here is the stored value; the workspace builder reconciles it with the folder.
  */
 export function parseIdeaNote(entry: RawNoteEntry, settings: ParseSettings): SkylineIdea | null {
@@ -261,11 +265,12 @@ export function parseIdeaNote(entry: RawNoteEntry, settings: ParseSettings): Sky
 	const hierarchy = resolvePathHierarchy(entry.path, settings.rootFolder, settings.tasksFolder);
 	if (!hierarchy || hierarchy.isInTasksFolder) return null;
 
+	const projectColumns = getProjectWorkflowColumns(settings, hierarchy.projectFolder);
 	const rawStatus = fm["status"];
 	const status =
 		typeof rawStatus === "string" && rawStatus.trim().length > 0
 			? rawStatus.trim()
-			: settings.columns[0] ?? "Inbox";
+			: projectColumns[0] ?? settings.columns[0] ?? "Inbox";
 	const mergedTags = normalizeTags(fm["tags"] ?? fm["tag"]);
 	for (const inlineTag of normalizeTags(entry.inlineTags)) {
 		if (!mergedTags.includes(inlineTag)) mergedTags.push(inlineTag);

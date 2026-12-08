@@ -1,6 +1,10 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type SkylinePlugin from "./main";
 import { normalizeFolderPath } from "./parser";
+import {
+	getProjectWorkflowColumns,
+	normaliseProjectColumnOverrides,
+} from "./projectColumns";
 import { ActiveViewMode, NEEDS_ATTENTION_COLUMN, Priority } from "./types";
 import { sanitizeSegment } from "./vaultService";
 
@@ -185,6 +189,18 @@ export class SkylineSettingTab extends PluginSettingTab {
 						if (prioIdx >= 0) {
 							this.plugin.settings.prioritiesColumns[prioIdx] = nextName;
 						}
+						const renamedOverrides = Object.fromEntries(
+							Object.entries(this.plugin.settings.projectColumnOverrides).map(
+								([folderName, allowed]) => [
+									folderName,
+									allowed.map((column) => (column === colName ? nextName : column)),
+								]
+							)
+						);
+						this.plugin.settings.projectColumnOverrides = normaliseProjectColumnOverrides(
+							renamedOverrides,
+							this.plugin.settings.columns
+						);
 						await this.plugin.saveSettings();
 						this.display();
 					})();
@@ -286,6 +302,18 @@ export class SkylineSettingTab extends PluginSettingTab {
 						if (this.plugin.settings.prioritiesColumns.length === 0) {
 							this.plugin.settings.prioritiesColumns = columns.slice(0, 2);
 						}
+						const remainingOverrides = Object.fromEntries(
+							Object.entries(this.plugin.settings.projectColumnOverrides).map(
+								([folderName, allowed]) => [
+									folderName,
+									allowed.filter((column) => column !== colName),
+								]
+							)
+						);
+						this.plugin.settings.projectColumnOverrides = normaliseProjectColumnOverrides(
+							remainingOverrides,
+							columns
+						);
 						await this.plugin.saveSettings();
 						this.display();
 					});
@@ -325,5 +353,78 @@ export class SkylineSettingTab extends PluginSettingTab {
 						this.display();
 					})
 			);
+
+		new Setting(containerEl)
+			.setName("Project workflow columns")
+			.setDesc(
+				"Optionally restrict individual projects to a subset of the global columns. Enabled columns are highlighted; every project must keep at least one."
+			)
+			.setHeading();
+
+		const snapshot = this.plugin.vaultService.collectSnapshot();
+		const projectNames = [...snapshot.folders.projectNames].sort((a, b) =>
+			a.localeCompare(b, undefined, { sensitivity: "base", numeric: true })
+		);
+		if (projectNames.length === 0) {
+			new Setting(containerEl)
+				.setName("No project folders yet")
+				.setDesc("Create a project folder under the Skyline root to configure its columns here.");
+		}
+
+		for (const projectName of projectNames) {
+			const allowedColumns = getProjectWorkflowColumns(this.plugin.settings, projectName);
+			const hasOverride = Object.prototype.hasOwnProperty.call(
+				this.plugin.settings.projectColumnOverrides,
+				projectName
+			);
+			const projectSetting = new Setting(containerEl)
+				.setName(projectName)
+				.setDesc(hasOverride ? `Allowed: ${allowedColumns.join(", ")}` : "All workflow columns");
+			projectSetting.settingEl.addClass("skyline-project-columns-setting");
+
+			for (const column of columns) {
+				const isAllowed = allowedColumns.includes(column);
+				projectSetting.addButton((button) => {
+					button
+						.setButtonText(column)
+						.setTooltip(`${isAllowed ? "Disable" : "Enable"} ${column} for ${projectName}`)
+						.onClick(async () => {
+							const current = getProjectWorkflowColumns(this.plugin.settings, projectName);
+							const next = new Set(current);
+							if (next.has(column)) {
+								if (next.size === 1) {
+									new Notice(`${projectName} must keep at least one workflow column.`);
+									return;
+								}
+								next.delete(column);
+							} else {
+								next.add(column);
+							}
+							const ordered = columns.filter((candidate) => next.has(candidate));
+							if (ordered.length === columns.length) {
+								delete this.plugin.settings.projectColumnOverrides[projectName];
+							} else {
+								this.plugin.settings.projectColumnOverrides[projectName] = ordered;
+							}
+							await this.plugin.saveSettings();
+							this.display();
+						});
+					if (isAllowed) button.setCta();
+				});
+			}
+
+			if (hasOverride) {
+				projectSetting.addExtraButton((button) => {
+					button
+						.setIcon("rotate-ccw")
+						.setTooltip("Use all workflow columns")
+						.onClick(async () => {
+							delete this.plugin.settings.projectColumnOverrides[projectName];
+							await this.plugin.saveSettings();
+							this.display();
+						});
+				});
+			}
+		}
 	}
 }

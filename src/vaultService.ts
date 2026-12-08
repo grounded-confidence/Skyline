@@ -2,6 +2,7 @@ import { App, Notice, TAbstractFile, TFile, TFolder, normalizePath } from "obsid
 import { FolderSnapshot } from "./boardBuilder";
 import { generateEntityId } from "./id";
 import { normalizeFolderPath, stripFrontmatter } from "./parser";
+import { getProjectWorkflowColumns } from "./projectColumns";
 import {
 	Priority,
 	ProjectStatus,
@@ -395,6 +396,14 @@ export class VaultService {
 
 	async createIdea(input: CreateIdeaInput): Promise<TFile> {
 		const settings = this.getSettings();
+		if (input.project) {
+			const allowedColumns = getProjectWorkflowColumns(settings, input.project.folderName);
+			if (!allowedColumns.includes(input.status)) {
+				throw new Error(
+					`Status "${input.status}" is not enabled for project "${input.project.title}".`
+				);
+			}
+		}
 		const cleanTitle = sanitizeSegment(input.title);
 		if (!cleanTitle) {
 			throw new Error("Please enter a valid idea title.");
@@ -468,6 +477,14 @@ export class VaultService {
 	async moveIdea(options: MoveIdeaOptions): Promise<boolean> {
 		const { idea, targetStatus, targetProject, explicitGroupPath } = options;
 		const settings = this.getSettings();
+		const targetProjectChanged = (targetProject?.id ?? null) !== idea.projectId;
+		if (targetProject && (targetProjectChanged || targetStatus !== idea.status)) {
+			const allowedColumns = getProjectWorkflowColumns(settings, targetProject.folderName);
+			if (!allowedColumns.includes(targetStatus)) {
+				new Notice(`Status "${targetStatus}" is not enabled for project "${targetProject.title}".`);
+				return false;
+			}
+		}
 
 		const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
 		if (!(abstractFile instanceof TFile)) {

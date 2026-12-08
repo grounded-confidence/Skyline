@@ -29,7 +29,7 @@ Skyline combines both while keeping your vault 100% plain Markdown—no propriet
 | **Idea (card)** | A Markdown note in a Project, group, or directly in the root. Its `status` selects a workflow column. Plain notes without frontmatter are supported. |
 | **Task** | A Markdown note in the reserved **Tasks folder** (default `Skyline/Tasks/`). A Task can link to an Idea with `idea_id`. |
 | **Group** | Any nested subfolder inside a Project folder (for example, `Content/YouTube/Shorts`). Shared across stages and rendered as a collapsible tree inside each cell. |
-| **Idea status (column)** | Frontmatter `status` property (`Inbox`, `Draft`, `Organised`, `Archive` by default). Task statuses are separate: `todo`, `in-progress`, and `done`. |
+| **Idea status (column)** | Frontmatter `status` property (`Inbox`, `Draft`, `Organised`, `Archive` by default). Individual Projects can be restricted to a subset in settings. Task statuses are separate: `todo`, `in-progress`, and `done`. |
 | **Unassigned** | Idea notes located directly inside the root folder, outside any Project folder. |
 | **Complete column** | One Idea column marked complete (`Archive` by default). Moving an Idea there automatically stamps `completed: YYYY-MM-DD`. |
 
@@ -90,6 +90,7 @@ The same source is available in the repository as the [Vault structure and migra
 - **Comprehensive card properties**: Displays explicit priority pills (`High`, `Medium`, `Low`), `start` and `due` dates (with overdue/today highlights), effort `estimate`, checklist progress (`done/total`), `completed` date, frontmatter + inline `#tags`, and any custom Obsidian properties you add to a note.
 - **Note content toggle (`Content: Off / On`)**: Switch the entire board between compact **title + properties** cards and rich **rendered Markdown note bodies** directly from the toolbar (or peek at an individual card's content anytime).
 - **Collapsible nested group trees**: Subfolders appear automatically inside cells when they hold cards in that stage, complete with subtree counts and remembered collapse states.
+- **Per-project workflow subsets**: Restrict a Project such as Journal to `Organised`, or another Project to `Draft` and `Organised`. Disabled cells cannot receive cards, and existing cards in disabled stages remain recoverable under **Needs attention**.
 - **Desktop drag-and-drop & mobile tap-to-move**:
   - Drag cards across stages (updates frontmatter `status` while preserving folder group), onto a group header (moves file into that group), or across project rows.
   - On touch screens—or via the `⋯` menu / right-click on desktop—move cards between stages, projects, or nested groups in two taps.
@@ -133,6 +134,7 @@ Under **Settings → Skyline**:
 - **Tasks folder**: Reserved subfolder inside the root that stores Task notes and is never shown as a Project row (default `Tasks`).
 - **Default priority**: Default priority pre-selected in Quick add and inline capture.
 - **Workflow columns**: Add, rename, reorder, or remove global Idea stages, and mark which stage stamps `completed` dates.
+- **Project workflow columns**: For each existing Project, toggle the global columns it uses. Every Project keeps at least one column; enabling all columns removes its override. Renaming or deleting a global column also updates these overrides.
 
 ---
 
