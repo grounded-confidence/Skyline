@@ -1858,6 +1858,13 @@ export class SkylineView extends ItemView {
 			});
 			contentPreviewEl.addEventListener("click", (e: MouseEvent) => {
 				const target = e.target as HTMLElement | null;
+				const checkbox = target?.closest('.task-list-item > input[type="checkbox"]');
+				if (checkbox instanceof HTMLInputElement) {
+					e.preventDefault();
+					e.stopPropagation();
+					void this.toggleCardChecklistItem(idea, checkbox);
+					return;
+				}
 				const anchor = target?.closest("a");
 				if (anchor) {
 					e.stopPropagation();
@@ -1912,6 +1919,41 @@ export class SkylineView extends ItemView {
 			idea.path,
 			this.renderComponent
 		);
+		containerEl
+			.querySelectorAll<HTMLInputElement>('.task-list-item > input[type="checkbox"]')
+			.forEach((checkbox, index) => {
+				checkbox.dataset.skylineChecklistIndex = String(index);
+				if (!checkbox.getAttribute("aria-label")) {
+					checkbox.setAttribute("aria-label", `Toggle checklist item ${index + 1}`);
+				}
+			});
+	}
+
+	private async toggleCardChecklistItem(
+		idea: SkylineIdea,
+		checkbox: HTMLInputElement
+	): Promise<void> {
+		const itemIndex = Number(checkbox.dataset.skylineChecklistIndex);
+		if (!Number.isInteger(itemIndex) || itemIndex < 0 || checkbox.disabled) return;
+		const checked = !checkbox.checked;
+		checkbox.disabled = true;
+		try {
+			const updated = await this.plugin.vaultService.setChecklistItemStatus(
+				idea.path,
+				itemIndex,
+				checked
+			);
+			if (!updated) {
+				new Notice("Could not find this checklist item in the note. Try reloading Skyline.");
+				return;
+			}
+			checkbox.checked = checked;
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err);
+			new Notice(`Could not update checklist item: ${msg}`);
+		} finally {
+			if (checkbox.isConnected) checkbox.disabled = false;
+		}
 	}
 
 	private attachDropTarget(

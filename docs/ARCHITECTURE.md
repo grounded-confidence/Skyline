@@ -16,6 +16,7 @@ src/
 ├── types.ts          # Domain interfaces (Project, Idea, Task), view models, and settings schema
 ├── parser.ts         # Path hierarchy resolver and frontmatter parsers for Project, Idea, and Task notes
 ├── boardBuilder.ts   # Relational task.idea.project derivation, comparators, group trees, and view models
+├── checklist.ts      # Preserves note content while updating one cached Markdown checklist line
 ├── guideModal.ts     # Offline renderer for the bundled vault guide and migration-prompt copy action
 ├── migrationGuide.ts # Extracts the agent prompt from the canonical Markdown guide
 ├── projectColumns.ts # Per-project column override normalisation and resolution
@@ -93,7 +94,7 @@ SkylineView.render()
 
 ### Why `MetadataCache` Matters
 
-Obsidian parses YAML frontmatter and Markdown task list items (`cache.listItems`) in background workers. `VaultService.collectSnapshot()` reads exclusively from `app.metadataCache.getFileCache(file)`, allowing Skyline to render hundreds of project, idea, and task notes instantaneously without disk I/O. Card Markdown body previews are loaded on demand via `app.vault.cachedRead(file)` only when `showNoteContent` or per-card preview is active.
+Obsidian parses YAML frontmatter and Markdown task list items (`cache.listItems`) in background workers. `VaultService.collectSnapshot()` reads exclusively from `app.metadataCache.getFileCache(file)`, allowing Skyline to render hundreds of project, idea, and task notes instantaneously without disk I/O. Card Markdown body previews are loaded on demand via `app.vault.cachedRead(file)` only when `showNoteContent` or per-card preview is active. Rendered checklist inputs are mapped back to cached task positions in source order; toggling one uses `app.vault.process()` to atomically update only that Markdown line, after which MetadataCache refreshes the card and its progress badge.
 
 ---
 
@@ -128,6 +129,7 @@ All mutations flow through `VaultService`:
 | Drag/move idea across projects | Moves file to target project (preserving `groupPath` if that subfolder exists there) | Updates `project_id` (or removes if Unassigned) and `status` |
 | Create / update task | Stored in `<root>/<tasksFolder>/<Title>.md` | Writes `type: task`, `id`, `status`, `idea_id`, `priority`, `due`, `completed` (never `project_id`) |
 | Toggle task status circle | None | Toggles `status` (`done` / `todo`) and stamps/clears `completed` |
+| Toggle an Idea card checklist box | None | Atomically replaces only that checklist item's `[ ]` or `[x]` marker through `vault.process()` |
 
 Quick add and move menus resolve their status choices again whenever the selected Project changes. Drop targets exist only for allowed cells. `VaultService` also rejects creation or cross-project/status moves into a disabled column. Rearranging groups within the same Project may preserve an already-disabled status so the note remains editable; the user can then choose an allowed status. Global column renames and deletions update every override, and deleting the last allowed column removes that override so the Project falls back to the remaining global workflow.
 

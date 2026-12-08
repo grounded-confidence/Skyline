@@ -1343,6 +1343,32 @@
 	list-style: none;
 }
 
+.skyline-card-content ul.contains-task-list ul.contains-task-list {
+	padding-left: 18px;
+}
+
+.skyline-card-content .task-list-item {
+	margin-bottom: 2px;
+	list-style: none;
+}
+
+.skyline-card-content .task-list-item > input[type="checkbox"] {
+	display: inline-block;
+	appearance: auto;
+	width: 14px;
+	height: 14px;
+	min-width: 14px;
+	margin: 2px 6px 0 0;
+	vertical-align: top;
+	accent-color: var(--interactive-accent);
+	cursor: pointer;
+}
+
+.skyline-card-content .task-list-item.is-checked {
+	color: var(--text-faint);
+	text-decoration: line-through;
+}
+
 .skyline-card-content h1,
 .skyline-card-content h2,
 .skyline-card-content h3,

@@ -178,7 +178,7 @@ estimate: 3h
 
 An unknown or project-disabled Idea status is not discarded. It appears in the temporary **Needs attention** column so it can be remapped.
 
-Markdown `- [ ]` and `- [x]` checklist items supply checklist progress on an Idea card. They are not automatically separate Skyline Task notes.
+Markdown `- [ ]` and `- [x]` checklist items supply checklist progress on an Idea card. When note content is visible, the boxes render on the card and can be toggled directly; Skyline updates the original Markdown line and refreshes the progress count. They are not automatically separate Skyline Task notes.
 
 ### Task note
 

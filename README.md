@@ -88,7 +88,7 @@ The same source is available in the repository as the [Vault structure and migra
 
 - **Single-page swimlane board**: View all projects, lists, and workflow stages together.
 - **Comprehensive card properties**: Displays explicit priority pills (`High`, `Medium`, `Low`), `start` and `due` dates (with overdue/today highlights), effort `estimate`, checklist progress (`done/total`), `completed` date, frontmatter + inline `#tags`, and any custom Obsidian properties you add to a note.
-- **Note content toggle (`Content: Off / On`)**: Switch the entire board between compact **title + properties** cards and rich **rendered Markdown note bodies** directly from the toolbar (or peek at an individual card's content anytime).
+- **Note content toggle (`Content: Off / On`)**: Switch the entire board between compact **title + properties** cards and rich **rendered Markdown note bodies** directly from the toolbar (or peek at an individual card's content anytime). Checklist boxes are visible and can be toggled directly on cards, updating the original note and progress count.
 - **Collapsible nested group trees**: Subfolders appear automatically inside cells when they hold cards in that stage, complete with subtree counts and remembered collapse states.
 - **Per-project workflow subsets**: Restrict a Project such as Journal to `Organised`, or another Project to `Draft` and `Organised`. Disabled cells cannot receive cards, and existing cards in disabled stages remain recoverable under **Needs attention**.
 - **Desktop drag-and-drop & mobile tap-to-move**:

@@ -1,5 +1,6 @@
 import { App, Notice, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
 import { FolderSnapshot } from "./boardBuilder";
+import { setChecklistLineStatus } from "./checklist";
 import { generateEntityId } from "./id";
 import { normalizeFolderPath, stripFrontmatter } from "./parser";
 import { getProjectWorkflowColumns } from "./projectColumns";
@@ -788,6 +789,30 @@ export class VaultService {
 		}
 		const leaf = this.app.workspace.getLeaf(newTab ? "tab" : false);
 		await leaf.openFile(abstractFile);
+	}
+
+	/** Toggles a rendered checklist item by its source order in MetadataCache. */
+	async setChecklistItemStatus(
+		path: string,
+		itemIndex: number,
+		checked: boolean
+	): Promise<boolean> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(path);
+		if (!(abstractFile instanceof TFile)) return false;
+		const checklistItems = this.app.metadataCache
+			.getFileCache(abstractFile)
+			?.listItems?.filter((item) => item.task !== undefined);
+		const sourceLine = checklistItems?.[itemIndex]?.position.start.line;
+		if (sourceLine === undefined) return false;
+
+		let updated = false;
+		await this.app.vault.process(abstractFile, (raw) => {
+			const next = setChecklistLineStatus(raw, sourceLine, checked);
+			if (next === null) return raw;
+			updated = true;
+			return next;
+		});
+		return updated;
 	}
 
 	async readNoteBody(path: string): Promise<string> {
