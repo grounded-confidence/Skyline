@@ -25,36 +25,41 @@ Skyline combines both while keeping your vault 100% plain Markdown—no propriet
 
 | Concept | How it is stored |
 |---|---|
-| **Card (item)** | Any Markdown note with a `status` frontmatter property. Can be an idea, task, content draft, merch concept, or todo entry. |
-| **Project / list (row)** | A top-level folder directly under your configured **Root folder** (default `Skyline/`). |
-| **Group** | Any nested subfolder inside a project folder (for example, `Content/YouTube/Shorts`). Shared across stages and rendered as a collapsible tree inside each cell. |
-| **Status (column)** | Frontmatter `status` property (`Inbox`, `Draft`, `Organised`, `Archive` by default). |
-| **Unassigned** | Notes with a `status` located directly inside the root folder (outside any project folder). |
-| **Complete column** | One column marked complete (`Archive` by default). Moving a card there automatically stamps `completed: YYYY-MM-DD`. |
+| **Project (row)** | A top-level folder directly under your configured **Root folder** (default `Skyline/`). An optional Project note stores its outcome and active or archived state. |
+| **Idea (card)** | A Markdown note in a Project, group, or directly in the root. Its `status` selects a workflow column. Plain notes without frontmatter are supported. |
+| **Task** | A Markdown note in the reserved **Tasks folder** (default `Skyline/Tasks/`). A Task can link to an Idea with `idea_id`. |
+| **Group** | Any nested subfolder inside a Project folder (for example, `Content/YouTube/Shorts`). Shared across stages and rendered as a collapsible tree inside each cell. |
+| **Idea status (column)** | Frontmatter `status` property (`Inbox`, `Draft`, `Organised`, `Archive` by default). Task statuses are separate: `todo`, `in-progress`, and `done`. |
+| **Unassigned** | Idea notes located directly inside the root folder, outside any Project folder. |
+| **Complete column** | One Idea column marked complete (`Archive` by default). Moving an Idea there automatically stamps `completed: YYYY-MM-DD`. |
 
 ### Example Vault Structure
 
 ```text
 Skyline/                        # Root folder (configurable)
+  Tasks/                        # Reserved Task folder
+    book-venue.md               # Task linked to an Idea
   Content/                      # Project row
-    YouTube/                    # Group
-      Shorts/                   # Nested group
-        short-idea.md           # Card (e.g. status: Organised)
-      long-form.md              # Card (e.g. status: Draft)
-    Blog/                       # Group
-      post-idea.md              # Card (e.g. status: Inbox)
-    loose-idea.md               # Ungrouped card in Content
-  Personal Todos/               # Another row
-    dentist-appointment.md      # Card
-  quick-thought.md              # Unassigned row
+    Content.md                  # Optional Project note
+    YouTube/                    # Idea group
+      Shorts/                   # Nested Idea group
+        short-idea.md           # Idea (e.g. status: Organised)
+      long-form.md              # Idea (e.g. status: Draft)
+    Blog/                       # Idea group
+      post-idea.md              # Idea (e.g. status: Inbox)
+    loose-idea.md               # Ungrouped Idea in Content
+  quick-thought.md              # Unassigned Idea
 ```
 
 ### Frontmatter Format
 
-Neither project nor group is duplicated in frontmatter—both derive naturally from the note's folder path:
+Project and group membership normally come from the note's path. A valid `project_id` explicitly records the parent Project and takes precedence over the folder, while `idea_id` links a Task to an Idea:
 
 ```yaml
 ---
+type: idea
+id: idea_short_01
+project_id: proj_content_01
 status: Organised
 priority: medium        # high | medium | low (optional)
 start: 2026-12-10       # optional YYYY-MM-DD
@@ -68,6 +73,14 @@ Standard Markdown note body and checklists:
 - [x] Outline key points
 - [ ] Write first draft
 ```
+
+### Migrating an Existing Vault
+
+You do not need to rewrite every note. Move Project folders below `Skyline/`, actionable notes into `Skyline/Tasks/`, and unassigned Ideas directly into `Skyline/`. Existing plain Markdown notes then appear automatically.
+
+The complete guide is bundled into the installed plugin and works offline. Open **Settings → Skyline → Vault structure and migration guide**, or run `Skyline: Open vault structure and migration guide`. Use **Copy migration-agent prompt** in the guide to copy maintained instructions for an agent with access to your vault.
+
+The same source is available in the repository as the [Vault structure and migration guide](docs/VAULT_STRUCTURE.md). It covers path rules, Project, Idea, and Task frontmatter, relationships, link safety, and post-migration checks.
 
 ---
 
@@ -88,6 +101,7 @@ Standard Markdown note body and checklists:
   - Zoom into any single project row for a distraction-free board.
   - On mobile, Skyline opens to a clean **Projects** overview that leads straight into Focus view, with a one-tap toggle for the full swimlane board.
 - **"Needs attention" safety net**: If you rename or remove a workflow column, existing notes with the old status are never hidden—they appear clearly in a temporary **Needs attention** column so you can reassign them.
+- **Built-in offline migration guide**: Open the complete vault structure reference from settings or the Command Palette, then copy its agent-ready migration prompt.
 - **Fast & mobile-ready**: Powered strictly by Obsidian's `MetadataCache` (zero disk reads when rendering the board) with no Node/Electron dependencies (`isDesktopOnly: false`).
 
 ---
@@ -99,6 +113,7 @@ Open the board from the **left ribbon Skyline icon** (`Open Skyline board`) or v
 - `Skyline: Open board` — Open or focus the Skyline board tab.
 - `Skyline: Quick add item` — Capture a new note into any project, group, and stage (with optional dates, tags, estimate, and Markdown body).
 - `Skyline: New project or list` — Create a new top-level folder under your Skyline root folder.
+- `Skyline: Open vault structure and migration guide` — Read the bundled offline guide and copy the migration-agent prompt.
 - `Skyline: Toggle note content on cards` — Switch between showing rendered Markdown note content or just title and properties.
 
 ### Card Ordering
@@ -114,10 +129,10 @@ Cards inside each cell or group are automatically ordered by:
 
 Under **Settings → Skyline**:
 
-- **Root folder**: Folder containing your project folders (default `Skyline`; leave empty to use the vault root).
-- **Include notes outside root folder**: Optionally include notes with a `status` property anywhere outside the root folder in the `Unassigned` row.
+- **Root folder**: Folder containing your Project folders and Tasks folder (default `Skyline`; leave empty to use the vault root). Notes outside a non-empty root are not included.
+- **Tasks folder**: Reserved subfolder inside the root that stores Task notes and is never shown as a Project row (default `Tasks`).
 - **Default priority**: Default priority pre-selected in Quick add and inline capture.
-- **Workflow columns**: Add, rename, reorder, or remove global stages, and mark which stage stamps `completed` dates.
+- **Workflow columns**: Add, rename, reorder, or remove global Idea stages, and mark which stage stamps `completed` dates.
 
 ---
 
@@ -154,6 +169,7 @@ npm test
 
 ## Documentation
 
+- [Vault Structure & Migration Guide](docs/VAULT_STRUCTURE.md)
 - [Architecture & Developer Guide](docs/ARCHITECTURE.md)
 - [Contributing Guide](CONTRIBUTING.md)
 - [Changelog](CHANGELOG.md)

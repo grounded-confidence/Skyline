@@ -1,5 +1,6 @@
 import { addIcon, Plugin, removeIcon, WorkspaceLeaf } from "obsidian";
 import { buildWorkspaceModel } from "./boardBuilder";
+import { VaultStructureGuideModal } from "./guideModal";
 import { SKYLINE_ICON_ID, SKYLINE_ICON_SVG } from "./icon";
 import { ProjectModal, QuickAddIdeaModal, QuickAddTaskModal } from "./modals";
 import { SkylineSettingTab } from "./settingsTab";
@@ -109,6 +110,14 @@ export default class SkylinePlugin extends Plugin {
 		});
 
 		this.addCommand({
+			id: "open-vault-structure-guide",
+			name: "Open vault structure and migration guide",
+			callback: () => {
+				this.openVaultStructureGuide();
+			},
+		});
+
+		this.addCommand({
 			id: "toggle-note-content",
 			name: "Toggle note content on cards",
 			callback: () => {
@@ -124,6 +133,10 @@ export default class SkylinePlugin extends Plugin {
 
 	onunload(): void {
 		// Obsidian automatically cleans up registered views, events, commands, and ribbon icons.
+	}
+
+	openVaultStructureGuide(): void {
+		new VaultStructureGuideModal(this.app).open();
 	}
 
 	async activateBoardView(mode?: ActiveViewMode): Promise<void> {

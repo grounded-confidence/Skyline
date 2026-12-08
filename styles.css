@@ -1669,3 +1669,38 @@
 		color: var(--text-muted);
 	}
 }
+
+/* Bundled vault structure and migration guide */
+.skyline-guide-modal {
+	width: min(920px, calc(100vw - 32px));
+	max-width: 920px;
+}
+
+.skyline-guide-modal-content {
+	max-height: min(76vh, 820px);
+	overflow-y: auto;
+}
+
+.skyline-guide-content {
+	line-height: var(--line-height-normal);
+}
+
+.skyline-guide-content pre {
+	overflow-x: auto;
+}
+
+.skyline-guide-content table {
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+@media (max-width: 680px) {
+	.skyline-guide-modal {
+		width: calc(100vw - 16px);
+	}
+
+	.skyline-guide-modal-content {
+		max-height: 80vh;
+	}
+}

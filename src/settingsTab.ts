@@ -19,6 +19,15 @@ export class SkylineSettingTab extends PluginSettingTab {
 		containerEl.empty();
 
 		new Setting(containerEl)
+			.setName("Vault structure and migration guide")
+			.setDesc("Open the offline guide or copy its agent-ready instructions for migrating an existing vault.")
+			.addButton((button) => {
+				button.setButtonText("Open guide").onClick(() => {
+					this.plugin.openVaultStructureGuide();
+				});
+			});
+
+		new Setting(containerEl)
 			.setName("Root folder")
 			.setDesc(
 				"Folder containing your project folders and Tasks folder (for example, Skyline). Leave empty to use the vault root."

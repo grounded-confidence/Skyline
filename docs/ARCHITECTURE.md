@@ -16,6 +16,8 @@ src/
 ├── types.ts          # Domain interfaces (Project, Idea, Task), view models, and settings schema
 ├── parser.ts         # Path hierarchy resolver and frontmatter parsers for Project, Idea, and Task notes
 ├── boardBuilder.ts   # Relational task.idea.project derivation, comparators, group trees, and view models
+├── guideModal.ts     # Offline renderer for the bundled vault guide and migration-prompt copy action
+├── migrationGuide.ts # Extracts the agent prompt from the canonical Markdown guide
 ├── vaultService.ts   # MetadataCache snapshot reader + collision-safe file/frontmatter mutations + Undo
 ├── skylineView.ts    # Obsidian ItemView hosting Priorities view (Page 1) and Ideas matrix view (Page 2)
 ├── modals.ts         # ProjectModal, QuickAddIdeaModal, QuickAddTaskModal, EditTaskModal, MoveIdeaModal
@@ -26,6 +28,8 @@ src/
 ---
 
 ## Relational Data Model & Vault Layout
+
+For user-facing path rules, complete frontmatter examples, and safe migration instructions, see the [Vault structure and migration guide](VAULT_STRUCTURE.md).
 
 ```text
 Project  1 ---- 0..*  Idea  1 ---- 0..*  Task
@@ -49,6 +53,18 @@ Skyline/                          # Configured rootFolder
 - A **Project** owns zero or more **Ideas** (`idea.project_id -> project.id`).
 - An **Idea** owns zero or more **Tasks** (`task.idea_id -> idea.id`).
 - A **Task** NEVER stores `project_id` or `project` in frontmatter. Its project is derived purely at runtime via `deriveTaskProject(task, ideaById, projectById)`. Moving an Idea to another Project automatically updates the derived project of every Task linked to that Idea without modifying any Task files.
+
+---
+
+## Bundled Documentation & Maintenance
+
+`docs/VAULT_STRUCTURE.md` is the single canonical source for the user-facing folder contract, frontmatter formats, migration procedure, and migration-agent prompt.
+
+- esbuild loads the Markdown with its `text` loader, so the guide is bundled into `main.js` and installed automatically with the plugin. No extra release asset or runtime filesystem access is required.
+- `VaultStructureGuideModal` renders that bundled text offline through Obsidian's `MarkdownRenderer`. It is available from Skyline settings and the `Skyline: Open vault structure and migration guide` command.
+- `extractMigrationAgentPrompt()` reads the `text` code fence beneath `## Copyable prompt for a migration agent`. Keep that heading and fence intact. Do not maintain a second copy of the prompt in TypeScript.
+- Any change to folder rules, frontmatter, relationships, statuses, or migration behaviour must update `docs/VAULT_STRUCTURE.md` in the same change. Update the README summary if the user-facing workflow changes.
+- Run `npm test` and `npm run build` after documentation changes. The prompt extraction tests guard the expected source structure; the production build proves that the Markdown is bundled successfully. Also open the in-app guide before release to check rendering and clipboard behaviour.
 
 ---
 

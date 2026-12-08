@@ -35,6 +35,16 @@ To keep Skyline ready for the official Obsidian Community Plugin directory at al
 4. **UI copy**: Use **sentence case** for all headings, labels, commands, and setting names (per the [Obsidian style guide](https://help.obsidian.md/Developers/Plugin+guidelines#UI+text)), and use `new Setting(el).setHeading()` rather than raw `<h1>`/`<h2>` elements in settings and modals.
 5. **Unit tests**: Add tests in `tests/` for any new parsing, sorting, or tree-building behavior.
 
+## Documentation Maintenance
+
+The installed plugin includes an offline vault structure and migration guide. Keep it accurate as the plugin evolves:
+
+1. Treat `docs/VAULT_STRUCTURE.md` as the single source for folder rules, frontmatter, relationships, migration safety, and the migration-agent prompt.
+2. Update that guide in the same pull request as any relevant parser, storage, settings, or movement change. Do not duplicate the full guide or agent prompt in TypeScript.
+3. Preserve the `## Copyable prompt for a migration agent` heading and its `text` code fence. The in-app copy button extracts that block automatically, and tests verify its presence.
+4. Keep the README summary and architecture guide aligned with user-facing changes.
+5. Run `npm test` and `npm run build`, then check **Settings → Skyline → Vault structure and migration guide** for readable rendering and a working copy button. The build bundles the Markdown into `main.js`, so no separate release documentation asset is needed.
+
 ## Submitting Changes
 
 1. Create a focused branch (`feat/...` or `fix/...`).
