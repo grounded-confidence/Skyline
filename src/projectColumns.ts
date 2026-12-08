@@ -1,6 +1,9 @@
 import { SkylineSettings } from "./types";
 
-type ProjectColumnSettings = Pick<SkylineSettings, "columns" | "projectColumnOverrides">;
+type ProjectColumnSettings = Pick<
+	SkylineSettings,
+	"columns" | "projectColumnOverrides" | "unassignedColumns"
+>;
 
 /** Returns globally visible columns without changing their availability for capture or moves. */
 export function getVisibleWorkflowColumns(
@@ -14,7 +17,12 @@ export function getProjectWorkflowColumns(
 	settings: ProjectColumnSettings,
 	projectFolderName: string | null
 ): string[] {
-	if (!projectFolderName) return [...settings.columns];
+	if (!projectFolderName) {
+		const unassigned = settings.columns.filter((column) =>
+			settings.unassignedColumns.includes(column)
+		);
+		return unassigned.length > 0 ? unassigned : [...settings.columns];
+	}
 	const override = settings.projectColumnOverrides[projectFolderName];
 	if (!Array.isArray(override)) return [...settings.columns];
 	const allowed = settings.columns.filter((column) => override.includes(column));

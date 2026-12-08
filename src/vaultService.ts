@@ -397,13 +397,13 @@ export class VaultService {
 
 	async createIdea(input: CreateIdeaInput): Promise<TFile> {
 		const settings = this.getSettings();
-		if (input.project) {
-			const allowedColumns = getProjectWorkflowColumns(settings, input.project.folderName);
-			if (!allowedColumns.includes(input.status)) {
-				throw new Error(
-					`Status "${input.status}" is not enabled for project "${input.project.title}".`
-				);
-			}
+		const allowedColumns = getProjectWorkflowColumns(
+			settings,
+			input.project?.folderName ?? null
+		);
+		if (!allowedColumns.includes(input.status)) {
+			const targetName = input.project ? `project "${input.project.title}"` : "Unassigned files";
+			throw new Error(`Status "${input.status}" is not enabled for ${targetName}.`);
 		}
 		const cleanTitle = sanitizeSegment(input.title);
 		if (!cleanTitle) {
@@ -479,10 +479,16 @@ export class VaultService {
 		const { idea, targetStatus, targetProject, explicitGroupPath } = options;
 		const settings = this.getSettings();
 		const targetProjectChanged = (targetProject?.id ?? null) !== idea.projectId;
-		if (targetProject && (targetProjectChanged || targetStatus !== idea.status)) {
-			const allowedColumns = getProjectWorkflowColumns(settings, targetProject.folderName);
+		if (targetProjectChanged || targetStatus !== idea.status) {
+			const allowedColumns = getProjectWorkflowColumns(
+				settings,
+				targetProject?.folderName ?? null
+			);
 			if (!allowedColumns.includes(targetStatus)) {
-				new Notice(`Status "${targetStatus}" is not enabled for project "${targetProject.title}".`);
+				const targetName = targetProject
+					? `project "${targetProject.title}"`
+					: "Unassigned files";
+				new Notice(`Status "${targetStatus}" is not enabled for ${targetName}.`);
 				return false;
 			}
 		}

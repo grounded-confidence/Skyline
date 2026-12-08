@@ -135,7 +135,7 @@ Under **Settings → Skyline**:
 - **Tasks folder**: Reserved subfolder inside the root that stores Task notes and is never shown as a Project row (default `Tasks`).
 - **Default priority**: Default priority pre-selected in Quick add and inline capture.
 - **Workflow columns**: Add, rename, reorder, or remove global Idea stages, mark which stage stamps `completed` dates, and use the eye button to hide or restore a column in both views. At least one column stays visible.
-- **Project visibility & workflow columns**: Use each Project's eye button to hide or restore it in both views, including its linked Tasks. Toggle the global columns it uses separately. Every Project keeps at least one column; enabling all columns removes its override. Renaming or deleting a global column also updates these overrides.
+- **Project visibility & workflow columns**: Use each Project's eye button to hide or restore it in both views, including its linked Tasks. Toggle the global columns it uses separately. **Unassigned files** has its own settings row and can be restricted to a subset such as `Inbox` and `Draft`. Every Project and the Unassigned row keeps at least one column; enabling all columns removes its override. Renaming or deleting a global column also updates these overrides.
 
 ---
 

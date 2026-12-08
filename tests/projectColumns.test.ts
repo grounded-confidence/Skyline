@@ -103,4 +103,40 @@ describe("Per-project workflow columns", () => {
 		expect(journalPriorities.columns).toEqual(["Organised"]);
 		expect(journalPriorities.cells.get("Draft")).toBeUndefined();
 	});
+
+	it("supports a separate workflow subset for unassigned files", () => {
+		const settings: SkylineSettings = {
+			...DEFAULT_SETTINGS,
+			unassignedColumns: ["Inbox", "Draft"],
+		};
+		const folders: FolderSnapshot = {
+			rootExists: true,
+			projectNames: [],
+			projectGroups: new Map(),
+		};
+		const entries: RawNoteEntry[] = [
+			idea("Skyline/Plain inbox.md"),
+			idea("Skyline/Current draft.md", "Draft"),
+			idea("Skyline/Existing organised.md", "Organised"),
+		];
+
+		const workspace = buildWorkspaceModel(entries, folders, settings, { todayIso: TODAY });
+		const unassigned = workspace.ideasBoard.rows.find((row) => row.isUnassigned)!;
+		expect(unassigned.columns).toEqual(["Inbox", "Draft", NEEDS_ATTENTION_COLUMN]);
+		expect(unassigned.cells.get("Organised")).toBeUndefined();
+		expect(unassigned.cells.get("Archive")).toBeUndefined();
+		expect(unassigned.cells.get("Inbox")?.ungroupedItems.map((item) => item.title)).toEqual([
+			"Plain inbox",
+		]);
+		expect(unassigned.cells.get("Draft")?.ungroupedItems.map((item) => item.title)).toEqual([
+			"Current draft",
+		]);
+		expect(
+			unassigned.cells.get(NEEDS_ATTENTION_COLUMN)?.ungroupedItems.map((item) => item.title)
+		).toEqual(["Existing organised"]);
+
+		const unassignedPriorities = workspace.priorities.rows.find((row) => row.isUnassigned)!;
+		expect(unassignedPriorities.columns).toEqual(["Draft"]);
+		expect(unassignedPriorities.cells.get("Organised")).toBeUndefined();
+	});
 });

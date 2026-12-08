@@ -192,6 +192,10 @@ export class SkylineSettingTab extends PluginSettingTab {
 						if (prioIdx >= 0) {
 							this.plugin.settings.prioritiesColumns[prioIdx] = nextName;
 						}
+						const unassignedIdx = this.plugin.settings.unassignedColumns.indexOf(colName);
+						if (unassignedIdx >= 0) {
+							this.plugin.settings.unassignedColumns[unassignedIdx] = nextName;
+						}
 						const hiddenIdx = this.plugin.settings.hiddenColumns.indexOf(colName);
 						if (hiddenIdx >= 0) {
 							this.plugin.settings.hiddenColumns[hiddenIdx] = nextName;
@@ -328,6 +332,8 @@ export class SkylineSettingTab extends PluginSettingTab {
 						if (this.plugin.settings.prioritiesColumns.length === 0) {
 							this.plugin.settings.prioritiesColumns = columns.slice(0, 2);
 						}
+						this.plugin.settings.unassignedColumns =
+							this.plugin.settings.unassignedColumns.filter((column) => column !== colName);
 						this.plugin.settings.hiddenColumns = this.plugin.settings.hiddenColumns.filter(
 							(column) => column !== colName
 						);
@@ -389,7 +395,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Project visibility & workflow columns")
 			.setDesc(
-				"Use the eye to hide or show a project in both views. Optionally restrict its columns below; enabled columns are highlighted and every project keeps at least one."
+				"Use the eye to hide or show a project in both views. Optionally restrict projects and Unassigned files to column subsets; enabled columns are highlighted and every row keeps at least one."
 			)
 			.setHeading();
 
@@ -403,18 +409,27 @@ export class SkylineSettingTab extends PluginSettingTab {
 				.setDesc("Create a project folder under the Skyline root to configure its columns here.");
 		}
 
-		for (const projectName of projectNames) {
-			const allowedColumns = getProjectWorkflowColumns(this.plugin.settings, projectName);
-			const hasOverride = Object.prototype.hasOwnProperty.call(
-				this.plugin.settings.projectColumnOverrides,
-				projectName
-			);
-			const isHidden = this.plugin.settings.hiddenProjects.includes(projectName);
-		 const columnSummary = hasOverride
+		const columnTargets: { label: string; folderName: string | null }[] = [
+			{ label: "Unassigned files", folderName: null },
+			...projectNames.map((projectName) => ({ label: projectName, folderName: projectName })),
+		];
+		for (const target of columnTargets) {
+			const { label, folderName } = target;
+			const allowedColumns = getProjectWorkflowColumns(this.plugin.settings, folderName);
+			const hasOverride =
+				folderName === null
+					? this.plugin.settings.unassignedColumns.length > 0
+					: Object.prototype.hasOwnProperty.call(
+							this.plugin.settings.projectColumnOverrides,
+							folderName
+						);
+			const isHidden =
+				folderName !== null && this.plugin.settings.hiddenProjects.includes(folderName);
+			const columnSummary = hasOverride
 				? `Allowed: ${allowedColumns.join(", ")}`
 				: "All workflow columns";
 			const projectSetting = new Setting(containerEl)
-				.setName(projectName)
+				.setName(label)
 				.setDesc(isHidden ? `Hidden from views · ${columnSummary}` : columnSummary);
 			projectSetting.settingEl.addClass("skyline-project-columns-setting");
 
@@ -423,13 +438,13 @@ export class SkylineSettingTab extends PluginSettingTab {
 				projectSetting.addButton((button) => {
 					button
 						.setButtonText(column)
-						.setTooltip(`${isAllowed ? "Disable" : "Enable"} ${column} for ${projectName}`)
+						.setTooltip(`${isAllowed ? "Disable" : "Enable"} ${column} for ${label}`)
 						.onClick(async () => {
-							const current = getProjectWorkflowColumns(this.plugin.settings, projectName);
+							const current = getProjectWorkflowColumns(this.plugin.settings, folderName);
 							const next = new Set(current);
 							if (next.has(column)) {
 								if (next.size === 1) {
-									new Notice(`${projectName} must keep at least one workflow column.`);
+									new Notice(`${label} must keep at least one workflow column.`);
 									return;
 								}
 								next.delete(column);
@@ -437,10 +452,13 @@ export class SkylineSettingTab extends PluginSettingTab {
 								next.add(column);
 							}
 							const ordered = columns.filter((candidate) => next.has(candidate));
-							if (ordered.length === columns.length) {
-								delete this.plugin.settings.projectColumnOverrides[projectName];
+							if (folderName === null) {
+								this.plugin.settings.unassignedColumns =
+									ordered.length === columns.length ? [] : ordered;
+							} else if (ordered.length === columns.length) {
+								delete this.plugin.settings.projectColumnOverrides[folderName];
 							} else {
-								this.plugin.settings.projectColumnOverrides[projectName] = ordered;
+								this.plugin.settings.projectColumnOverrides[folderName] = ordered;
 							}
 							await this.plugin.saveSettings();
 							this.redisplayPreservingScroll();
@@ -455,28 +473,34 @@ export class SkylineSettingTab extends PluginSettingTab {
 						.setIcon("rotate-ccw")
 						.setTooltip("Use all workflow columns")
 						.onClick(async () => {
-							delete this.plugin.settings.projectColumnOverrides[projectName];
+							if (folderName === null) {
+								this.plugin.settings.unassignedColumns = [];
+							} else {
+								delete this.plugin.settings.projectColumnOverrides[folderName];
+							}
 							await this.plugin.saveSettings();
 							this.redisplayPreservingScroll();
 						});
 				});
 			}
 
-			projectSetting.addExtraButton((button) => {
-				button
-					.setIcon(isHidden ? "eye-off" : "eye")
-					.setTooltip(isHidden ? "Show project in both views" : "Hide project from both views")
-					.onClick(async () => {
-						if (isHidden) {
-							this.plugin.settings.hiddenProjects =
-								this.plugin.settings.hiddenProjects.filter((name) => name !== projectName);
-						} else {
-							this.plugin.settings.hiddenProjects.push(projectName);
-						}
-						await this.plugin.saveSettings();
-						this.redisplayPreservingScroll();
-					});
-			});
+			if (folderName !== null) {
+				projectSetting.addExtraButton((button) => {
+					button
+						.setIcon(isHidden ? "eye-off" : "eye")
+						.setTooltip(isHidden ? "Show project in both views" : "Hide project from both views")
+						.onClick(async () => {
+							if (isHidden) {
+								this.plugin.settings.hiddenProjects =
+									this.plugin.settings.hiddenProjects.filter((name) => name !== folderName);
+							} else {
+								this.plugin.settings.hiddenProjects.push(folderName);
+							}
+							await this.plugin.saveSettings();
+							this.redisplayPreservingScroll();
+						});
+				});
+			}
 		}
 	}
 

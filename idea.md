@@ -19,7 +19,7 @@ Existing Obsidian options split the need in two. Kanban boards give columns but 
 - Priorities view answers "what should I do now?" in one glance
 - Ideas view answers "where is everything?" in one glance
 - Optional nested groups (folders) inside a project, shown as a collapsible tree in each cell
-- Optional per-project subsets of the global workflow columns
+- Optional per-project and Unassigned-file subsets of the global workflow columns
 - Easy column and project visibility controls for focusing the boards
 - Data stays portable and works without the plugin
 - Works on desktop and mobile

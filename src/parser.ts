@@ -220,7 +220,7 @@ function optionalId(raw: unknown): string | null {
 
 type ParseSettings = Pick<
 	SkylineSettings,
-	"rootFolder" | "tasksFolder" | "columns" | "projectColumnOverrides"
+	"rootFolder" | "tasksFolder" | "columns" | "projectColumnOverrides" | "unassignedColumns"
 >;
 
 /**

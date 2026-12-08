@@ -186,6 +186,12 @@ export default class SkylinePlugin extends Plugin {
 			this.settings.projectColumnOverrides,
 			this.settings.columns
 		);
+		this.settings.unassignedColumns = Array.isArray(this.settings.unassignedColumns)
+			? this.settings.columns.filter((column) => this.settings.unassignedColumns.includes(column))
+			: [];
+		if (this.settings.unassignedColumns.length === this.settings.columns.length) {
+			this.settings.unassignedColumns = [];
+		}
 		this.settings.hiddenColumns = Array.isArray(this.settings.hiddenColumns)
 			? this.settings.columns.filter((column) => this.settings.hiddenColumns.includes(column))
 			: [];

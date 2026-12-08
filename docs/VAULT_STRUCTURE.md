@@ -17,7 +17,7 @@ Check **Settings → Skyline** before migrating. The defaults are:
 | Workflow columns | `Inbox`, `Draft`, `Organised`, `Archive` | Valid Idea statuses, in board order. |
 | Complete column | `Archive` | Entering this column stamps an Idea's `completed` date. |
 | Priorities columns | `Draft`, `Organised` | Idea columns shown in Priorities view. |
-| Project workflow columns | No overrides | Every Project uses all global columns unless given a subset. |
+| Project workflow columns | No overrides | Every Project and the Unassigned row uses all global columns unless given a subset. |
 | Hidden columns | None | Global Idea statuses filtered from both views. |
 | Hidden projects | None | Project folders and their linked Tasks filtered from both views. |
 | Due soon window | `7` days | Controls which dated Tasks appear under Due Soon. |
@@ -31,10 +31,11 @@ Under **Settings → Skyline → Project visibility & workflow columns**, each e
 - `Journal` can allow only `Organised`.
 - `Archive` can allow only `Archive`.
 - `Writing` can allow only `Draft` and `Organised`.
+- `Unassigned files` can allow only `Inbox` and `Draft` using the first settings row.
 
-Projects without an override continue to use every global column, including columns added later. Every restricted Project must keep at least one column. Overrides are stored in plugin settings under `projectColumnOverrides`, keyed by exact Project folder name, not in note frontmatter. Renaming a Project folder requires reviewing its override.
+Projects and the Unassigned row without an override continue to use every global column, including columns added later. Every restricted Project and the Unassigned row must keep at least one column. Project overrides are stored in plugin settings under `projectColumnOverrides`, keyed by exact Project folder name, not in note frontmatter. The Unassigned subset is stored separately as `unassignedColumns`. Renaming a Project folder requires reviewing its override.
 
-The restriction applies to quick add, inline add, drag-and-drop, context-menu moves, and the move dialog. Unavailable matrix slots are marked as not used. An existing Idea whose status becomes disabled is not hidden or rewritten: it appears under **Needs attention** so it can be moved to an allowed column. A plain note without a status defaults to the Project's first allowed column, or the first global column for an unassigned Idea.
+The restriction applies to quick add, inline add, drag-and-drop, context-menu moves, and the move dialog. Unavailable matrix slots are marked as not used. An existing Idea whose status becomes disabled is not hidden or rewritten: it appears under **Needs attention** so it can be moved to an allowed column. A plain note without a status defaults to the Project's first allowed column, or the Unassigned row's first allowed column for an unassigned Idea.
 
 ### Visibility controls
 
@@ -62,7 +63,7 @@ Existing notes do not need frontmatter merely to appear in Skyline.
 With no frontmatter:
 
 - A regular note in a Project or group is an Idea in that Project's first allowed workflow column, normally `Inbox`.
-- A regular note directly in the root is an unassigned Idea in the first global workflow column.
+- A regular note directly in the root is an unassigned Idea in the Unassigned row's first allowed workflow column.
 - A regular note in `Tasks/` is a Task with `status: todo`.
 
 Add the explicit frontmatter below when you want stable relationships, project outcomes, non-default statuses, priorities, or dates.
@@ -259,11 +260,11 @@ Custom frontmatter properties are allowed. Preserve them during migration; Skyli
 
 An agent or person migrating an existing vault should follow this order:
 
-1. **Read the actual settings.** Confirm `rootFolder`, `tasksFolder`, `columns`, `completeColumn`, and any `projectColumnOverrides`. If available, local settings are in `.obsidian/plugins/skyline/data.json`; do not otherwise edit `.obsidian/`.
+1. **Read the actual settings.** Confirm `rootFolder`, `tasksFolder`, `columns`, `completeColumn`, `projectColumnOverrides`, and `unassignedColumns`. If available, local settings are in `.obsidian/plugins/skyline/data.json`; do not otherwise edit `.obsidian/`.
 2. **Back up the vault.** Use a full copy or a committed Git snapshot that includes the notes.
 3. **Inventory before moving.** List Markdown notes, folders, existing `type` and `id` values, statuses, links, attachments, and filename collisions.
 4. **Propose a mapping.** For each item, record its old path, new path, entity type, status, and parent IDs. Ask the user about ambiguous Project, Idea, and Task classifications instead of guessing.
-5. **Map old statuses deliberately.** Use the configured Idea columns allowed for each Idea's Project, or the valid Task statuses. Do not put Idea statuses such as `Draft` on Tasks or Task statuses such as `done` on Ideas.
+5. **Map old statuses deliberately.** Use the configured Idea columns allowed for each Idea's Project and for Unassigned files, or the valid Task statuses. Do not put Idea statuses such as `Draft` on Tasks or Task statuses such as `done` on Ideas.
 6. **Preserve content.** Keep Markdown bodies, unknown frontmatter, tags, aliases, and attachment locations. Add or change only the fields required by the approved mapping.
 7. **Avoid data loss.** Never overwrite a destination file. Resolve same-name collisions explicitly. Keep existing IDs unless they collide; never reuse an ID for two entities.
 8. **Preserve links.** Prefer moving or renaming through Obsidian so it can update links. If using filesystem tools, update affected wikilinks, Markdown links, embeds, and link aliases, then verify them in Obsidian.
@@ -286,7 +287,7 @@ Preferences:
 - Tasks folder: Tasks (confirm the configured name)
 - Idea columns: Inbox, Draft, Organised, Archive (confirm the configured columns)
 - Complete Idea column: Archive
-- Project-specific column subsets: confirm projectColumnOverrides and respect each Project's allowed columns
+- Project-specific column subsets: confirm projectColumnOverrides and unassignedColumns; respect every row's allowed columns
 - Do not migrate reference notes, templates, daily notes, attachments, or .obsidian unless I explicitly include them.
 
 Start in dry-run mode:
@@ -300,7 +301,7 @@ After approval:
 2. Move Ideas into <root>/<Project>/<optional nested groups>/, unassigned Ideas directly into <root>/, and Tasks into <root>/<Tasks>/.
 3. Preserve every note body, existing unrelated frontmatter property, tag, alias, link, embed, and attachment. Change only approved fields.
 4. Use one optional Project note per Project with type: project, a unique stable proj_ ID, outcome, and status: active or archived.
-5. Give linked Ideas unique stable idea_ IDs. Set Idea status to an exact configured column allowed for its Project and project_id to the parent Project's ID. Remove project_id from unassigned Ideas. Missing Idea statuses may default to the Project's first allowed column, or the first global column for unassigned Ideas.
+5. Give linked Ideas unique stable idea_ IDs. Set Idea status to an exact configured column allowed for its Project and project_id to the parent Project's ID. Remove project_id from unassigned Ideas. Missing Idea statuses may default to the Project's first allowed column, or the Unassigned row's first allowed column for unassigned Ideas.
 6. Give Tasks unique stable task_ IDs. Set Task status to todo, in-progress, or done. Link a Task with idea_id containing the exact parent Idea ID. Never put project_id or project on a Task.
 7. Preserve existing unique IDs where possible. Never duplicate an ID. Do not link to a filename or path when an entity ID is required.
 8. Update both an Idea's path and project_id when its Project changes. A valid project_id overrides the folder, so stale values must not remain.
@@ -311,7 +312,7 @@ After approval:
 Finish with:
 - A concise migration report listing moved, edited, skipped, and ambiguous notes.
 - A list of all created Project, Idea, and Task IDs and their relationships.
-- Confirmation that every project_id and idea_id resolves, every Idea status matches a configured column allowed for its Project, and every Task status is valid.
+- Confirmation that every project_id and idea_id resolves, every Idea status matches a configured column allowed for its Project or Unassigned row, and every Task status is valid.
 - Confirmation that no destination files were overwritten and that internal links and attachments were checked.
 - Instructions to reload Obsidian and inspect both Skyline Priorities and Ideas views.
 ```
@@ -324,7 +325,7 @@ Finish with:
 - [ ] Every moved Idea has a correct or removed `project_id`.
 - [ ] Every linked Idea has an `id`, and each Task's `idea_id` matches it exactly.
 - [ ] No Task contains `project_id` or `project`.
-- [ ] Idea statuses match configured columns exactly and are allowed for their Projects; any Needs attention items are intentional.
+- [ ] Idea statuses match configured columns exactly and are allowed for their Projects or Unassigned row; any Needs attention items are intentional.
 - [ ] Task statuses use `todo`, `in-progress`, or `done`.
 - [ ] Project notes, if present, are direct children of their Project folders.
 - [ ] Note bodies, custom properties, attachments, wikilinks, Markdown links, and embeds still work.

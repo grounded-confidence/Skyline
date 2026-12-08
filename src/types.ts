@@ -25,6 +25,8 @@ export interface SkylineSettings {
 	prioritiesColumns: string[];
 	/** Optional allowed-column subsets keyed by exact project folder name. */
 	projectColumnOverrides: Record<string, string[]>;
+	/** Optional allowed-column subset for Ideas directly under the root. Empty means all columns. */
+	unassignedColumns: string[];
 	/** Global Idea columns filtered from both board views without disabling their statuses. */
 	hiddenColumns: string[];
 	/** Project folder names filtered from both board views, including their linked Tasks. */
@@ -52,6 +54,7 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
 	completeColumn: "Archive",
 	prioritiesColumns: ["Draft", "Organised"],
 	projectColumnOverrides: {},
+	unassignedColumns: [],
 	hiddenColumns: [],
 	hiddenProjects: [],
 	dueSoonDays: 7,
