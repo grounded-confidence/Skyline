@@ -1,4 +1,8 @@
 export type Priority = "high" | "medium" | "low" | "";
+export type ProjectStatus = "active" | "archived";
+export type TaskStatus = "todo" | "in-progress" | "done";
+export type ActiveViewMode = "priorities" | "ideas";
+export type EntityType = "project" | "idea" | "task";
 
 export const NEEDS_ATTENTION_COLUMN = "Needs attention";
 export const UNASSIGNED_ROW_KEY = "unassigned";
@@ -7,17 +11,25 @@ export const UNASSIGNED_LABEL = "Unassigned";
 export interface SkylineSettings {
 	/** Root folder containing project folders (e.g. "Skyline"). Empty string means vault root. */
 	rootFolder: string;
+	/** Folder name (inside the root) that holds task notes. Never treated as a project. */
+	tasksFolder: string;
 	/** Whether the user has confirmed initial root folder setup. */
 	hasCompletedSetup: boolean;
-	/** Ordered list of global workflow status columns. */
+	/** View shown when Skyline opens. */
+	defaultView: ActiveViewMode;
+	/** Ordered list of global workflow status columns for ideas. */
 	columns: string[];
-	/** Name of the column that marks an item complete (sets `completed` date). Empty string disables completion stamping. */
+	/** Column that marks an idea complete (sets `completed` date). Empty string disables stamping. */
 	completeColumn: string;
+	/** Columns shown in the Priorities view ideas pane. */
+	prioritiesColumns: string[];
+	/** Tasks due within this many days appear under Due Soon. */
+	dueSoonDays: number;
 	/** Default priority assigned when creating new items. */
 	defaultPriority: Priority;
-	/** Whether notes with a `status` outside `rootFolder` should appear in the Unassigned row. */
-	includeOutsideRootInUnassigned: boolean;
-	/** Whether cards display rendered Markdown note content in addition to title and properties. */
+	/** Whether archived projects appear on the boards. */
+	showArchivedProjects: boolean;
+	/** Whether cards display rendered Markdown note content. */
 	showNoteContent: boolean;
 	/** Persisted collapsed row keys. */
 	collapsedRows: string[];
@@ -27,119 +39,159 @@ export interface SkylineSettings {
 
 export const DEFAULT_SETTINGS: SkylineSettings = {
 	rootFolder: "Skyline",
+	tasksFolder: "Tasks",
 	hasCompletedSetup: false,
+	defaultView: "priorities",
 	columns: ["Inbox", "Draft", "Organised", "Archive"],
 	completeColumn: "Archive",
+	prioritiesColumns: ["Draft", "Organised"],
+	dueSoonDays: 7,
 	defaultPriority: "medium",
-	includeOutsideRootInUnassigned: false,
+	showArchivedProjects: false,
 	showNoteContent: false,
 	collapsedRows: [],
 	collapsedGroups: [],
 };
 
-/**
- * Raw metadata extracted for a single Markdown file from Obsidian's MetadataCache,
- * kept decoupled from Obsidian classes so pure functions can be unit-tested directly.
- */
 export interface CustomProperty {
 	key: string;
 	value: string;
 }
 
+/**
+ * Raw metadata for a single Markdown file from Obsidian's MetadataCache,
+ * decoupled from Obsidian classes so pure functions can be unit tested.
+ */
 export interface RawNoteEntry {
 	path: string;
 	basename: string;
 	frontmatter?: Record<string, unknown>;
-	/** Inline `#tags` extracted from the Markdown body via Obsidian's MetadataCache */
+	/** Inline `#tags` extracted from the Markdown body */
 	inlineTags?: string[];
 	subtasksTotal: number;
 	subtasksDone: number;
 }
 
-export interface SkylineItem {
-	/** Full vault-relative path (forward slashes), e.g. "Skyline/Content/YouTube/idea.md" */
-	path: string;
-	/** Display title (note basename without .md) */
+export interface SkylineProject {
+	id: string;
 	title: string;
-	/** Top-level project folder name under rootFolder, or null if Unassigned */
-	project: string | null;
-	/** Relative folder path inside the project (e.g. "YouTube/Shorts"), or "" if ungrouped */
+	/** Folder name directly under the root */
+	folderName: string;
+	/** Vault path of the project folder */
+	folderPath: string;
+	/** Vault path of the project note (empty when implicit) */
+	path: string;
+	outcome: string;
+	status: ProjectStatus;
+	/** True when the folder has no project note yet */
+	isImplicit: boolean;
+}
+
+export interface SkylineIdea {
+	id: string;
+	path: string;
+	title: string;
+	/** Resolved project id (null when Unassigned). Set by the workspace builder. */
+	projectId: string | null;
+	/** Top-level folder name under the root, or null when directly in the root */
+	folderProjectName: string | null;
 	groupPath: string;
-	/** Path segments of groupPath (e.g. ["YouTube", "Shorts"]) */
 	groupSegments: string[];
-	/** Trimmed status string from frontmatter */
 	status: string;
-	/** True when `status` is not in the configured global column list */
 	isNeedsAttention: boolean;
-	/** Normalized priority */
 	priority: Priority;
-	/** Optional start date string (YYYY-MM-DD) */
 	start: string | null;
-	/** Optional due date string (YYYY-MM-DD) */
 	due: string | null;
-	/** Normalized tags list (without leading #) */
 	tags: string[];
-	/** Free-text effort estimate (e.g. "3h", "45m") */
 	estimate: string | null;
-	/** Completion date string (YYYY-MM-DD) if present */
 	completed: string | null;
-	/** Total Markdown checklist items in the note body */
 	subtasksTotal: number;
-	/** Checked Markdown checklist items in the note body */
 	subtasksDone: number;
-	/** Additional user-defined frontmatter properties (key/value pairs) */
+	customProperties: CustomProperty[];
+	linkedTaskCount: number;
+	linkedTaskDoneCount: number;
+}
+
+/** A task never stores its project: it is derived through its idea. */
+export interface SkylineTask {
+	id: string;
+	path: string;
+	title: string;
+	status: TaskStatus;
+	ideaId: string | null;
+	priority: Priority;
+	due: string | null;
+	completed: string | null;
 	customProperties: CustomProperty[];
 }
 
+export interface ResolvedTask {
+	task: SkylineTask;
+	idea: SkylineIdea | null;
+	/** Derived from idea.projectId, never stored on the task */
+	project: SkylineProject | null;
+}
+
 export interface GroupTreeNode {
-	/** Folder name of this level (e.g. "Shorts") */
 	name: string;
-	/** Full relative group path inside the project (e.g. "YouTube/Shorts") */
 	fullPath: string;
-	/** Nesting depth (0 = direct subfolder of project) */
 	depth: number;
-	/** Sorted items directly inside this group folder for the cell's status */
-	directItems: SkylineItem[];
-	/** Sorted child group folders that contain at least one item in this status */
+	directItems: SkylineIdea[];
 	children: GroupTreeNode[];
-	/** Total number of items in `directItems` plus all `children` subtrees */
 	subtreeCount: number;
 }
 
 export interface BoardCell {
 	rowKey: string;
-	project: string | null;
+	projectId: string | null;
+	projectFolderName: string | null;
 	column: string;
 	isNeedsAttentionColumn: boolean;
-	/** Nested group tree for groups containing >= 1 card in this cell */
 	groups: GroupTreeNode[];
-	/** Cards directly inside the project root (or Unassigned) for this status */
-	ungroupedItems: SkylineItem[];
-	/** Total cards in this cell (grouped + ungrouped) */
+	ungroupedItems: SkylineIdea[];
 	totalCount: number;
 }
 
 export interface BoardRow {
-	/** Unique row key: `project:<name>` or `unassigned` */
+	/** `project:<id>` or `unassigned` */
 	key: string;
-	/** Display title of the row */
 	name: string;
-	/** Project folder name, or null for Unassigned */
-	project: string | null;
+	project: SkylineProject | null;
+	projectId: string | null;
+	projectFolderName: string | null;
 	isUnassigned: boolean;
 	totalItems: number;
-	/** All relative subfolder paths inside this project (including empty ones, for Quick Add / Move menus) */
+	/** Relative subfolder paths inside the project (including empty ones) */
 	knownGroups: string[];
-	/** Cell lookup keyed by column name */
 	cells: Map<string, BoardCell>;
 }
 
-export interface BoardModel {
-	/** Whether the configured rootFolder currently exists in the vault */
+export interface IdeasBoardModel {
 	rootExists: boolean;
-	/** Effective columns to render (configured columns + optional "Needs attention") */
 	columns: string[];
 	hasNeedsAttention: boolean;
 	rows: BoardRow[];
 	totalItems: number;
+}
+
+export interface PrioritiesModel {
+	columns: string[];
+	rows: BoardRow[];
+	dueSoonTasks: ResolvedTask[];
+	otherTasks: ResolvedTask[];
+	doneTodayCount: number;
+	totalDoneCount: number;
+	totalActiveTasks: number;
+}
+
+export interface SkylineWorkspaceModel {
+	rootExists: boolean;
+	projects: SkylineProject[];
+	activeProjects: SkylineProject[];
+	ideas: SkylineIdea[];
+	tasks: ResolvedTask[];
+	ideasBoard: IdeasBoardModel;
+	priorities: PrioritiesModel;
+	/** Project folder name to its relative group paths */
+	projectGroups: Map<string, string[]>;
 }

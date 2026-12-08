@@ -1,10 +1,11 @@
 import { addIcon, Plugin, removeIcon, WorkspaceLeaf } from "obsidian";
+import { buildWorkspaceModel } from "./boardBuilder";
 import { SKYLINE_ICON_ID, SKYLINE_ICON_SVG } from "./icon";
-import { NewProjectModal, QuickAddModal } from "./modals";
+import { ProjectModal, QuickAddIdeaModal, QuickAddTaskModal } from "./modals";
 import { SkylineSettingTab } from "./settingsTab";
 import { SkylineView, VIEW_TYPE_SKYLINE } from "./skylineView";
-import { DEFAULT_SETTINGS, SkylineSettings } from "./types";
-import { VaultService } from "./vaultService";
+import { ActiveViewMode, DEFAULT_SETTINGS, SkylineSettings } from "./types";
+import { todayIsoDate, VaultService } from "./vaultService";
 
 export default class SkylinePlugin extends Plugin {
 	settings: SkylineSettings = { ...DEFAULT_SETTINGS };
@@ -23,29 +24,74 @@ export default class SkylinePlugin extends Plugin {
 			(leaf: WorkspaceLeaf) => new SkylineView(leaf, this)
 		);
 
-		this.addRibbonIcon(SKYLINE_ICON_ID, "Open Skyline board", () => {
+		this.addRibbonIcon(SKYLINE_ICON_ID, "Open Skyline", () => {
 			void this.activateBoardView();
 		});
 
 		this.addCommand({
 			id: "open-skyline-board",
-			name: "Open board",
+			name: "Open Skyline",
 			callback: () => {
 				void this.activateBoardView();
 			},
 		});
 
 		this.addCommand({
-			id: "quick-add-item",
-			name: "Quick add item",
+			id: "open-skyline-priorities",
+			name: "Open Priorities view",
+			callback: () => {
+				void this.activateBoardView("priorities");
+			},
+		});
+
+		this.addCommand({
+			id: "open-skyline-ideas",
+			name: "Open Ideas view",
+			callback: () => {
+				void this.activateBoardView("ideas");
+			},
+		});
+
+		this.addCommand({
+			id: "quick-add-idea",
+			name: "New idea",
 			callback: () => {
 				const snapshot = this.vaultService.collectSnapshot();
-				new QuickAddModal(
+				const ws = buildWorkspaceModel(
+					snapshot.entries,
+					snapshot.folders,
+					this.settings,
+					{ todayIso: todayIsoDate() }
+				);
+				new QuickAddIdeaModal(
 					this.app,
 					this.vaultService,
 					this.settings,
-					snapshot.folders.projectNames,
-					snapshot.folders.projectGroups,
+					ws.activeProjects,
+					ws.projectGroups,
+					{},
+					() => this.refreshAllViews()
+				).open();
+			},
+		});
+
+		this.addCommand({
+			id: "quick-add-task",
+			name: "New task",
+			callback: () => {
+				const snapshot = this.vaultService.collectSnapshot();
+				const ws = buildWorkspaceModel(
+					snapshot.entries,
+					snapshot.folders,
+					this.settings,
+					{ todayIso: todayIsoDate() }
+				);
+				new QuickAddTaskModal(
+					this.app,
+					this.vaultService,
+					this.settings,
+					ws.ideas,
+					ws.projects,
 					{},
 					() => this.refreshAllViews()
 				).open();
@@ -54,9 +100,9 @@ export default class SkylinePlugin extends Plugin {
 
 		this.addCommand({
 			id: "create-new-project",
-			name: "New project or list",
+			name: "New project",
 			callback: () => {
-				new NewProjectModal(this.app, this.vaultService, () => {
+				new ProjectModal(this.app, this.vaultService, null, () => {
 					this.refreshAllViews();
 				}).open();
 			},
@@ -80,7 +126,7 @@ export default class SkylinePlugin extends Plugin {
 		// Obsidian automatically cleans up registered views, events, commands, and ribbon icons.
 	}
 
-	async activateBoardView(): Promise<void> {
+	async activateBoardView(mode?: ActiveViewMode): Promise<void> {
 		const { workspace } = this.app;
 
 		let leaf: WorkspaceLeaf | null = null;
@@ -96,6 +142,10 @@ export default class SkylinePlugin extends Plugin {
 			});
 		}
 
+		if (mode && leaf.view instanceof SkylineView) {
+			leaf.view.setActiveView(mode);
+		}
+
 		await workspace.revealLeaf(leaf);
 	}
 
@@ -103,12 +153,40 @@ export default class SkylinePlugin extends Plugin {
 		const loaded = (await this.loadData()) as Partial<SkylineSettings> | null;
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded ?? {});
 
-		// Ensure array copies and valid non-empty column list
 		if (!Array.isArray(this.settings.columns) || this.settings.columns.length === 0) {
 			this.settings.columns = [...DEFAULT_SETTINGS.columns];
 		} else {
 			this.settings.columns = [...this.settings.columns];
 		}
+
+		if (
+			!Array.isArray(this.settings.prioritiesColumns) ||
+			this.settings.prioritiesColumns.length === 0
+		) {
+			this.settings.prioritiesColumns = [...DEFAULT_SETTINGS.prioritiesColumns];
+		} else {
+			this.settings.prioritiesColumns = [...this.settings.prioritiesColumns];
+		}
+
+		if (
+			this.settings.defaultView !== "priorities" &&
+			this.settings.defaultView !== "ideas"
+		) {
+			this.settings.defaultView = "priorities";
+		}
+
+		if (
+			typeof this.settings.dueSoonDays !== "number" ||
+			Number.isNaN(this.settings.dueSoonDays) ||
+			this.settings.dueSoonDays < 0
+		) {
+			this.settings.dueSoonDays = DEFAULT_SETTINGS.dueSoonDays;
+		}
+
+		if (typeof this.settings.tasksFolder !== "string" || !this.settings.tasksFolder.trim()) {
+			this.settings.tasksFolder = DEFAULT_SETTINGS.tasksFolder;
+		}
+
 		this.settings.collapsedRows = Array.isArray(this.settings.collapsedRows)
 			? [...this.settings.collapsedRows]
 			: [];

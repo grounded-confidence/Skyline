@@ -16,3 +16,6 @@ data.json
 
 # Test coverage
 coverage/
+
+# Agent instructions
+AGENTS.md

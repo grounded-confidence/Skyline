@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Skyline — Minimal Swimlane Board for Obsidian
+   Skyline: Priorities View & Ideas Matrix for Obsidian
    All rules scoped to .skyline-* and built on Obsidian native CSS variables.
    ========================================================================== */
 
@@ -25,27 +25,41 @@
 }
 
 /* --------------------------------------------------------------------------
-   Top Toolbar
+   Top Toolbar & Centred View Switcher
    -------------------------------------------------------------------------- */
 
 .skyline-toolbar {
-	display: flex;
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
 	align-items: center;
-	justify-content: space-between;
 	gap: 12px;
 	padding: 10px 18px;
 	border-bottom: 1px solid var(--background-modifier-border);
 	background-color: var(--background-primary);
 	flex-shrink: 0;
-	flex-wrap: wrap;
 }
 
-.skyline-toolbar-left,
+.skyline-toolbar-left {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	justify-self: start;
+}
+
+.skyline-toolbar-centre {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	justify-self: center;
+}
+
 .skyline-toolbar-right {
 	display: flex;
 	align-items: center;
 	gap: 8px;
 	flex-wrap: wrap;
+	justify-self: end;
 }
 
 .skyline-toolbar-title {
@@ -74,6 +88,7 @@
 	font-size: 11px;
 	font-weight: 500;
 	line-height: 1;
+	font-variant-numeric: tabular-nums;
 }
 
 .skyline-focus-select {
@@ -81,6 +96,56 @@
 	font-size: var(--font-ui-small);
 	padding: 0 26px 0 8px;
 	margin-left: 4px;
+}
+
+/* Main Priorities / Ideas Switcher */
+.skyline-view-switcher {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+}
+
+.skyline-view-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	padding: 0 12px;
+	font-size: var(--font-ui-small);
+	font-weight: 500;
+	border: none;
+	box-shadow: none;
+	background: transparent;
+	color: var(--text-muted);
+	border-radius: calc(var(--radius-m) - 2px);
+	cursor: pointer;
+	transition: background-color 110ms ease, color 110ms ease;
+}
+
+.skyline-view-tab:hover {
+	color: var(--text-normal);
+}
+
+.skyline-view-tab.is-active {
+	background-color: var(--background-primary);
+	color: var(--text-normal);
+	font-weight: 600;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.skyline-view-tab-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background-color: var(--text-faint);
+}
+
+.skyline-view-tab.is-active .skyline-view-tab-dot {
+	background-color: var(--interactive-accent);
 }
 
 /* Segmented mobile switcher */
@@ -136,7 +201,7 @@
 .skyline-root input[type="text"].skyline-search-input,
 .skyline-search-input {
 	height: 28px;
-	width: 165px;
+	width: 150px;
 	padding: 0 26px 0 28px;
 	font-size: var(--font-ui-small);
 	border-radius: var(--radius-s);
@@ -147,7 +212,7 @@
 
 .skyline-root input[type="text"].skyline-search-input:focus,
 .skyline-search-input:focus {
-	width: 215px;
+	width: 200px;
 	background-color: var(--background-primary);
 	border-color: var(--interactive-accent);
 }
@@ -224,31 +289,526 @@
 	height: 28px;
 }
 
-/* --------------------------------------------------------------------------
-   Swimlane Board Scroll & Grid
-   -------------------------------------------------------------------------- */
+/* ==========================================================================
+   Page 1: Priorities View (Split Layout: Tasks Left + Active Ideas Right)
+   ========================================================================== */
+
+.skyline-priorities-split {
+	flex: 1;
+	display: grid;
+	grid-template-columns: minmax(290px, 34%) 1fr;
+	overflow: hidden;
+	min-height: 0;
+}
+
+.skyline-tasks-pane {
+	display: flex;
+	flex-direction: column;
+	overflow-y: auto;
+	padding: 18px 20px 28px 20px;
+	border-right: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+}
+
+.skyline-priorities-ideas-pane {
+	display: flex;
+	flex-direction: column;
+	overflow-y: auto;
+	padding: 18px 24px 32px 24px;
+}
+
+.skyline-dotted-canvas {
+	background-color: var(--background-primary);
+	background-image: radial-gradient(
+		var(--background-modifier-border) 1.15px,
+		transparent 1.15px
+	);
+	background-size: 18px 18px;
+}
+
+.skyline-pane-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 14px;
+}
+
+.skyline-pane-title-group {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.skyline-pane-title {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 650;
+	letter-spacing: -0.01em;
+	color: var(--text-normal);
+}
+
+.skyline-tasks-done-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 7px;
+	border-radius: 6px;
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	color: var(--text-muted);
+	font-size: 11.5px;
+	font-weight: 500;
+}
+
+.skyline-tasks-section-header {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+
+.skyline-tasks-section-title {
+	font-size: var(--font-ui-small);
+	font-weight: 600;
+	color: var(--text-muted);
+}
+
+.skyline-tasks-section-hint {
+	font-size: 11px;
+	color: var(--text-faint);
+}
+
+.skyline-tasks-list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.skyline-tasks-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 14px;
+	border-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+	border: 1px dashed var(--background-modifier-border);
+}
+
+.skyline-tasks-empty p {
+	margin: 0;
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+/* Task Cards */
+.skyline-task-card {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 11px 12px;
+	border-radius: var(--radius-m);
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+	cursor: pointer;
+	transition: border-color 110ms ease, box-shadow 110ms ease;
+}
+
+.skyline-task-card:hover {
+	border-color: var(--background-modifier-border-hover, var(--text-faint));
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.skyline-task-card.is-done {
+	opacity: 0.72;
+}
+
+.skyline-task-card.is-done .skyline-task-title {
+	text-decoration: line-through;
+	color: var(--text-muted);
+}
+
+.skyline-task-circle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 19px;
+	height: 19px;
+	padding: 0;
+	margin-top: 1px;
+	border-radius: 50%;
+	border: 1.75px solid var(--text-faint);
+	background: transparent;
+	box-shadow: none;
+	cursor: pointer;
+	flex-shrink: 0;
+	transition: border-color 110ms ease, background-color 110ms ease;
+}
+
+.skyline-task-circle:hover {
+	border-color: var(--interactive-accent);
+}
+
+.skyline-task-circle.is-in-progress {
+	border-color: var(--interactive-accent);
+	background: radial-gradient(
+		circle,
+		var(--interactive-accent) 42%,
+		transparent 46%
+	);
+}
+
+.skyline-task-circle.is-done {
+	background-color: var(--interactive-accent);
+	border-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.skyline-task-circle.is-done svg {
+	width: 12px;
+	height: 12px;
+	stroke-width: 2.6px;
+}
+
+.skyline-task-body {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	flex: 1;
+	min-width: 0;
+}
+
+.skyline-task-top {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 6px;
+}
+
+.skyline-task-title {
+	font-size: var(--font-ui-small);
+	font-weight: 500;
+	line-height: 1.38;
+	color: var(--text-normal);
+	word-break: break-word;
+}
+
+.skyline-task-card:hover .skyline-card-menu-btn {
+	opacity: 1;
+}
+
+.skyline-other-tasks-wrap {
+	margin-top: 16px;
+	padding-top: 12px;
+	border-top: 1px solid var(--background-modifier-border);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.skyline-other-tasks-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	align-self: flex-start;
+	height: 24px;
+	padding: 0 6px;
+	border: none;
+	box-shadow: none;
+	background: transparent;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: 600;
+	cursor: pointer;
+	border-radius: var(--radius-s);
+}
+
+.skyline-other-tasks-toggle:hover {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+/* Priorities Right Pane: Active Ideas Grid */
+.skyline-prio-col-headers {
+	display: grid;
+	grid-template-columns: repeat(var(--skyline-prio-cols, 2), minmax(210px, 1fr));
+	gap: 18px;
+	padding-bottom: 10px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	margin-bottom: 16px;
+}
+
+.skyline-prio-col-header {
+	display: flex;
+	align-items: center;
+	padding: 0 2px;
+}
+
+.skyline-prio-projects {
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+}
+
+.skyline-prio-project-block {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding-bottom: 18px;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.skyline-prio-project-block:last-child {
+	border-bottom: none;
+}
+
+.skyline-prio-project-header {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.skyline-prio-project-title {
+	font-size: var(--font-ui-medium);
+	font-weight: 600;
+	color: var(--text-normal);
+}
+
+.skyline-prio-project-outcome {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.skyline-prio-project-grid {
+	display: grid;
+	grid-template-columns: repeat(var(--skyline-prio-cols, 2), minmax(210px, 1fr));
+	gap: 18px;
+	align-items: stretch;
+}
+
+.skyline-prio-cell {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-height: 84px;
+	border-radius: var(--radius-m);
+	transition: outline-color 110ms ease, background-color 110ms ease;
+}
+
+.skyline-empty-slot {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 84px;
+	border-radius: var(--radius-m);
+	border: 1.5px dashed var(--background-modifier-border);
+	background-color: rgba(128, 128, 128, 0.03);
+	color: var(--text-faint);
+	font-size: var(--font-ui-small);
+	user-select: none;
+}
+
+/* ==========================================================================
+   Page 2: Ideas View (Left-Column Project Matrix + Focused Board)
+   ========================================================================== */
 
 .skyline-board-scroll {
 	flex: 1;
 	overflow: auto;
-	padding: 0 18px 28px 18px;
+	padding: 16px 18px 28px 18px;
 }
 
+/* Left-Column Matrix Table */
+.skyline-matrix {
+	display: flex;
+	flex-direction: column;
+	min-width: calc(200px + var(--skyline-col-count, 4) * 235px);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background-color: var(--background-primary);
+}
+
+.skyline-matrix-header {
+	position: sticky;
+	top: 0;
+	z-index: 10;
+	display: grid;
+	grid-template-columns: 205px repeat(var(--skyline-col-count, 4), minmax(225px, 1fr));
+	background-color: var(--background-secondary);
+	border-bottom: 1px solid var(--background-modifier-border);
+	border-top-left-radius: var(--radius-m);
+	border-top-right-radius: var(--radius-m);
+}
+
+.skyline-matrix-corner {
+	position: sticky;
+	left: 0;
+	z-index: 11;
+	display: flex;
+	align-items: center;
+	padding: 11px 14px;
+	background-color: var(--background-secondary);
+	border-right: 1px solid var(--background-modifier-border);
+	border-top-left-radius: var(--radius-m);
+}
+
+.skyline-matrix-corner-label {
+	font-size: var(--font-ui-smaller);
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--text-faint);
+}
+
+.skyline-matrix-header .skyline-col-header {
+	padding: 11px 14px;
+	border-right: 1px solid var(--background-modifier-border);
+}
+
+.skyline-matrix-header .skyline-col-header:last-child {
+	border-right: none;
+}
+
+.skyline-matrix-row {
+	display: grid;
+	grid-template-columns: 205px repeat(var(--skyline-col-count, 4), minmax(225px, 1fr));
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.skyline-matrix-row:last-child {
+	border-bottom: none;
+}
+
+.skyline-matrix-row.is-collapsed {
+	grid-template-columns: 205px 1fr;
+}
+
+.skyline-matrix-project-cell {
+	position: sticky;
+	left: 0;
+	z-index: 4;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 14px;
+	background-color: var(--background-primary);
+	border-right: 1px solid var(--background-modifier-border);
+}
+
+.skyline-matrix-project-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+}
+
+.skyline-matrix-project-outcome {
+	font-size: var(--font-ui-smaller);
+	line-height: 1.38;
+	color: var(--text-muted);
+	padding-left: 20px;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+.skyline-matrix-project-actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding-left: 16px;
+	margin-top: 2px;
+	opacity: 0;
+	transition: opacity 120ms ease;
+}
+
+.skyline-matrix-project-cell:hover .skyline-matrix-project-actions,
+.is-mobile .skyline-matrix-project-actions {
+	opacity: 1;
+}
+
+.skyline-matrix-collapsed-summary {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 12px 16px;
+	background-color: var(--background-primary);
+}
+
+.skyline-matrix-cell {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 155px;
+	padding: 12px;
+	border-right: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	transition: background-color 110ms ease;
+}
+
+.skyline-matrix-cell:last-child {
+	border-right: none;
+}
+
+.skyline-matrix-cell.is-attention {
+	background-color: rgba(235, 150, 50, 0.04);
+}
+
+/* Empty cell dotted "+ Add idea" box (Wireframe 2) */
+.skyline-matrix-empty-add {
+	flex: 1;
+	width: 100%;
+	min-height: 128px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	padding: 12px;
+	border-radius: var(--radius-m);
+	border: 1.5px dashed var(--background-modifier-border);
+	background-color: var(--background-secondary);
+	background-image: radial-gradient(
+		var(--background-modifier-border) 1px,
+		transparent 1px
+	);
+	background-size: 12px 12px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	font-weight: 500;
+	box-shadow: none;
+	cursor: pointer;
+	transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+.skyline-matrix-empty-add:hover {
+	border-color: var(--interactive-accent);
+	color: var(--text-normal);
+	background-color: var(--background-modifier-hover);
+}
+
+/* Focused Single-Project Grid */
 .skyline-grid {
 	display: flex;
 	flex-direction: column;
-	min-width: calc(var(--skyline-col-count, 4) * 250px);
+	min-width: calc(var(--skyline-col-count, 4) * 245px);
 }
 
-/* Sticky Column Headers */
 .skyline-col-headers {
 	position: sticky;
 	top: 0;
 	z-index: 10;
 	display: grid;
-	grid-template-columns: repeat(var(--skyline-col-count, 4), minmax(240px, 1fr));
+	grid-template-columns: repeat(var(--skyline-col-count, 4), minmax(235px, 1fr));
 	gap: 12px;
-	padding: 12px 0 10px 0;
+	padding: 4px 0 10px 0;
 	background-color: var(--background-primary);
 	border-bottom: 1px solid var(--background-modifier-border);
 }
@@ -257,7 +817,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 0 6px;
+	gap: 8px;
 }
 
 .skyline-col-header-title {
@@ -270,7 +830,7 @@
 .skyline-col-name {
 	font-size: var(--font-ui-small);
 	font-weight: 600;
-	color: var(--text-muted);
+	color: var(--text-normal);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -283,11 +843,12 @@
 .skyline-col-status-icon {
 	display: inline-flex;
 	align-items: center;
+	color: var(--text-muted);
 }
 
 .skyline-col-status-icon svg {
-	width: 13px;
-	height: 13px;
+	width: 14px;
+	height: 14px;
 }
 
 .skyline-col-status-icon.is-complete {
@@ -304,44 +865,10 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* --------------------------------------------------------------------------
-   Project Swimlane Rows
-   -------------------------------------------------------------------------- */
-
-.skyline-swimlane {
-	display: flex;
-	flex-direction: column;
-	padding-top: 14px;
-	padding-bottom: 14px;
-	border-bottom: 1px solid var(--background-modifier-border);
-}
-
-.skyline-swimlane.is-collapsed {
-	padding-top: 8px;
-	padding-bottom: 8px;
-}
-
-.skyline-row-header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 4px 6px;
-	margin-bottom: 8px;
-	border-radius: var(--radius-s);
-}
-
-.skyline-swimlane.is-collapsed .skyline-row-header {
-	margin-bottom: 0;
-}
-
-.skyline-row-header:hover {
-	background-color: var(--background-modifier-hover);
-}
-
 .skyline-row-header-left {
 	display: flex;
 	align-items: center;
-	gap: 7px;
+	gap: 6px;
 	cursor: pointer;
 	user-select: none;
 	min-width: 0;
@@ -352,6 +879,7 @@
 	display: inline-flex;
 	align-items: center;
 	color: var(--text-muted);
+	flex-shrink: 0;
 }
 
 .skyline-row-chevron svg,
@@ -361,58 +889,28 @@
 }
 
 .skyline-row-title {
-	font-size: var(--font-ui-medium);
+	font-size: var(--font-ui-small);
 	font-weight: 600;
 	color: var(--text-normal);
-}
-
-.skyline-row-actions {
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	opacity: 0.45;
-	transition: opacity 120ms ease;
-}
-
-.skyline-row-header:hover .skyline-row-actions,
-.is-mobile .skyline-row-actions {
-	opacity: 1;
+	word-break: break-word;
 }
 
 .skyline-row-action-btn {
-	width: 26px;
-	height: 26px;
+	width: 24px;
+	height: 24px;
 }
 
-/* Row Cells */
 .skyline-row-cells {
 	display: grid;
-	grid-template-columns: repeat(var(--skyline-col-count, 4), minmax(240px, 1fr));
+	grid-template-columns: repeat(var(--skyline-col-count, 4), minmax(235px, 1fr));
 	gap: 12px;
 	align-items: stretch;
-}
-
-.skyline-board-scroll.is-focused .skyline-row-cells {
 	padding-top: 12px;
-	min-height: calc(100% - 54px);
 }
 
-.skyline-cell {
-	display: flex;
-	flex-direction: column;
-	justify-content: space-between;
-	gap: 6px;
-	min-height: 76px;
-	padding: 8px;
+.skyline-row-cells .skyline-matrix-cell {
+	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m);
-	background-color: var(--background-secondary);
-	border: 1px solid transparent;
-	transition: border-color 120ms ease, background-color 120ms ease;
-}
-
-.skyline-cell.is-attention {
-	background-color: rgba(235, 150, 50, 0.05);
-	border-color: rgba(235, 150, 50, 0.22);
 }
 
 .skyline-cell-mobile-header {
@@ -422,16 +920,16 @@
 .skyline-cell-body {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: 8px;
 }
 
 /* Drag & Drop visual feedback */
-.skyline-cell.is-drop-target,
+.skyline-matrix-cell.is-drop-target,
+.skyline-prio-cell.is-drop-target,
 .skyline-group-branch.is-drop-target,
 .skyline-ungrouped-section.is-drop-target {
-	border-color: var(--interactive-accent);
 	outline: 1.5px dashed var(--interactive-accent);
-	outline-offset: -1.5px;
+	outline-offset: -2px;
 	background-color: var(--background-modifier-hover);
 }
 
@@ -538,7 +1036,6 @@
 	border-left: 1px solid var(--background-modifier-border);
 }
 
-/* Ungrouped divider when cell also contains group folders */
 .skyline-ungrouped-section {
 	display: flex;
 	flex-direction: column;
@@ -568,25 +1065,25 @@
 }
 
 /* --------------------------------------------------------------------------
-   Cards
+   Idea Cards & Metadata Badges
    -------------------------------------------------------------------------- */
 
 .skyline-card {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
-	padding: 8px 10px;
-	border-radius: var(--radius-s);
+	gap: 7px;
+	padding: 10px 12px;
+	border-radius: var(--radius-m);
 	background-color: var(--background-primary);
 	border: 1px solid var(--background-modifier-border);
-	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 	cursor: pointer;
-	transition: border-color 110ms ease, transform 110ms ease, box-shadow 110ms ease;
+	transition: border-color 110ms ease, box-shadow 110ms ease;
 }
 
 .skyline-card:hover {
 	border-color: var(--background-modifier-border-hover, var(--text-faint));
-	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+	box-shadow: 0 2px 7px rgba(0, 0, 0, 0.07);
 }
 
 .skyline-card.is-dragging {
@@ -636,7 +1133,7 @@
 
 .skyline-card-title {
 	font-size: var(--font-ui-small);
-	font-weight: 500;
+	font-weight: 600;
 	line-height: 1.35;
 	color: var(--text-normal);
 	word-break: break-word;
@@ -674,7 +1171,7 @@
 	align-items: center;
 	gap: 4px;
 	padding: 2px 6px;
-	border-radius: 4px;
+	border-radius: 5px;
 	font-size: 11px;
 	line-height: 1.35;
 	background-color: var(--background-secondary);
@@ -692,6 +1189,20 @@
 .skyline-badge-icon svg {
 	width: 10.5px;
 	height: 10.5px;
+}
+
+.skyline-lineage-badge {
+	max-width: 210px;
+}
+
+.skyline-lineage-badge:hover {
+	border-color: var(--interactive-accent);
+	color: var(--text-normal);
+}
+
+.skyline-status-progress {
+	color: var(--interactive-accent);
+	border-color: var(--interactive-accent);
 }
 
 /* Priority Pills */
@@ -737,7 +1248,6 @@
 	border-color: rgba(235, 150, 50, 0.3);
 }
 
-/* Custom frontmatter key: value pills */
 .skyline-custom-prop {
 	max-width: 190px;
 }
@@ -754,7 +1264,6 @@
 	white-space: nowrap;
 }
 
-/* Tags */
 .skyline-tag {
 	border-radius: 999px;
 	padding: 1px 7px;
@@ -823,7 +1332,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   Inline Add
+   Inline Add (Populated Matrix Cells & Groups)
    -------------------------------------------------------------------------- */
 
 .skyline-inline-add-trigger {
@@ -845,7 +1354,7 @@
 	transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
 }
 
-.skyline-cell:hover .skyline-inline-add-trigger,
+.skyline-matrix-cell:hover .skyline-inline-add-trigger,
 .skyline-inline-add-trigger:focus-visible,
 .is-mobile .skyline-inline-add-trigger {
 	opacity: 1;
@@ -860,7 +1369,7 @@
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-	padding: 7px;
+	padding: 8px;
 	border-radius: var(--radius-s);
 	background-color: var(--background-primary);
 	border: 1px solid var(--interactive-accent);
@@ -1075,8 +1584,37 @@
 }
 
 /* --------------------------------------------------------------------------
-   Narrow Viewports & Mobile Refinements
+   Responsive Viewports & Mobile Refinements
    -------------------------------------------------------------------------- */
+
+@media (max-width: 900px) {
+	.skyline-toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+	}
+
+	.skyline-toolbar-centre {
+		order: -1;
+		width: 100%;
+		justify-content: flex-start;
+	}
+
+	.skyline-priorities-split {
+		grid-template-columns: 1fr;
+		overflow-y: auto;
+	}
+
+	.skyline-tasks-pane {
+		overflow-y: visible;
+		border-right: none;
+		border-bottom: 1px solid var(--background-modifier-border);
+	}
+
+	.skyline-priorities-ideas-pane {
+		overflow-y: visible;
+	}
+}
 
 @media (max-width: 680px) {
 	.skyline-toolbar {
@@ -1088,11 +1626,20 @@
 	}
 
 	.skyline-search-input {
-		width: 120px;
+		width: 115px;
 	}
 
 	.skyline-search-input:focus {
-		width: 150px;
+		width: 145px;
+	}
+
+	.skyline-prio-col-headers {
+		display: none;
+	}
+
+	.skyline-prio-project-grid {
+		grid-template-columns: 1fr;
+		gap: 12px;
 	}
 
 	.skyline-board-scroll.is-focused .skyline-grid {

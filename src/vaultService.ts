@@ -1,7 +1,17 @@
 import { App, Notice, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
 import { FolderSnapshot } from "./boardBuilder";
+import { generateEntityId } from "./id";
 import { normalizeFolderPath, stripFrontmatter } from "./parser";
-import { Priority, RawNoteEntry, SkylineItem, SkylineSettings } from "./types";
+import {
+	Priority,
+	ProjectStatus,
+	RawNoteEntry,
+	SkylineIdea,
+	SkylineProject,
+	SkylineSettings,
+	SkylineTask,
+	TaskStatus,
+} from "./types";
 
 const ILLEGAL_FILENAME_CHARS = /[\\/:*?"<>|]/g;
 
@@ -31,9 +41,15 @@ export function todayIsoDate(): string {
 	return `${year}-${month}-${day}`;
 }
 
-export interface CreateItemInput {
+export interface CreateProjectInput {
 	title: string;
-	project: string | null;
+	outcome?: string;
+	status?: ProjectStatus;
+}
+
+export interface CreateIdeaInput {
+	title: string;
+	project: SkylineProject | null;
 	groupPath: string;
 	status: string;
 	priority: Priority;
@@ -41,19 +57,35 @@ export interface CreateItemInput {
 	start?: string;
 	estimate?: string;
 	tags?: string[];
-	body?: string;
+	notes?: string;
 }
 
-export interface MoveItemOptions {
-	item: SkylineItem;
+export interface MoveIdeaOptions {
+	idea: SkylineIdea;
 	targetStatus: string;
-	targetProject: string | null;
+	targetProject: SkylineProject | null;
 	/**
 	 * Explicit relative group path in `targetProject`.
-	 * When `undefined` and moving across projects, Skyline preserves `item.groupPath`
+	 * When `undefined` and moving across projects, Skyline preserves `idea.groupPath`
 	 * if that subfolder already exists in `targetProject`, otherwise falls back to `""`.
 	 */
 	explicitGroupPath?: string;
+}
+
+export interface CreateTaskInput {
+	title: string;
+	status: TaskStatus;
+	ideaId: string | null;
+	priority: Priority;
+	due?: string;
+	notes?: string;
+}
+
+export interface UpdateTaskInput {
+	status?: TaskStatus;
+	ideaId?: string | null;
+	priority?: Priority;
+	due?: string;
 }
 
 export class VaultService {
@@ -63,12 +95,13 @@ export class VaultService {
 	) {}
 
 	/**
-	 * Collects project folders, nested group folders, and cached note metadata
-	 * without reading any Markdown file contents from disk.
+	 * Collects project folders (excluding the Tasks folder), nested group folders,
+	 * and cached note metadata without reading any Markdown file contents from disk.
 	 */
 	collectSnapshot(): { entries: RawNoteEntry[]; folders: FolderSnapshot } {
 		const settings = this.getSettings();
 		const rootNormalized = normalizeFolderPath(settings.rootFolder);
+		const tasksFolderLower = normalizeFolderPath(settings.tasksFolder || "Tasks").toLowerCase();
 
 		let rootFolderObj: TFolder | null = null;
 		if (rootNormalized === "") {
@@ -87,6 +120,9 @@ export class VaultService {
 			for (const child of rootFolderObj.children) {
 				if (!(child instanceof TFolder)) continue;
 				if (child.name.startsWith(".")) continue;
+				if (tasksFolderLower !== "" && child.name.toLowerCase() === tasksFolderLower) {
+					continue;
+				}
 				projectNames.push(child.name);
 
 				const groups: string[] = [];
@@ -97,8 +133,12 @@ export class VaultService {
 
 		const entries: RawNoteEntry[] = [];
 		const markdownFiles = this.app.vault.getMarkdownFiles();
+		const rootPrefix = rootNormalized ? `${rootNormalized}/` : "";
 
 		for (const file of markdownFiles) {
+			if (rootPrefix && !file.path.startsWith(rootPrefix)) {
+				continue;
+			}
 			const cache = this.app.metadataCache.getFileCache(file);
 			if (!cache?.frontmatter) continue;
 
@@ -147,9 +187,6 @@ export class VaultService {
 		}
 	}
 
-	/**
-	 * Ensures a folder path exists in the vault, creating missing segments iteratively.
-	 */
 	async ensureFolder(folderPath: string): Promise<void> {
 		const clean = normalizeFolderPath(folderPath);
 		if (!clean) return;
@@ -168,16 +205,23 @@ export class VaultService {
 		}
 	}
 
-	buildFolderPath(project: string | null, groupPath = ""): string {
+	buildFolderPath(projectFolderName: string | null, groupPath = ""): string {
 		const root = normalizeFolderPath(this.getSettings().rootFolder);
 		const parts: string[] = [];
 		if (root) parts.push(root);
-		if (project) {
-			parts.push(project);
+		if (projectFolderName) {
+			parts.push(projectFolderName);
 			const cleanGroup = sanitizeRelativeGroupPath(groupPath);
 			if (cleanGroup) parts.push(cleanGroup);
 		}
 		return parts.join("/");
+	}
+
+	buildTasksFolderPath(): string {
+		const settings = this.getSettings();
+		const root = normalizeFolderPath(settings.rootFolder);
+		const tasks = sanitizeSegment(settings.tasksFolder || "Tasks") || "Tasks";
+		return root ? `${root}/${tasks}` : tasks;
 	}
 
 	async ensureRootFolder(): Promise<void> {
@@ -187,47 +231,151 @@ export class VaultService {
 		}
 	}
 
-	async createProject(rawName: string): Promise<string> {
-		const projectName = sanitizeSegment(rawName);
+	async createProject(input: CreateProjectInput): Promise<SkylineProject> {
+		const projectName = sanitizeSegment(input.title);
 		if (!projectName) {
 			throw new Error("Please enter a valid project name.");
 		}
 
+		const tasksName = sanitizeSegment(this.getSettings().tasksFolder || "Tasks").toLowerCase();
+		if (projectName.toLowerCase() === tasksName) {
+			throw new Error(`"${projectName}" is reserved for the Tasks folder.`);
+		}
+
 		const folderPath = this.buildFolderPath(projectName);
-		const normalized = normalizePath(folderPath);
-		const existing = this.app.vault.getAbstractFileByPath(normalized);
-		if (existing) {
+		const normalizedFolder = normalizePath(folderPath);
+		if (this.app.vault.getAbstractFileByPath(normalizedFolder)) {
 			throw new Error(`Project "${projectName}" already exists.`);
 		}
 
-		await this.ensureFolder(normalized);
-		return projectName;
+		await this.ensureFolder(normalizedFolder);
+		const notePath = normalizePath(`${folderPath}/${projectName}.md`);
+		const file = await this.app.vault.create(notePath, "\n");
+		const id = generateEntityId("proj");
+		const outcome = (input.outcome ?? "").trim();
+		const status: ProjectStatus = input.status ?? "active";
+
+		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+			fm["type"] = "project";
+			fm["id"] = id;
+			fm["outcome"] = outcome;
+			fm["status"] = status;
+		});
+
+		return {
+			id,
+			title: projectName,
+			folderName: projectName,
+			folderPath,
+			path: file.path,
+			outcome,
+			status,
+			isImplicit: false,
+		};
 	}
 
-	async createGroup(project: string, rawGroupPath: string): Promise<string> {
+	/**
+	 * Ensures a project folder has a real `type: project` note and returns its stable `proj_...` ID.
+	 */
+	async ensureProjectNote(folderName: string): Promise<{ id: string; file: TFile }> {
+		const folderPath = this.buildFolderPath(folderName);
+		await this.ensureFolder(folderPath);
+
+		const folderObj = this.app.vault.getAbstractFileByPath(normalizePath(folderPath));
+		if (folderObj instanceof TFolder) {
+			for (const child of folderObj.children) {
+				if (!(child instanceof TFile) || child.extension !== "md") continue;
+				const cache = this.app.metadataCache.getFileCache(child);
+				const fmType = cache?.frontmatter?.["type"];
+				if (typeof fmType === "string" && fmType.trim().toLowerCase() === "project") {
+					const existingId = cache?.frontmatter?.["id"];
+					if (typeof existingId === "string" && existingId.trim().length > 0) {
+						return { id: existingId.trim(), file: child };
+					}
+					const stampedId = generateEntityId("proj");
+					await this.app.fileManager.processFrontMatter(
+						child,
+						(fm: Record<string, unknown>) => {
+							fm["id"] = stampedId;
+						}
+					);
+					return { id: stampedId, file: child };
+				}
+			}
+		}
+
+		let candidatePath = normalizePath(`${folderPath}/${folderName}.md`);
+		if (this.app.vault.getAbstractFileByPath(candidatePath)) {
+			candidatePath = normalizePath(`${folderPath}/_project.md`);
+		}
+		const existingAlt = this.app.vault.getAbstractFileByPath(candidatePath);
+		const file =
+			existingAlt instanceof TFile
+				? existingAlt
+				: await this.app.vault.create(candidatePath, "\n");
+		const newId = generateEntityId("proj");
+		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+			fm["type"] = "project";
+			fm["id"] = newId;
+			if (fm["outcome"] === undefined) fm["outcome"] = "";
+			if (fm["status"] === undefined) fm["status"] = "active";
+		});
+		return { id: newId, file };
+	}
+
+	async updateProject(
+		project: SkylineProject,
+		updates: { outcome: string; status: ProjectStatus }
+	): Promise<void> {
+		let targetFile: TFile | null = null;
+		if (project.path) {
+			const existing = this.app.vault.getAbstractFileByPath(project.path);
+			if (existing instanceof TFile) targetFile = existing;
+		}
+		if (!targetFile) {
+			const ensured = await this.ensureProjectNote(project.folderName);
+			targetFile = ensured.file;
+		}
+		await this.app.fileManager.processFrontMatter(
+			targetFile,
+			(fm: Record<string, unknown>) => {
+				fm["type"] = "project";
+				if (!fm["id"]) {
+					fm["id"] = project.isImplicit ? generateEntityId("proj") : project.id;
+				}
+				fm["outcome"] = updates.outcome.trim();
+				fm["status"] = updates.status;
+			}
+		);
+	}
+
+	async createGroup(projectFolderName: string, rawGroupPath: string): Promise<string> {
 		const cleanGroup = sanitizeRelativeGroupPath(rawGroupPath);
 		if (!cleanGroup) {
 			throw new Error("Please enter a valid group folder name.");
 		}
 
-		const folderPath = this.buildFolderPath(project, cleanGroup);
+		const folderPath = this.buildFolderPath(projectFolderName, cleanGroup);
 		const normalized = normalizePath(folderPath);
-		const existing = this.app.vault.getAbstractFileByPath(normalized);
-		if (existing) {
-			throw new Error(`Group "${cleanGroup}" already exists in "${project}".`);
+		if (this.app.vault.getAbstractFileByPath(normalized)) {
+			throw new Error(`Group "${cleanGroup}" already exists in "${projectFolderName}".`);
 		}
 
 		await this.ensureFolder(normalized);
 		return cleanGroup;
 	}
 
-	async renameGroup(project: string, oldGroupPath: string, rawNewLeafName: string): Promise<void> {
+	async renameGroup(
+		projectFolderName: string,
+		oldGroupPath: string,
+		rawNewLeafName: string
+	): Promise<void> {
 		const newLeaf = sanitizeSegment(rawNewLeafName);
 		if (!newLeaf) {
 			throw new Error("Please enter a valid group name.");
 		}
 
-		const oldFull = normalizePath(this.buildFolderPath(project, oldGroupPath));
+		const oldFull = normalizePath(this.buildFolderPath(projectFolderName, oldGroupPath));
 		const folder = this.app.vault.getAbstractFileByPath(oldFull);
 		if (!(folder instanceof TFolder)) {
 			throw new Error(`Group folder "${oldGroupPath}" was not found.`);
@@ -237,7 +385,7 @@ export class VaultService {
 		const newGroupPath = [...parentSegments, newLeaf].join("/");
 		if (newGroupPath === oldGroupPath) return;
 
-		const newFull = normalizePath(this.buildFolderPath(project, newGroupPath));
+		const newFull = normalizePath(this.buildFolderPath(projectFolderName, newGroupPath));
 		if (this.app.vault.getAbstractFileByPath(newFull)) {
 			throw new Error(`A group named "${newLeaf}" already exists here.`);
 		}
@@ -246,28 +394,51 @@ export class VaultService {
 		new Notice(`Renamed group to "${newLeaf}".`);
 	}
 
-	async createItem(input: CreateItemInput): Promise<TFile> {
+	async createIdea(input: CreateIdeaInput): Promise<TFile> {
 		const settings = this.getSettings();
 		const cleanTitle = sanitizeSegment(input.title);
 		if (!cleanTitle) {
-			throw new Error("Please enter a valid item title.");
+			throw new Error("Please enter a valid idea title.");
 		}
 
-		const folderPath = this.buildFolderPath(input.project, input.project ? input.groupPath : "");
+		let resolvedProjectId: string | null = null;
+		let projectFolderName: string | null = null;
+		if (input.project) {
+			projectFolderName = input.project.folderName;
+			if (input.project.isImplicit) {
+				const ensured = await this.ensureProjectNote(input.project.folderName);
+				resolvedProjectId = ensured.id;
+			} else {
+				resolvedProjectId = input.project.id;
+			}
+		}
+
+		const folderPath = this.buildFolderPath(
+			projectFolderName,
+			projectFolderName ? input.groupPath : ""
+		);
 		if (folderPath) {
 			await this.ensureFolder(folderPath);
 		}
 
-		const filePath = normalizePath(folderPath ? `${folderPath}/${cleanTitle}.md` : `${cleanTitle}.md`);
+		const filePath = normalizePath(
+			folderPath ? `${folderPath}/${cleanTitle}.md` : `${cleanTitle}.md`
+		);
 		if (this.app.vault.getAbstractFileByPath(filePath)) {
 			throw new Error(`A note named "${cleanTitle}.md" already exists in this location.`);
 		}
 
-		const initialBody = input.body?.trim() ? `\n${input.body.trim()}\n` : "\n";
+		const initialBody = input.notes?.trim() ? `\n${input.notes.trim()}\n` : "\n";
 		const file = await this.app.vault.create(filePath, initialBody);
+		const ideaId = generateEntityId("idea");
 
 		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+			fm["type"] = "idea";
+			fm["id"] = ideaId;
 			fm["status"] = input.status;
+			if (resolvedProjectId) {
+				fm["project_id"] = resolvedProjectId;
+			}
 			if (input.priority) {
 				fm["priority"] = input.priority;
 			}
@@ -292,52 +463,64 @@ export class VaultService {
 	}
 
 	/**
-	 * Moves an item across statuses, projects, and/or nested groups safely,
-	 * preserving internal links, guarding against overwrites, and providing a 1-click Undo toast.
+	 * Moves an idea across statuses, projects, and/or nested groups safely,
+	 * updating both folder path and `project_id`, guarding against overwrites, and showing Undo.
 	 */
-	async moveItem(options: MoveItemOptions): Promise<boolean> {
-		const { item, targetStatus, targetProject, explicitGroupPath } = options;
+	async moveIdea(options: MoveIdeaOptions): Promise<boolean> {
+		const { idea, targetStatus, targetProject, explicitGroupPath } = options;
 		const settings = this.getSettings();
 
-		const abstractFile = this.app.vault.getAbstractFileByPath(item.path);
+		const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
 		if (!(abstractFile instanceof TFile)) {
-			new Notice(`Could not find note "${item.title}".`);
+			new Notice(`Could not find note "${idea.title}".`);
 			return false;
 		}
 
-		// Determine destination group path
-		let destGroupPath = "";
-		if (targetProject !== null) {
-			if (explicitGroupPath !== undefined) {
-				destGroupPath = sanitizeRelativeGroupPath(explicitGroupPath);
-			} else if (targetProject === item.project) {
-				destGroupPath = item.groupPath;
-			} else if (item.groupPath) {
-				// Moving to another project: preserve nested group path if that folder exists in targetProject
-				const candidateFolder = normalizePath(this.buildFolderPath(targetProject, item.groupPath));
-				const existingGroup = this.app.vault.getAbstractFileByPath(candidateFolder);
-				destGroupPath = existingGroup instanceof TFolder ? item.groupPath : "";
+		let targetProjectId: string | null = null;
+		const targetFolderName = targetProject ? targetProject.folderName : null;
+		if (targetProject) {
+			if (targetProject.isImplicit) {
+				const ensured = await this.ensureProjectNote(targetProject.folderName);
+				targetProjectId = ensured.id;
+			} else {
+				targetProjectId = targetProject.id;
 			}
 		}
 
-		const destFolder = this.buildFolderPath(targetProject, destGroupPath);
+		let destGroupPath = "";
+		if (targetFolderName !== null) {
+			if (explicitGroupPath !== undefined) {
+				destGroupPath = sanitizeRelativeGroupPath(explicitGroupPath);
+			} else if (targetFolderName === idea.folderProjectName) {
+				destGroupPath = idea.groupPath;
+			} else if (idea.groupPath) {
+				const candidateFolder = normalizePath(
+					this.buildFolderPath(targetFolderName, idea.groupPath)
+				);
+				const existingGroup = this.app.vault.getAbstractFileByPath(candidateFolder);
+				destGroupPath = existingGroup instanceof TFolder ? idea.groupPath : "";
+			}
+		}
+
+		const destFolder = this.buildFolderPath(targetFolderName, destGroupPath);
 		const destFilePath = normalizePath(
 			destFolder ? `${destFolder}/${abstractFile.name}` : abstractFile.name
 		);
 
 		const pathChanged = destFilePath !== abstractFile.path;
-		const statusChanged = targetStatus !== item.status;
+		const statusChanged = targetStatus !== idea.status;
+		const projectChanged = targetProjectId !== idea.projectId;
 
-		if (!pathChanged && !statusChanged) {
+		if (!pathChanged && !statusChanged && !projectChanged) {
 			return false;
 		}
 
-		// Collision check before any mutation
 		if (pathChanged) {
-			const collision: TAbstractFile | null = this.app.vault.getAbstractFileByPath(destFilePath);
+			const collision: TAbstractFile | null =
+				this.app.vault.getAbstractFileByPath(destFilePath);
 			if (collision) {
 				new Notice(
-					`Cannot move "${item.title}": a note with that name already exists in the destination folder.`
+					`Cannot move "${idea.title}": a note with that name already exists in the destination folder.`
 				);
 				return false;
 			}
@@ -347,18 +530,30 @@ export class VaultService {
 		}
 
 		const previousPath = abstractFile.path;
-		const previousStatus = item.status;
-		const previousCompleted = item.completed;
+		const previousStatus = idea.status;
+		const previousProjectId = idea.projectId;
+		const previousCompleted = idea.completed;
 
 		if (pathChanged) {
 			await this.app.fileManager.renameFile(abstractFile, destFilePath);
 		}
 
-		if (statusChanged) {
+		if (statusChanged || projectChanged) {
 			await this.app.fileManager.processFrontMatter(
 				abstractFile,
 				(fm: Record<string, unknown>) => {
+					fm["type"] = "idea";
+					if (!fm["id"]) {
+						fm["id"] = idea.id.startsWith("path:")
+							? generateEntityId("idea")
+							: idea.id;
+					}
 					fm["status"] = targetStatus;
+					if (targetProjectId) {
+						fm["project_id"] = targetProjectId;
+					} else {
+						delete fm["project_id"];
+					}
 					if (settings.completeColumn) {
 						if (
 							targetStatus === settings.completeColumn &&
@@ -378,23 +573,24 @@ export class VaultService {
 			);
 		}
 
-		this.showUndoNotice({
+		this.showIdeaUndoNotice({
 			file: abstractFile,
-			title: item.title,
+			title: idea.title,
 			previousPath,
 			newPath: destFilePath,
 			previousStatus,
 			newStatus: targetStatus,
+			previousProjectId,
 			previousCompleted,
 			pathChanged,
-			statusChanged,
+			frontmatterChanged: statusChanged || projectChanged,
 		});
 
 		return true;
 	}
 
-	async setItemPriority(item: SkylineItem, priority: Priority): Promise<void> {
-		const abstractFile = this.app.vault.getAbstractFileByPath(item.path);
+	async setIdeaPriority(idea: SkylineIdea, priority: Priority): Promise<void> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
 		if (!(abstractFile instanceof TFile)) return;
 
 		await this.app.fileManager.processFrontMatter(
@@ -409,6 +605,129 @@ export class VaultService {
 		);
 	}
 
+	/**
+	 * Creates a Task note in `<root>/<tasksFolder>/`.
+	 * Strictly never writes `project_id` or `project` onto a Task.
+	 */
+	async createTask(input: CreateTaskInput): Promise<TFile> {
+		const cleanTitle = sanitizeSegment(input.title);
+		if (!cleanTitle) {
+			throw new Error("Please enter a valid task title.");
+		}
+
+		const tasksFolder = this.buildTasksFolderPath();
+		await this.ensureFolder(tasksFolder);
+
+		const filePath = normalizePath(`${tasksFolder}/${cleanTitle}.md`);
+		if (this.app.vault.getAbstractFileByPath(filePath)) {
+			throw new Error(`A task named "${cleanTitle}.md" already exists.`);
+		}
+
+		const initialBody = input.notes?.trim() ? `\n${input.notes.trim()}\n` : "\n";
+		const file = await this.app.vault.create(filePath, initialBody);
+		const taskId = generateEntityId("task");
+
+		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+			fm["type"] = "task";
+			fm["id"] = taskId;
+			fm["status"] = input.status;
+			if (input.ideaId) {
+				fm["idea_id"] = input.ideaId;
+			}
+			if (input.priority) {
+				fm["priority"] = input.priority;
+			}
+			if (input.due?.trim()) {
+				fm["due"] = input.due.trim();
+			}
+			if (input.status === "done") {
+				fm["completed"] = todayIsoDate();
+			}
+		});
+
+		return file;
+	}
+
+	async setTaskStatus(task: SkylineTask, targetStatus: TaskStatus): Promise<boolean> {
+		if (task.status === targetStatus) return false;
+		const abstractFile = this.app.vault.getAbstractFileByPath(task.path);
+		if (!(abstractFile instanceof TFile)) {
+			new Notice(`Could not find task "${task.title}".`);
+			return false;
+		}
+
+		const previousStatus = task.status;
+		const previousCompleted = task.completed;
+
+		await this.app.fileManager.processFrontMatter(
+			abstractFile,
+			(fm: Record<string, unknown>) => {
+				fm["status"] = targetStatus;
+				if (targetStatus === "done") {
+					fm["completed"] = todayIsoDate();
+				} else {
+					delete fm["completed"];
+				}
+			}
+		);
+
+		this.showTaskUndoNotice({
+			file: abstractFile,
+			title: task.title,
+			previousStatus,
+			newStatus: targetStatus,
+			previousCompleted,
+		});
+
+		return true;
+	}
+
+	async updateTask(task: SkylineTask, updates: UpdateTaskInput): Promise<void> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(task.path);
+		if (!(abstractFile instanceof TFile)) {
+			throw new Error(`Could not find task "${task.title}".`);
+		}
+
+		await this.app.fileManager.processFrontMatter(
+			abstractFile,
+			(fm: Record<string, unknown>) => {
+				if (updates.status !== undefined) {
+					fm["status"] = updates.status;
+					if (updates.status === "done") {
+						if (!fm["completed"]) fm["completed"] = todayIsoDate();
+					} else {
+						delete fm["completed"];
+					}
+				}
+				if (updates.ideaId !== undefined) {
+					if (updates.ideaId) {
+						fm["idea_id"] = updates.ideaId;
+					} else {
+						delete fm["idea_id"];
+					}
+				}
+				if (updates.priority !== undefined) {
+					if (updates.priority) {
+						fm["priority"] = updates.priority;
+					} else {
+						delete fm["priority"];
+					}
+				}
+				if (updates.due !== undefined) {
+					if (updates.due.trim()) {
+						fm["due"] = updates.due.trim();
+					} else {
+						delete fm["due"];
+					}
+				}
+			}
+		);
+	}
+
+	async setTaskPriority(task: SkylineTask, priority: Priority): Promise<void> {
+		await this.updateTask(task, { priority });
+	}
+
 	async openItem(path: string, newTab = false): Promise<void> {
 		const abstractFile = this.app.vault.getAbstractFileByPath(path);
 		if (!(abstractFile instanceof TFile)) {
@@ -419,9 +738,6 @@ export class VaultService {
 		await leaf.openFile(abstractFile);
 	}
 
-	/**
-	 * Reads a note's Markdown body (with frontmatter stripped) via Obsidian's memory cache.
-	 */
 	async readNoteBody(path: string): Promise<string> {
 		const abstractFile = this.app.vault.getAbstractFileByPath(path);
 		if (!(abstractFile instanceof TFile)) return "";
@@ -429,31 +745,31 @@ export class VaultService {
 		return stripFrontmatter(raw);
 	}
 
-	private showUndoNotice(params: {
+	private showIdeaUndoNotice(params: {
 		file: TFile;
 		title: string;
 		previousPath: string;
 		newPath: string;
 		previousStatus: string;
 		newStatus: string;
+		previousProjectId: string | null;
 		previousCompleted: string | null;
 		pathChanged: boolean;
-		statusChanged: boolean;
+		frontmatterChanged: boolean;
 	}): void {
 		const fragment = document.createDocumentFragment();
 		const wrapper = fragment.createDiv({ cls: "skyline-toast" });
 
 		let summary = `Updated "${params.title}"`;
-		if (params.pathChanged && params.statusChanged) {
-			summary = `Moved "${params.title}" → ${params.newStatus}`;
-		} else if (params.statusChanged) {
-			summary = `"${params.title}" → ${params.newStatus}`;
+		if (params.pathChanged && params.previousStatus !== params.newStatus) {
+			summary = `Moved "${params.title}" -> ${params.newStatus}`;
+		} else if (params.previousStatus !== params.newStatus) {
+			summary = `"${params.title}" -> ${params.newStatus}`;
 		} else if (params.pathChanged) {
 			summary = `Moved "${params.title}"`;
 		}
 
 		wrapper.createSpan({ text: summary, cls: "skyline-toast-text" });
-
 		const undoBtn = wrapper.createEl("button", {
 			text: "Undo",
 			cls: "skyline-toast-undo",
@@ -472,11 +788,16 @@ export class VaultService {
 						}
 						await this.app.fileManager.renameFile(params.file, params.previousPath);
 					}
-					if (params.statusChanged) {
+					if (params.frontmatterChanged) {
 						await this.app.fileManager.processFrontMatter(
 							params.file,
 							(fm: Record<string, unknown>) => {
 								fm["status"] = params.previousStatus;
+								if (params.previousProjectId) {
+									fm["project_id"] = params.previousProjectId;
+								} else {
+									delete fm["project_id"];
+								}
 								if (params.previousCompleted) {
 									fm["completed"] = params.previousCompleted;
 								} else {
@@ -485,6 +806,51 @@ export class VaultService {
 							}
 						);
 					}
+					new Notice(`Reverted "${params.title}".`);
+				} catch (err) {
+					const msg = err instanceof Error ? err.message : String(err);
+					new Notice(`Undo failed: ${msg}`);
+				}
+			})();
+		});
+	}
+
+	private showTaskUndoNotice(params: {
+		file: TFile;
+		title: string;
+		previousStatus: TaskStatus;
+		newStatus: TaskStatus;
+		previousCompleted: string | null;
+	}): void {
+		const fragment = document.createDocumentFragment();
+		const wrapper = fragment.createDiv({ cls: "skyline-toast" });
+		const label =
+			params.newStatus === "done"
+				? `Completed "${params.title}"`
+				: `"${params.title}" -> ${params.newStatus}`;
+
+		wrapper.createSpan({ text: label, cls: "skyline-toast-text" });
+		const undoBtn = wrapper.createEl("button", {
+			text: "Undo",
+			cls: "skyline-toast-undo",
+		});
+
+		const notice = new Notice(fragment, 5000);
+		undoBtn.addEventListener("click", () => {
+			notice.hide();
+			void (async () => {
+				try {
+					await this.app.fileManager.processFrontMatter(
+						params.file,
+						(fm: Record<string, unknown>) => {
+							fm["status"] = params.previousStatus;
+							if (params.previousCompleted) {
+								fm["completed"] = params.previousCompleted;
+							} else {
+								delete fm["completed"];
+							}
+						}
+					);
 					new Notice(`Reverted "${params.title}".`);
 				} catch (err) {
 					const msg = err instanceof Error ? err.message : String(err);

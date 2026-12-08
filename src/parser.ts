@@ -1,6 +1,21 @@
-import { CustomProperty, Priority, RawNoteEntry, SkylineItem, SkylineSettings } from "./types";
+import {
+	CustomProperty,
+	Priority,
+	ProjectStatus,
+	RawNoteEntry,
+	SkylineIdea,
+	SkylineProject,
+	SkylineSettings,
+	SkylineTask,
+	TaskStatus,
+} from "./types";
 
 const RESERVED_FRONTMATTER_KEYS = new Set([
+	"type",
+	"id",
+	"project_id",
+	"idea_id",
+	"outcome",
 	"status",
 	"priority",
 	"start",
@@ -29,20 +44,26 @@ export function normalizeFolderPath(folderPath: string): string {
 }
 
 /**
- * Resolves a note's vault-relative path against `rootFolder` into `(project, groupPath)`.
- * Returns `null` if the note lies outside `rootFolder` and `includeOutsideRoot` is false.
+ * Resolves a note's vault-relative path against `rootFolder`.
+ * Returns `null` if the note lies outside a non-empty `rootFolder`.
  *
- * Rules (per Skyline spec):
- * - Project = top-level folder directly under `rootFolder`
- * - Group = any nested subfolder path between the project folder and the note
- * - A note directly inside the project folder is ungrouped (`groupPath: ""`)
- * - A note directly inside `rootFolder` (outside any project folder) is Unassigned (`project: null`)
+ * - First segment equal to `tasksFolder` (case-insensitive): task area, never a project
+ * - Otherwise the first segment under the root is the project folder
+ * - Segments between the project folder and the file form the group path
+ * - A file directly in the root has no project folder (Unassigned)
  */
+export interface PathHierarchy {
+	isInTasksFolder: boolean;
+	projectFolder: string | null;
+	groupPath: string;
+	groupSegments: string[];
+}
+
 export function resolvePathHierarchy(
 	notePath: string,
 	rootFolder: string,
-	includeOutsideRoot: boolean
-): { project: string | null; groupPath: string; groupSegments: string[] } | null {
+	tasksFolder: string
+): PathHierarchy | null {
 	const normalizedNote = normalizeFolderPath(notePath);
 	const normalizedRoot = normalizeFolderPath(rootFolder);
 
@@ -52,29 +73,39 @@ export function resolvePathHierarchy(
 	} else if (normalizedNote.startsWith(normalizedRoot + "/")) {
 		relativePath = normalizedNote.slice(normalizedRoot.length + 1);
 	} else {
-		if (!includeOutsideRoot) {
-			return null;
-		}
-		// Outside rootFolder -> Unassigned, flat
-		return { project: null, groupPath: "", groupSegments: [] };
+		return null;
 	}
 
 	const parts = relativePath.split("/");
-	// Note directly inside rootFolder: e.g. "Skyline/quick-idea.md" -> parts = ["quick-idea.md"]
-	if (parts.length <= 1) {
-		return { project: null, groupPath: "", groupSegments: [] };
+	const tasksName = normalizeFolderPath(tasksFolder).toLowerCase();
+
+	if (parts.length > 1 && tasksName !== "" && parts[0]!.toLowerCase() === tasksName) {
+		return { isInTasksFolder: true, projectFolder: null, groupPath: "", groupSegments: [] };
 	}
 
-	const project = parts[0] ?? null;
-	// parts[0] = project, parts[parts.length - 1] = filename, middle = group segments
-	const groupSegments = parts.slice(1, -1);
-	const groupPath = groupSegments.join("/");
+	if (parts.length <= 1) {
+		return { isInTasksFolder: false, projectFolder: null, groupPath: "", groupSegments: [] };
+	}
 
+	const groupSegments = parts.slice(1, -1);
 	return {
-		project,
-		groupPath,
+		isInTasksFolder: false,
+		projectFolder: parts[0] ?? null,
+		groupPath: groupSegments.join("/"),
 		groupSegments,
 	};
+}
+
+export function normalizeProjectStatus(raw: unknown): ProjectStatus {
+	return typeof raw === "string" && raw.trim().toLowerCase() === "archived" ? "archived" : "active";
+}
+
+export function normalizeTaskStatus(raw: unknown): TaskStatus {
+	if (typeof raw !== "string") return "todo";
+	const cleaned = raw.trim().toLowerCase();
+	if (cleaned === "done") return "done";
+	if (cleaned === "in-progress" || cleaned === "in progress") return "in-progress";
+	return "todo";
 }
 
 export function normalizePriority(raw: unknown): Priority {
@@ -177,56 +208,75 @@ export function stripFrontmatter(markdown: string): string {
 	return afterFence.slice(nextNewline + 1).trim();
 }
 
+function entryType(entry: RawNoteEntry): string {
+	const raw = entry.frontmatter?.["type"];
+	return typeof raw === "string" ? raw.trim().toLowerCase() : "";
+}
+
+function optionalId(raw: unknown): string | null {
+	return normalizeStringField(raw);
+}
+
+type ParseSettings = Pick<SkylineSettings, "rootFolder" | "tasksFolder" | "columns">;
+
 /**
- * Parses a RawNoteEntry into a SkylineItem if it belongs on the Skyline board.
- * Only notes with a non-empty `status` frontmatter property are included.
+ * Parses a project note (`type: project`) located at `<root>/<Project>/<anything>.md`.
  */
-export function parseNoteEntry(
+export function parseProjectNote(
 	entry: RawNoteEntry,
-	settings: Pick<SkylineSettings, "rootFolder" | "columns" | "includeOutsideRootInUnassigned">
-): SkylineItem | null {
-	const fm = entry.frontmatter;
-	if (!fm) return null;
+	settings: ParseSettings
+): SkylineProject | null {
+	if (entryType(entry) !== "project") return null;
+	const hierarchy = resolvePathHierarchy(entry.path, settings.rootFolder, settings.tasksFolder);
+	if (!hierarchy || hierarchy.isInTasksFolder || hierarchy.projectFolder === null) return null;
+	if (hierarchy.groupSegments.length > 0) return null;
+
+	const fm = entry.frontmatter ?? {};
+	const root = normalizeFolderPath(settings.rootFolder);
+	const folderName = hierarchy.projectFolder;
+	return {
+		id: optionalId(fm["id"]) ?? `folder:${folderName}`,
+		title: entry.basename,
+		folderName,
+		folderPath: root ? `${root}/${folderName}` : folderName,
+		path: entry.path,
+		outcome: normalizeStringField(fm["outcome"]) ?? "",
+		status: normalizeProjectStatus(fm["status"]),
+		isImplicit: false,
+	};
+}
+
+/**
+ * Parses an idea note (`type: idea`) with a non-empty `status`.
+ * `projectId` here is the stored value; the workspace builder reconciles it with the folder.
+ */
+export function parseIdeaNote(entry: RawNoteEntry, settings: ParseSettings): SkylineIdea | null {
+	if (entryType(entry) !== "idea") return null;
+	const fm = entry.frontmatter ?? {};
 
 	const rawStatus = fm["status"];
-	if (typeof rawStatus !== "string" || rawStatus.trim().length === 0) {
-		return null;
-	}
+	if (typeof rawStatus !== "string" || rawStatus.trim().length === 0) return null;
+	if (fm["archived"] === true) return null;
+
+	const hierarchy = resolvePathHierarchy(entry.path, settings.rootFolder, settings.tasksFolder);
+	if (!hierarchy || hierarchy.isInTasksFolder) return null;
+
 	const status = rawStatus.trim();
-
-	// Skip explicitly archived items if `archived: true` is present in frontmatter
-	if (fm["archived"] === true) {
-		return null;
-	}
-
-	const hierarchy = resolvePathHierarchy(
-		entry.path,
-		settings.rootFolder,
-		settings.includeOutsideRootInUnassigned
-	);
-	if (!hierarchy) return null;
-
-	const columnSet = new Set(settings.columns);
-	const isNeedsAttention = !columnSet.has(status);
-
-	// Merge frontmatter `tags` / `tag` and inline `#tags` without duplicates
 	const mergedTags = normalizeTags(fm["tags"] ?? fm["tag"]);
-	if (entry.inlineTags) {
-		for (const inlineTag of normalizeTags(entry.inlineTags)) {
-			if (!mergedTags.includes(inlineTag)) {
-				mergedTags.push(inlineTag);
-			}
-		}
+	for (const inlineTag of normalizeTags(entry.inlineTags)) {
+		if (!mergedTags.includes(inlineTag)) mergedTags.push(inlineTag);
 	}
 
 	return {
+		id: optionalId(fm["id"]) ?? `path:${entry.path}`,
 		path: entry.path,
 		title: entry.basename,
-		project: hierarchy.project,
+		projectId: optionalId(fm["project_id"]),
+		folderProjectName: hierarchy.projectFolder,
 		groupPath: hierarchy.groupPath,
 		groupSegments: hierarchy.groupSegments,
 		status,
-		isNeedsAttention,
+		isNeedsAttention: !settings.columns.includes(status),
 		priority: normalizePriority(fm["priority"]),
 		start: normalizeDateValue(fm["start"]),
 		due: normalizeDateValue(fm["due"]),
@@ -235,6 +285,31 @@ export function parseNoteEntry(
 		completed: normalizeDateValue(fm["completed"]),
 		subtasksTotal: entry.subtasksTotal,
 		subtasksDone: entry.subtasksDone,
+		customProperties: extractCustomProperties(fm),
+		linkedTaskCount: 0,
+		linkedTaskDoneCount: 0,
+	};
+}
+
+/**
+ * Parses a task note (`type: task`). The project is intentionally never read:
+ * it is derived through the linked idea.
+ */
+export function parseTaskNote(entry: RawNoteEntry, settings: ParseSettings): SkylineTask | null {
+	if (entryType(entry) !== "task") return null;
+	const hierarchy = resolvePathHierarchy(entry.path, settings.rootFolder, settings.tasksFolder);
+	if (!hierarchy) return null;
+
+	const fm = entry.frontmatter ?? {};
+	return {
+		id: optionalId(fm["id"]) ?? `path:${entry.path}`,
+		path: entry.path,
+		title: entry.basename,
+		status: normalizeTaskStatus(fm["status"]),
+		ideaId: optionalId(fm["idea_id"]),
+		priority: normalizePriority(fm["priority"]),
+		due: normalizeDateValue(fm["due"]),
+		completed: normalizeDateValue(fm["completed"]),
 		customProperties: extractCustomProperties(fm),
 	};
 }

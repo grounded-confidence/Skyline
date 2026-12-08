@@ -1,17 +1,22 @@
+import { parseIdeaNote, parseProjectNote, parseTaskNote } from "./parser";
 import {
 	BoardCell,
-	BoardModel,
 	BoardRow,
 	GroupTreeNode,
+	IdeasBoardModel,
 	NEEDS_ATTENTION_COLUMN,
+	PrioritiesModel,
 	Priority,
 	RawNoteEntry,
-	SkylineItem,
+	ResolvedTask,
+	SkylineIdea,
+	SkylineProject,
 	SkylineSettings,
+	SkylineTask,
+	SkylineWorkspaceModel,
 	UNASSIGNED_LABEL,
 	UNASSIGNED_ROW_KEY,
 } from "./types";
-import { parseNoteEntry } from "./parser";
 
 const PRIORITY_RANK: Record<Priority, number> = {
 	high: 0,
@@ -25,33 +30,93 @@ const COLLATOR = new Intl.Collator(undefined, {
 	numeric: true,
 });
 
-/**
- * Automatic card ordering for v1:
- * 1. Priority (high -> medium -> low -> none)
- * 2. Due date ascending (items with due date come before items without)
- * 3. Title alphabetical (case-insensitive, numeric-aware)
- */
-export function compareItems(a: SkylineItem, b: SkylineItem): number {
+/** Compares optional ISO dates ascending, with dated values before undated ones. */
+function compareDueAscending(a: string | null, b: string | null): number {
+	if (a && b) return a.localeCompare(b);
+	if (a && !b) return -1;
+	if (!a && b) return 1;
+	return 0;
+}
+
+/** Idea ordering: priority, then due date ascending, then title. */
+export function compareIdeas(a: SkylineIdea, b: SkylineIdea): number {
 	const prioDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
 	if (prioDiff !== 0) return prioDiff;
+	const dueDiff = compareDueAscending(a.due, b.due);
+	if (dueDiff !== 0) return dueDiff;
+	return COLLATOR.compare(a.title, b.title);
+}
 
-	if (a.due && b.due) {
-		const dueDiff = a.due.localeCompare(b.due);
-		if (dueDiff !== 0) return dueDiff;
-	} else if (a.due && !b.due) {
-		return -1;
-	} else if (!a.due && b.due) {
-		return 1;
+/**
+ * Task ordering: active before done; active by due date, priority, in-progress first, title;
+ * done by completed date descending, then title.
+ */
+export function comparePriorityTasks(a: SkylineTask, b: SkylineTask): number {
+	const aDone = a.status === "done";
+	const bDone = b.status === "done";
+	if (aDone !== bDone) return aDone ? 1 : -1;
+
+	if (aDone && bDone) {
+		const completedDiff = (b.completed ?? "").localeCompare(a.completed ?? "");
+		if (completedDiff !== 0) return completedDiff;
+		return COLLATOR.compare(a.title, b.title);
 	}
 
+	const dueDiff = compareDueAscending(a.due, b.due);
+	if (dueDiff !== 0) return dueDiff;
+	const prioDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+	if (prioDiff !== 0) return prioDiff;
+	if (a.status !== b.status) return a.status === "in-progress" ? -1 : 1;
 	return COLLATOR.compare(a.title, b.title);
+}
+
+/** Adds whole days to an ISO date (YYYY-MM-DD) using UTC maths so it is timezone safe. */
+export function addDaysIso(iso: string, days: number): string {
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+	if (!match) return iso;
+	const ms = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days);
+	const date = new Date(ms);
+	const y = String(date.getUTCFullYear()).padStart(4, "0");
+	const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+	const d = String(date.getUTCDate()).padStart(2, "0");
+	return `${y}-${m}-${d}`;
+}
+
+/**
+ * True when a task belongs under Due Soon: active and (due within the window, high priority
+ * or in progress), or completed today so it stays visible as ticked.
+ */
+export function isTaskDueSoonOrPriority(
+	task: SkylineTask,
+	todayIso: string,
+	dueSoonDays: number
+): boolean {
+	if (task.status === "done") return task.completed === todayIso;
+	const cutoff = addDaysIso(todayIso, Math.max(0, dueSoonDays));
+	return (
+		(task.due !== null && task.due <= cutoff) ||
+		task.priority === "high" ||
+		task.status === "in-progress"
+	);
+}
+
+/** The project of a task is always derived through its idea; it is never stored on the task. */
+export function deriveTaskProject(
+	task: SkylineTask,
+	ideaById: Map<string, SkylineIdea>,
+	projectById: Map<string, SkylineProject>
+): SkylineProject | null {
+	if (!task.ideaId) return null;
+	const idea = ideaById.get(task.ideaId);
+	if (!idea || !idea.projectId) return null;
+	return projectById.get(idea.projectId) ?? null;
 }
 
 interface MutableGroupNode {
 	name: string;
 	fullPath: string;
 	depth: number;
-	directItems: SkylineItem[];
+	directItems: SkylineIdea[];
 	childrenMap: Map<string, MutableGroupNode>;
 }
 
@@ -61,7 +126,7 @@ function finalizeGroupNode(node: MutableGroupNode): GroupTreeNode {
 		.map(finalizeGroupNode)
 		.filter((child) => child.subtreeCount > 0);
 
-	const sortedDirect = [...node.directItems].sort(compareItems);
+	const sortedDirect = [...node.directItems].sort(compareIdeas);
 	const childrenTotal = children.reduce((sum, child) => sum + child.subtreeCount, 0);
 
 	return {
@@ -75,24 +140,20 @@ function finalizeGroupNode(node: MutableGroupNode): GroupTreeNode {
 }
 
 /**
- * Builds the collapsible group tree and ungrouped list for a single `(row, column)` cell.
- *
- * Visual & tree rules:
- * - Cells with no grouped items have `groups: []` (rendered as a flat card list)
- * - Parent groups stay visible as containers when only nested children have cards
- * - Sibling groups sort alphabetically
- * - `subtreeCount` totals all cards in `directItems` + nested `children`
- * - Ungrouped items are kept separate so they render last
+ * Builds the collapsible group tree and ungrouped list for one `(row, column)` cell.
+ * Parent groups stay visible when only children hold cards; siblings sort alphabetically;
+ * ungrouped ideas are kept separate so they render last.
  */
 export function buildCellGroupTree(
 	rowKey: string,
-	project: string | null,
+	projectId: string | null,
+	projectFolderName: string | null,
 	column: string,
 	isNeedsAttentionColumn: boolean,
-	items: SkylineItem[]
+	items: SkylineIdea[]
 ): BoardCell {
 	const rootMap = new Map<string, MutableGroupNode>();
-	const ungrouped: SkylineItem[] = [];
+	const ungrouped: SkylineIdea[] = [];
 
 	for (const item of items) {
 		if (item.groupSegments.length === 0) {
@@ -102,7 +163,6 @@ export function buildCellGroupTree(
 
 		let currentMap = rootMap;
 		let pathSoFar = "";
-
 		for (let i = 0; i < item.groupSegments.length; i++) {
 			const segment = item.groupSegments[i]!;
 			pathSoFar = pathSoFar ? `${pathSoFar}/${segment}` : segment;
@@ -118,7 +178,6 @@ export function buildCellGroupTree(
 				};
 				currentMap.set(segment, groupNode);
 			}
-
 			if (i === item.groupSegments.length - 1) {
 				groupNode.directItems.push(item);
 			}
@@ -131,15 +190,14 @@ export function buildCellGroupTree(
 		.map(finalizeGroupNode)
 		.filter((g) => g.subtreeCount > 0);
 
-	const ungroupedItems = ungrouped.sort(compareItems);
-
 	return {
 		rowKey,
-		project,
+		projectId,
+		projectFolderName,
 		column,
 		isNeedsAttentionColumn,
 		groups,
-		ungroupedItems,
+		ungroupedItems: ungrouped.sort(compareIdeas),
 		totalCount: items.length,
 	};
 }
@@ -147,174 +205,304 @@ export function buildCellGroupTree(
 export interface FolderSnapshot {
 	/** Whether the configured rootFolder exists in the vault */
 	rootExists: boolean;
-	/** Top-level project folder names directly under rootFolder */
+	/** Project folder names directly under rootFolder (the tasks folder excluded) */
 	projectNames: string[];
-	/** Map of project name -> all relative nested folder paths inside that project */
+	/** Map of project folder name to all relative nested folder paths inside it */
 	projectGroups: Map<string, string[]>;
 }
 
-export function rowKeyForProject(project: string | null): string {
-	return project === null ? UNASSIGNED_ROW_KEY : `project:${project}`;
+export function rowKeyForProject(project: SkylineProject | null): string {
+	return project === null ? UNASSIGNED_ROW_KEY : `project:${project.id}`;
 }
 
 export function groupCollapseKey(rowKey: string, column: string, groupPath: string): string {
 	return `${rowKey}::${column}::${groupPath}`;
 }
 
+function buildRow(
+	project: SkylineProject | null,
+	ideas: SkylineIdea[],
+	columns: string[],
+	knownGroups: string[]
+): BoardRow {
+	const key = rowKeyForProject(project);
+	const cells = new Map<string, BoardCell>();
+	let total = 0;
+
+	for (const column of columns) {
+		const isAttention = column === NEEDS_ATTENTION_COLUMN;
+		const cellItems = ideas.filter((idea) =>
+			isAttention ? idea.isNeedsAttention : !idea.isNeedsAttention && idea.status === column
+		);
+		total += cellItems.length;
+		cells.set(
+			column,
+			buildCellGroupTree(
+				key,
+				project?.id ?? null,
+				project?.folderName ?? null,
+				column,
+				isAttention,
+				cellItems
+			)
+		);
+	}
+
+	return {
+		key,
+		name: project ? project.title : UNASSIGNED_LABEL,
+		project,
+		projectId: project?.id ?? null,
+		projectFolderName: project?.folderName ?? null,
+		isUnassigned: project === null,
+		totalItems: total,
+		knownGroups: [...knownGroups].sort((a, b) => COLLATOR.compare(a, b)),
+		cells,
+	};
+}
+
+export interface WorkspaceOptions {
+	searchQuery?: string;
+	/** ISO date (YYYY-MM-DD) treated as today; injectable for tests */
+	todayIso: string;
+}
+
 /**
- * Builds the full Skyline BoardModel from vault folder discovery and MetadataCache note entries.
+ * Builds the full workspace (ideas matrix and priorities model) from vault entries.
  */
-export function buildBoardModel(
+export function buildWorkspaceModel(
 	entries: RawNoteEntry[],
 	folders: FolderSnapshot,
 	settings: SkylineSettings,
-	searchQuery = ""
-): BoardModel {
-	const trimmedQuery = searchQuery.trim().toLowerCase();
-	const parsedItems: SkylineItem[] = [];
+	options: WorkspaceOptions
+): SkylineWorkspaceModel {
+	const query = (options.searchQuery ?? "").trim().toLowerCase();
 
+	const parsedProjects: SkylineProject[] = [];
+	const parsedIdeas: SkylineIdea[] = [];
+	const parsedTasks: SkylineTask[] = [];
 	for (const entry of entries) {
-		const item = parseNoteEntry(entry, settings);
-		if (!item) continue;
-		if (trimmedQuery.length > 0 && !matchesSearch(item, trimmedQuery)) {
+		const project = parseProjectNote(entry, settings);
+		if (project) {
+			parsedProjects.push(project);
 			continue;
 		}
-		parsedItems.push(item);
+		const idea = parseIdeaNote(entry, settings);
+		if (idea) {
+			parsedIdeas.push(idea);
+			continue;
+		}
+		const task = parseTaskNote(entry, settings);
+		if (task) parsedTasks.push(task);
 	}
 
-	const hasNeedsAttention = parsedItems.some((item) => item.isNeedsAttention);
-	const effectiveColumns = hasNeedsAttention
+	// Projects: explicit notes first, then implicit ones for folders without a project note
+	const projectByFolder = new Map<string, SkylineProject>();
+	for (const project of parsedProjects) {
+		if (!projectByFolder.has(project.folderName)) {
+			projectByFolder.set(project.folderName, project);
+		}
+	}
+	const root = settings.rootFolder.replace(/^\/+|\/+$/g, "");
+	for (const folderName of folders.projectNames) {
+		if (projectByFolder.has(folderName)) continue;
+		projectByFolder.set(folderName, {
+			id: `folder:${folderName}`,
+			title: folderName,
+			folderName,
+			folderPath: root ? `${root}/${folderName}` : folderName,
+			path: "",
+			outcome: "",
+			status: "active",
+			isImplicit: true,
+		});
+	}
+
+	const projects = Array.from(projectByFolder.values()).sort((a, b) =>
+		COLLATOR.compare(a.title, b.title)
+	);
+	const projectById = new Map(projects.map((p) => [p.id, p]));
+	const activeProjects = projects.filter((p) => p.status === "active");
+
+	// Reconcile each idea with a known project: stored id first, folder second
+	for (const idea of parsedIdeas) {
+		if (idea.projectId && projectById.has(idea.projectId)) continue;
+		const byFolder = idea.folderProjectName
+			? projectByFolder.get(idea.folderProjectName)
+			: undefined;
+		idea.projectId = byFolder ? byFolder.id : null;
+	}
+
+	const ideaById = new Map(parsedIdeas.map((i) => [i.id, i]));
+	for (const task of parsedTasks) {
+		if (!task.ideaId) continue;
+		const idea = ideaById.get(task.ideaId);
+		if (!idea) continue;
+		idea.linkedTaskCount++;
+		if (task.status === "done") idea.linkedTaskDoneCount++;
+	}
+
+	const resolvedAll: ResolvedTask[] = parsedTasks.map((task) => ({
+		task,
+		idea: task.ideaId ? ideaById.get(task.ideaId) ?? null : null,
+		project: deriveTaskProject(task, ideaById, projectById),
+	}));
+
+	const ideas = query ? parsedIdeas.filter((i) => matchesIdeaSearch(i, projectById, query)) : parsedIdeas;
+	const tasks = query ? resolvedAll.filter((t) => matchesTaskSearch(t, query)) : resolvedAll;
+
+	const visibleProjects = settings.showArchivedProjects ? projects : activeProjects;
+	const visibleIds = new Set(visibleProjects.map((p) => p.id));
+	const visibleIdeas = ideas.filter((i) => i.projectId === null || visibleIds.has(i.projectId));
+
+	const ideasBoard = buildIdeasBoard(
+		visibleProjects,
+		visibleIdeas,
+		settings,
+		folders,
+		query.length > 0
+	);
+	const priorities = buildPriorities(
+		visibleProjects,
+		visibleIdeas,
+		tasks,
+		settings,
+		folders,
+		options.todayIso
+	);
+
+	return {
+		rootExists: folders.rootExists,
+		projects,
+		activeProjects,
+		ideas,
+		tasks,
+		ideasBoard: { ...ideasBoard, rootExists: folders.rootExists },
+		priorities,
+		projectGroups: folders.projectGroups,
+	};
+}
+
+function ideasForProject(ideas: SkylineIdea[], project: SkylineProject | null): SkylineIdea[] {
+	return ideas.filter((i) => (project ? i.projectId === project.id : i.projectId === null));
+}
+
+function buildIdeasBoard(
+	visibleProjects: SkylineProject[],
+	ideas: SkylineIdea[],
+	settings: SkylineSettings,
+	folders: FolderSnapshot,
+	isFiltering: boolean
+): IdeasBoardModel {
+	const hasNeedsAttention = ideas.some((i) => i.isNeedsAttention);
+	const columns = hasNeedsAttention
 		? [...settings.columns, NEEDS_ATTENTION_COLUMN]
 		: [...settings.columns];
 
-	// Collect all project names (from folder structure + any parsed items)
-	const projectSet = new Set<string>(folders.projectNames);
-	for (const item of parsedItems) {
-		if (item.project !== null) {
-			projectSet.add(item.project);
-		}
-	}
+	const rows: BoardRow[] = visibleProjects.map((project) =>
+		buildRow(
+			project,
+			ideasForProject(ideas, project),
+			columns,
+			folders.projectGroups.get(project.folderName) ?? []
+		)
+	);
 
-	const sortedProjects = Array.from(projectSet).sort((a, b) => COLLATOR.compare(a, b));
-
-	// Bucket items by rowKey -> column
-	const itemsByRowAndCol = new Map<string, Map<string, SkylineItem[]>>();
-	for (const item of parsedItems) {
-		const rKey = rowKeyForProject(item.project);
-		const targetColumn = item.isNeedsAttention ? NEEDS_ATTENTION_COLUMN : item.status;
-
-		let colMap = itemsByRowAndCol.get(rKey);
-		if (!colMap) {
-			colMap = new Map();
-			itemsByRowAndCol.set(rKey, colMap);
-		}
-		let cellList = colMap.get(targetColumn);
-		if (!cellList) {
-			cellList = [];
-			colMap.set(targetColumn, cellList);
-		}
-		cellList.push(item);
-	}
-
-	const rows: BoardRow[] = [];
-
-	for (const projectName of sortedProjects) {
-		const rKey = rowKeyForProject(projectName);
-		const colMap = itemsByRowAndCol.get(rKey);
-		const cells = new Map<string, BoardCell>();
-		let rowTotal = 0;
-
-		for (const col of effectiveColumns) {
-			const cellItems = colMap?.get(col) ?? [];
-			rowTotal += cellItems.length;
-			cells.set(
-				col,
-				buildCellGroupTree(
-					rKey,
-					projectName,
-					col,
-					col === NEEDS_ATTENTION_COLUMN,
-					cellItems
-				)
-			);
-		}
-
-		const knownGroups = [...(folders.projectGroups.get(projectName) ?? [])].sort((a, b) =>
-			COLLATOR.compare(a, b)
-		);
-
-		rows.push({
-			key: rKey,
-			name: projectName,
-			project: projectName,
-			isUnassigned: false,
-			totalItems: rowTotal,
-			knownGroups,
-			cells,
-		});
-	}
-
-	// Unassigned row: shown whenever unassigned items exist (or when no project folders exist yet so user can still capture)
-	const unassignedColMap = itemsByRowAndCol.get(UNASSIGNED_ROW_KEY);
-	let unassignedTotal = 0;
-	if (unassignedColMap) {
-		for (const list of unassignedColMap.values()) {
-			unassignedTotal += list.length;
-		}
-	}
-
-	if (unassignedTotal > 0 || sortedProjects.length === 0) {
-		const cells = new Map<string, BoardCell>();
-		for (const col of effectiveColumns) {
-			const cellItems = unassignedColMap?.get(col) ?? [];
-			cells.set(
-				col,
-				buildCellGroupTree(
-					UNASSIGNED_ROW_KEY,
-					null,
-					col,
-					col === NEEDS_ATTENTION_COLUMN,
-					cellItems
-				)
-			);
-		}
-		rows.push({
-			key: UNASSIGNED_ROW_KEY,
-			name: UNASSIGNED_LABEL,
-			project: null,
-			isUnassigned: true,
-			totalItems: unassignedTotal,
-			knownGroups: [],
-			cells,
-		});
+	const unassigned = ideasForProject(ideas, null);
+	if (unassigned.length > 0 || (visibleProjects.length === 0 && !isFiltering)) {
+		rows.push(buildRow(null, unassigned, columns, []));
 	}
 
 	return {
 		rootExists: folders.rootExists,
-		columns: effectiveColumns,
+		columns,
 		hasNeedsAttention,
 		rows,
-		totalItems: parsedItems.length,
+		totalItems: ideas.length,
 	};
 }
 
-function matchesSearch(item: SkylineItem, query: string): boolean {
-	if (item.title.toLowerCase().includes(query)) return true;
-	if (item.project && item.project.toLowerCase().includes(query)) return true;
-	if (item.groupPath && item.groupPath.toLowerCase().includes(query)) return true;
-	if (item.tags.some((t) => t.toLowerCase().includes(query))) return true;
-	if (item.priority && item.priority.includes(query)) return true;
-	if (item.due && item.due.toLowerCase().includes(query)) return true;
-	if (item.start && item.start.toLowerCase().includes(query)) return true;
-	if (item.estimate && item.estimate.toLowerCase().includes(query)) return true;
-	if (
-		item.customProperties.some(
-			(p) =>
-				p.key.toLowerCase().includes(query) ||
-				p.value.toLowerCase().includes(query)
-		)
-	) {
-		return true;
+function buildPriorities(
+	visibleProjects: SkylineProject[],
+	ideas: SkylineIdea[],
+	tasks: ResolvedTask[],
+	settings: SkylineSettings,
+	folders: FolderSnapshot,
+	todayIso: string
+): PrioritiesModel {
+	let columns = settings.prioritiesColumns.filter((c) => settings.columns.includes(c));
+	if (columns.length === 0) columns = settings.columns.slice(0, 2);
+
+	const rows: BoardRow[] = [];
+	for (const project of visibleProjects) {
+		const row = buildRow(
+			project,
+			ideasForProject(ideas, project),
+			columns,
+			folders.projectGroups.get(project.folderName) ?? []
+		);
+		if (row.totalItems > 0) rows.push(row);
 	}
-	return false;
+	const unassignedRow = buildRow(null, ideasForProject(ideas, null), columns, []);
+	if (unassignedRow.totalItems > 0) rows.push(unassignedRow);
+
+	const byTask = (a: ResolvedTask, b: ResolvedTask): number =>
+		comparePriorityTasks(a.task, b.task);
+
+	const dueSoonTasks = tasks
+		.filter((t) => isTaskDueSoonOrPriority(t.task, todayIso, settings.dueSoonDays))
+		.sort(byTask);
+	const dueSoonSet = new Set(dueSoonTasks);
+	const otherTasks = tasks
+		.filter((t) => !dueSoonSet.has(t) && t.task.status !== "done")
+		.sort(byTask);
+
+	return {
+		columns,
+		rows,
+		dueSoonTasks,
+		otherTasks,
+		doneTodayCount: tasks.filter(
+			(t) => t.task.status === "done" && t.task.completed === todayIso
+		).length,
+		totalDoneCount: tasks.filter((t) => t.task.status === "done").length,
+		totalActiveTasks: tasks.filter((t) => t.task.status !== "done").length,
+	};
+}
+
+function includesQuery(value: string | null | undefined, query: string): boolean {
+	return Boolean(value) && value!.toLowerCase().includes(query);
+}
+
+function matchesIdeaSearch(
+	idea: SkylineIdea,
+	projectById: Map<string, SkylineProject>,
+	query: string
+): boolean {
+	const project = idea.projectId ? projectById.get(idea.projectId) : undefined;
+	return (
+		includesQuery(idea.title, query) ||
+		includesQuery(project?.title, query) ||
+		includesQuery(project?.outcome, query) ||
+		includesQuery(idea.groupPath, query) ||
+		includesQuery(idea.priority, query) ||
+		includesQuery(idea.due, query) ||
+		includesQuery(idea.start, query) ||
+		includesQuery(idea.estimate, query) ||
+		idea.tags.some((t) => includesQuery(t, query)) ||
+		idea.customProperties.some((p) => includesQuery(p.key, query) || includesQuery(p.value, query))
+	);
+}
+
+function matchesTaskSearch(resolved: ResolvedTask, query: string): boolean {
+	const { task, idea, project } = resolved;
+	return (
+		includesQuery(task.title, query) ||
+		includesQuery(idea?.title, query) ||
+		includesQuery(project?.title, query) ||
+		includesQuery(task.priority, query) ||
+		includesQuery(task.due, query) ||
+		includesQuery(task.status, query) ||
+		task.customProperties.some((p) => includesQuery(p.key, query) || includesQuery(p.value, query))
+	);
 }

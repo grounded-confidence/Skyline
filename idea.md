@@ -1,202 +1,180 @@
-# Idea: Skyline — a simple board for ideas, projects and todo lists
+# Idea: Skyline, a simple workspace for priorities, ideas, projects and tasks
 
 Name: **Skyline**
 Licence: MIT
-Status: Idea, requirements gathered
+Status: Version one in build; wireframes for two views received and requirements gathered
 
 ## One-line summary
 
-A simple Obsidian plugin that organises ideas, projects and todo lists on one page: columns are workflow stages, rows are projects or lists, cards can be grouped into nested folders inside each project, and every item is a plain Markdown note.
+An Obsidian plugin with two views over plain Markdown notes: a **Priorities view** (what to do now: due-soon tasks beside the ideas being worked on) and an **Ideas view** (a project by stage matrix of every idea). Projects, ideas and tasks are related notes.
 
 ## Problem
 
-Existing Obsidian options split the need in two. Kanban boards give columns but one board per project, so there is no single overview. Dataview and Bases give overviews but no board interaction. There is no simple, mobile-friendly way to see all projects, lists and stages together.
+Existing Obsidian options split the need in two. Kanban boards give columns but one board per project, so there is no single overview. Dataview and Bases give overviews but no board interaction. There is no simple, mobile-friendly way to see what matters today next to the ideas feeding it, and to see all projects and stages together.
 
 ## Goals
 
-- One page showing every item as a card: columns = status, rows = project or list
-- Cards are items: ideas, tasks, content drafts, merch concepts, todo entries. A card can sit in any column and move through the workflow like a Kanban card; the first column is not reserved for ideas
-- A row can represent any kind of list: content ideas, merch ideas, todo lists, or a traditional project
-- Cards can be grouped into optional nested subfolders inside a project, shown as a collapsible tree within each cell
-- Data is plain notes with frontmatter, so it stays portable and works without the plugin
+- Two views: **Priorities view** (page 1, default) and **Ideas view** (page 2), switchable from the toolbar
+- Three related entities: Project, Idea, Task, each a plain Markdown note
+- Priorities view answers "what should I do now?" in one glance
+- Ideas view answers "where is everything?" in one glance
+- Optional nested groups (folders) inside a project, shown as a collapsible tree in each cell
+- Data stays portable and works without the plugin
 - Works on desktop and mobile
 - Simple enough to learn in minutes, comprehensive enough to run real projects
 - Open source (MIT) and usable by others from the first release
 
 ## Non-goals (version one)
 
-- Recurring items
+- Recurring items or tasks
 - Nested projects
-- Custom backend, accounts or cloud sync (Obsidian's own sync options cover this)
+- Custom backend, accounts or cloud sync
 - Per-project columns
 - Dependencies between items
 - Team collaboration features
-
-## Core concepts
-
-| Concept | Definition |
-|---|---|
-| Item / card | One Markdown note. Represents an idea, task, content draft, merch concept, todo entry, etc. |
-| Project / list | A folder directly under the configured root folder. Projects do not nest; groups inside them can. A row on the board; can represent a content pipeline, merch list, todo list, etc. |
-| Group | An optional nested subfolder inside a project folder. The relative folder path is the group; groups are shared across statuses |
-| Status | A column in the global workflow, stored in frontmatter |
-| Unassigned | Items outside any project folder, shown in their own row |
-| Archive | The final column. Moving an item there marks it complete. A separate hidden `archived` flag is deferred for v1 |
-
-## Grouping within a cell
-
-Groups are real folders, nested as deep as needed, and shared across statuses:
-
-```text
-Root/
-  Content/                    # project row
-    YouTube/                  # group
-      Shorts/                 # nested group
-        short-idea.md         # card: status Organised
-      long-form.md            # card: status Draft
-    Blog/                     # group
-      post-idea.md            # card: status Inbox
-    loose-idea.md             # ungrouped card
-```
-
-Folder rules:
-
-- Project = top-level folder under Root
-- Group = any nested folder inside the project; the relative folder path is the group path
-- A note directly in the project folder is ungrouped
-- Status = frontmatter, independent of the folder
-- A group can contain cards in different statuses
-- Only notes with a `status` property appear on the board
-- A subfolder is always a group, never a project row
-- Empty folders are allowed; the board shows a group once it contains a card in that status
-
-Visual rules:
-
-- The Skyline board shows each cell as a collapsible tree of groups
-- Cells with no groups stay a flat card list; group headers appear only when needed
-- A group appears in a cell when it has cards in that status, directly or in a nested group
-- Parent groups stay visible as containers when only their children have cards
-- Groups belong to the project, not the column: the same tree appears under Draft, Organised and Archive, filtered by status
-- Siblings sort alphabetically; Ungrouped sits last
-- Group header counts are subtree totals, so collapsed groups still show their size
-- Groups are expanded by default; collapse state is remembered per cell
-- Indent one compact step per level; truncate long labels with a tooltip
-- Moving a card between groups moves the file; moving between statuses only updates frontmatter
+- Backwards compatibility with notes that only have a `status` property (a clean data model is preferred)
 
 ## Data model
 
-Each item is a note. The project is derived from its top-level folder, and the group from the relative folder path between the project and the note. Neither is stored in frontmatter.
+```text
+Project  1 ---- 0..*  Idea  1 ---- 0..*  Task
+```
+
+| Entity | Fields | Notes |
+|---|---|---|
+| Project | `id`, `title`, `outcome`, `status` | status is `active` or `archived`. Title is the folder and note name |
+| Idea | `id`, `title`, `notes`, `status`, `project_id` | `project_id` is nullable (Unassigned). `notes` is the Markdown body. `status` is a global workflow column. Optional: `priority`, `start`, `due`, `tags`, `estimate`, `completed` |
+| Task | `id`, `title`, `status`, `idea_id` | `idea_id` is nullable (standalone task). status is `todo`, `in-progress` or `done`. Optional: `priority`, `due`, `completed` |
+
+Rule: **a task's project is derived** (`task.idea.project`) and is never stored on the task. Changing an idea's project therefore moves its tasks with it, and a standalone task has no project.
+
+### Vault layout
+
+```text
+Skyline/                          # root folder (configurable)
+  Tasks/                          # all task notes (configurable name, never a project)
+    Book venue.md                 # type: task, idea_id: idea_x1
+  Content/                        # project folder
+    Content.md                    # project note: type: project, id, outcome, status
+    YouTube/                      # optional group (nested folders allowed)
+      Shorts/
+        Short idea.md             # type: idea, project_id: proj_a1
+    loose idea.md                 # ungrouped idea
+  Quick thought.md                # idea with no project_id (Unassigned row)
+```
+
+### Frontmatter
 
 ```yaml
+# Project note: Skyline/Content/Content.md
 ---
+type: project
+id: proj_a1b2c3d4
+outcome: Weekly video series live
+status: active
+---
+
+# Idea note: Skyline/Content/YouTube/Shorts/Short idea.md
+---
+type: idea
+id: idea_e5f6a7b8
 status: Organised
-priority: medium        # low | medium | high
-start: 2026-12-10
+project_id: proj_a1b2c3d4
+priority: medium
 due: 2026-12-20
-tags: [writing, v1]
-estimate: 3h
-completed:              # set automatically when moved to the complete column
-archived: false         # reserved; hidden archive flag deferred for v1
+tags: [writing]
+---
+Notes live in the Markdown body, including `- [ ]` checklists.
+
+# Task note: Skyline/Tasks/Book venue.md
+---
+type: task
+id: task_c9d0e1f2
+status: todo
+idea_id: idea_e5f6a7b8
+priority: high
+due: 2026-12-10
 ---
 ```
 
-- Subtasks are standard Markdown checklists in the note body (`- [ ] item`)
-- Default columns: Inbox, Draft, Organised, Archive (one global set, editable in settings)
-- One column is marked "complete" (Archive by default) and sets the `completed` date
+Identifiers are short prefixed random slugs (`proj_`, `idea_`, `task_`). A folder without a project note is shown as an implicit active project and gets a real project note the first time an idea is added to it.
 
 ## Views
 
-1. **Skyline board** (primary, a swimlane board): columns by status, rows by project or list, plus an Unassigned row. Cards are grouped into a collapsible tree by their group folder path. Drag and drop on desktop, tap-to-move fallback on mobile
-2. **Table**: sortable and filterable list of all items with every field
-3. **Calendar**: items shown as ranges from `start` to `due`
+### Priorities view (page 1, default)
+
+A split page (wireframe 1):
+
+- **Left, Tasks**: numbered cards with a circular status toggle, a count of completed tasks, and a "Due Soon" heading. Shows tasks that are overdue or due within N days (default 7, configurable), plus high priority and in-progress tasks, plus tasks completed today (shown ticked). Sorted by due date, then priority. Each card shows a due badge, priority, and the derived `Project / Idea` link. Remaining tasks sit under a collapsible "Other tasks" section.
+- **Right, Ideas**: a dotted canvas with the configured Priorities columns (default Draft and Organised). One section per active project that has at least one idea in those columns. Empty cells show a dashed "Empty" slot that still accepts drops. Cards open the note on click and can be dragged between columns.
+
+### Ideas view (page 2)
+
+A matrix (wireframe 2):
+
+- Projects down the left (folder icon, name, outcome), stages across the top (Inbox, Draft, Organised, Archive, each with an icon and count)
+- Empty cells show a dotted "+ Add idea" box that opens inline add
+- Cells with ideas show cards, grouped into a collapsible tree when groups exist
+- Toolbar: "New project" and "New idea"; focus on one project; collapsible rows
+- On mobile a project list leads into a focus view with a switch to the full matrix
 
 ## Behaviour
 
-- **Quick add**: command palette command and a modal. Creates a note in the chosen project and group folder
-- **Inline add**: add an item directly from a board cell (column, project and group pre-filled)
-- **Moving between columns**: updates `status` (and `completed` if entering the complete column); the group does not change
-- **Moving between rows**: moves the note to the target project folder
-- **Moving between groups**: moves the note to the target group folder path; the status does not change
-- **Auto-archive** (post-v1): on plugin load, items completed more than N days ago get `archived: true`. N is set in settings
-- **Archived items** (post-v1): hidden from all views by default, with an option to show them
+- **Quick add idea** and **quick add task**: modals, plus inline add from any Ideas cell and a plus button in the Tasks pane
+- **Task toggle**: clicking the circle marks a task done (stamping `completed`); clicking again returns it to todo
+- **Move idea between stages**: updates `status` (and `completed` when entering the complete column)
+- **Move idea between projects or groups**: moves the file and updates `project_id`; never overwrites; Undo toast
+- **Add task from an idea**: card menu entry pre-links `idea_id`
+- **Ordering**: ideas by priority, due date, title; tasks by due date, priority, in-progress first, title; done tasks last
+- **Needs attention**: an idea whose status is not a configured column appears in a temporary column rather than disappearing
 
 ## Settings
 
-- Root folder for projects
-- Global column list, default Inbox / Draft / Organised / Archive (add, rename, reorder, remove; mark one column as "complete", default Archive)
+- Root folder (default `Skyline`)
+- Tasks folder name (default `Tasks`)
+- Default view (Priorities or Ideas)
+- Workflow columns (add, rename, reorder, remove, mark one as complete)
+- Priorities columns (which columns appear in the Priorities view; default Draft and Organised)
+- Due soon window in days (default 7)
 - Default priority
-- Auto-archive after N days (0 = off) — post-v1
-- Show archived items toggle — post-v1
+- Show archived projects
+- Show note content on cards
+
+## Commands
+
+Open Skyline, Open Priorities view, Open Ideas view, New idea, New task, New project, Toggle note content on cards.
 
 ## Constraints
 
 - Mobile support means using only the Obsidian API (no Node or Electron features)
-- No background processes on mobile, so auto-archive (post-v1) would run on load only
-- Board performance depends on reading many files; use Obsidian's metadata cache rather than reading files directly
+- Read through Obsidian's metadata cache rather than reading files directly
+- Every feature must work on mobile or be hidden there
 
 ## Risks and trade-offs
 
 | Risk | Mitigation |
 |---|---|
-| Folder defines project, so moving a file silently changes its project | Document clearly; show project in the item's board card |
-| Items with a status not in the column list (after editing columns) | Show them in a "Needs attention" column rather than hiding them |
+| Folder and `project_id` can disagree after a manual file move | The `project_id` wins when it matches a known project; otherwise the folder decides. Documented |
+| Items with an unknown status | Shown in a "Needs attention" column |
 | Touch drag and drop is unreliable | Tap-to-move menu as the primary mobile interaction |
-| Scope creep (three views, mobile, open source at once) | Ship board first, then table, then calendar |
-| Auto-archive modifies files without the user acting | Off-by-default option or clear first-run notice; only sets one property |
-| Renaming a project folder renames the project | Expected behaviour; document it |
-| Moving a card between groups moves a file and can collide with an existing note | Never overwrite; show an error or add a unique suffix; support undo |
-| Deep nesting can make narrow board columns cramped | Compact indentation, collapsible branches, truncate long labels with a tooltip |
+| Moving between groups can collide with an existing note | Never overwrite; show an error; Undo |
+| Tasks linked to a deleted idea | Treated as standalone (no project) |
+| A project named like the tasks folder | Rejected on creation; the tasks folder is never a project |
 
-## Suggested milestones
+## Milestones
 
-1. **M1**: Parse items, render the Skyline board, change status by tap-to-move
-2. **M2**: Quick add and inline add, drag and drop on desktop, editable columns, nested group tree and collapsible sections
-3. **M3**: New project, mobile focus view, collapsible rows, settings
-4. **M4**: Polish, empty states, documentation, community plugin submission (v1 release)
-5. **Post-v1**: table view and filters, calendar view, auto-archive, manual ordering
-6. **Version two**: recurring items (decide completion-based vs schedule-based first)
-
-## V1 scope (proposed)
-
-Must:
-
-- Skyline board with one global set of columns, default Inbox / Draft / Organised / Archive
-- Projects and lists as folders, plus the Unassigned row
-- Nested group folders and a collapsible group tree within each cell
-- Quick add and inline add
-- Move cards between columns, rows and groups (desktop drag; mobile tap-to-move)
-- New project command
-- Settings for root folder, columns and default priority
-- Mobile focus view and collapsible rows
-- README, licence and community plugin packaging
-
-Later:
-
-- Table view and filters
-- Calendar view
-- Auto-archive or a hidden archive flag
-- Manual card/row ordering
-- Recurring items
-- Per-project columns
+1. M1: data model, parser, workspace builder, tests
+2. M2: Ideas matrix, quick add, drag and drop, groups
+3. M3: Priorities view, task toggle, task modals
+4. M4: settings, mobile focus view, polish, documentation, community plugin submission
+5. Post-v1: table view, calendar view, auto-archive, manual ordering
+6. Version two: recurring items
 
 ## Open questions
 
-- Archive: is Archive a normal final column, or should moving there also hide the card? Should "complete" be tied to the final position or explicitly marked on one column? Recommendation: normal column, explicitly marked complete (default Archive); defer the separate `archived` flag and auto-archive
-- What counts as an item: only notes with a `status` property, or every note inside a project folder? Recommendation: only notes with `status`; quick add sets it
-- Group tree visibility: show only groups with cards in that status, or show the full tree with empty groups in every cell? Recommendation: only groups with cards; empty folders live in the file explorer
-- Moving a card to another project: preserve the same nested group path if it exists, or move it to the project root? Recommendation: preserve the path if it exists, otherwise project root
-- Empty group folders: show them on the board, or only in the file explorer? Recommendation: only in the file explorer until they contain a card
-- Group counts: direct cards only, or all cards in the subtree? Recommendation: subtree total, so a collapsed group still shows its size
-- Group ordering: alphabetical siblings with Ungrouped last? Recommendation: yes for v1
-- Renaming or moving groups: from the board, or only in Obsidian's file explorer? Recommendation: rename from the group context menu; move and re-nest in the file explorer for v1
-- How should the board handle many projects and narrow screens? Recommendation: collapsible rows plus a Focus project view; on mobile, a project list leads into Focus
-- Is v1 board-only, or does it include table and calendar? Recommendation: board + capture + mobile first
-- Should the plugin create project folders? Recommendation: yes, add a "New project" command
-- Card ordering within a column: automatic (priority, due date, title) or manual? Recommendation: automatic for v1
-- Renaming or removing a column with existing items: migrate them, or show them in "Needs attention"? Recommendation: "Needs attention" for v1
-- Default root folder: "Skyline" or "Projects"? Recommendation: first-run picker, default "Skyline"
-- Format for `estimate`: free text, or minutes as a number? Recommendation: free text for v1
-- Row moves: confirmation, or a toast with undo?
+- Should archived projects be hidden from the task pane's derived labels? Current answer: no, labels still show
+- Should completed tasks older than today be listed anywhere? Current answer: only under Other tasks when active; done tasks are counted, not listed
+- Should the Tasks pane allow manual ordering? Current answer: automatic for v1
 
 ## Principles
 

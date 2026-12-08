@@ -1,7 +1,8 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type SkylinePlugin from "./main";
 import { normalizeFolderPath } from "./parser";
-import { NEEDS_ATTENTION_COLUMN, Priority } from "./types";
+import { ActiveViewMode, NEEDS_ATTENTION_COLUMN, Priority } from "./types";
+import { sanitizeSegment } from "./vaultService";
 
 export class SkylineSettingTab extends PluginSettingTab {
 	private newColumnDraft = "";
@@ -20,7 +21,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Root folder")
 			.setDesc(
-				"Folder containing your project and list folders (for example, Skyline). Leave empty to use the vault root."
+				"Folder containing your project folders and Tasks folder (for example, Skyline). Leave empty to use the vault root."
 			)
 			.addText((text) =>
 				text
@@ -34,15 +35,60 @@ export class SkylineSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Include notes outside root folder")
+			.setName("Tasks folder")
 			.setDesc(
-				"Show notes with a status property outside the root folder in the Unassigned row."
+				"Subfolder inside the root folder that stores Task notes (never shown as a project row)."
 			)
+			.addText((text) =>
+				text
+					.setPlaceholder("Tasks")
+					.setValue(this.plugin.settings.tasksFolder)
+					.onChange(async (value) => {
+						this.plugin.settings.tasksFolder = sanitizeSegment(value) || "Tasks";
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Default view")
+			.setDesc("View opened by default when launching Skyline.")
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOption("priorities", "Priorities view (Page 1)")
+					.addOption("ideas", "Ideas view (Page 2)")
+					.setValue(this.plugin.settings.defaultView)
+					.onChange(async (value) => {
+						this.plugin.settings.defaultView = value as ActiveViewMode;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Due soon window (days)")
+			.setDesc(
+				"Tasks due within this many days (plus overdue, high priority, and in-progress tasks) appear under Due Soon in the Priorities view."
+			)
+			.addText((text) => {
+				text.inputEl.type = "number";
+				text.inputEl.min = "0";
+				text.setValue(String(this.plugin.settings.dueSoonDays));
+				text.onChange(async (value) => {
+					const parsed = Number.parseInt(value, 10);
+					if (!Number.isNaN(parsed) && parsed >= 0) {
+						this.plugin.settings.dueSoonDays = parsed;
+						await this.plugin.saveSettings();
+					}
+				});
+			});
+
+		new Setting(containerEl)
+			.setName("Show archived projects")
+			.setDesc("Display projects marked as archived on the Ideas matrix.")
 			.addToggle((toggle) =>
 				toggle
-					.setValue(this.plugin.settings.includeOutsideRootInUnassigned)
+					.setValue(this.plugin.settings.showArchivedProjects)
 					.onChange(async (value) => {
-						this.plugin.settings.includeOutsideRootInUnassigned = value;
+						this.plugin.settings.showArchivedProjects = value;
 						await this.plugin.saveSettings();
 					})
 			);
@@ -50,7 +96,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Show note content on cards")
 			.setDesc(
-				"Display the Markdown body of each note on board cards (can also be toggled directly from the Skyline toolbar)."
+				"Display the Markdown body of each idea note on cards (can also be toggled directly from the Skyline toolbar)."
 			)
 			.addToggle((toggle) =>
 				toggle
@@ -63,7 +109,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Default priority")
-			.setDesc("Priority pre-selected when adding new items.")
+			.setDesc("Priority pre-selected when adding new ideas or tasks.")
 			.addDropdown((dropdown) =>
 				dropdown
 					.addOption("", "None")
@@ -80,7 +126,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Workflow columns")
 			.setDesc(
-				"Global stages shown across all projects. Notes whose status does not match any column appear safely in Needs attention."
+				"Global stages shown across all projects. Use the lightbulb button on a stage to include it in the Priorities view (default: Draft and Organised)."
 			)
 			.setHeading();
 
@@ -88,10 +134,14 @@ export class SkylineSettingTab extends PluginSettingTab {
 
 		columns.forEach((colName, index) => {
 			const isComplete = this.plugin.settings.completeColumn === colName;
+			const isInPriorities = this.plugin.settings.prioritiesColumns.includes(colName);
 			const row = new Setting(containerEl).setName(`Stage ${index + 1}`);
 
-			if (isComplete) {
-				row.setDesc("Marks items complete and stamps the completed date.");
+			const notes: string[] = [];
+			if (isInPriorities) notes.push("Shown in Priorities view");
+			if (isComplete) notes.push("Stamps completed date");
+			if (notes.length > 0) {
+				row.setDesc(notes.join(" · "));
 			}
 
 			row.addText((text) => {
@@ -121,10 +171,42 @@ export class SkylineSettingTab extends PluginSettingTab {
 						if (this.plugin.settings.completeColumn === colName) {
 							this.plugin.settings.completeColumn = nextName;
 						}
+						const prioIdx =
+							this.plugin.settings.prioritiesColumns.indexOf(colName);
+						if (prioIdx >= 0) {
+							this.plugin.settings.prioritiesColumns[prioIdx] = nextName;
+						}
 						await this.plugin.saveSettings();
 						this.display();
 					})();
 				});
+			});
+
+			row.addExtraButton((btn) => {
+				btn.setIcon("lightbulb")
+					.setTooltip(
+						isInPriorities
+							? "Shown in Priorities view (click to hide)"
+							: "Show in Priorities view"
+					)
+					.onClick(async () => {
+						const list = this.plugin.settings.prioritiesColumns;
+						const idx = list.indexOf(colName);
+						if (idx >= 0) {
+							if (list.length <= 1) {
+								new Notice("Keep at least one column in Priorities view.");
+								return;
+							}
+							list.splice(idx, 1);
+						} else {
+							// Keep Priorities columns ordered consistently with global columns
+							const updated = new Set([...list, colName]);
+							this.plugin.settings.prioritiesColumns =
+								this.plugin.settings.columns.filter((c) => updated.has(c));
+						}
+						await this.plugin.saveSettings();
+						this.display();
+					});
 			});
 
 			row.addExtraButton((btn) => {
@@ -150,6 +232,10 @@ export class SkylineSettingTab extends PluginSettingTab {
 						const prev = columns[index - 1]!;
 						columns[index - 1] = colName;
 						columns[index] = prev;
+						const prioSet = new Set(this.plugin.settings.prioritiesColumns);
+						this.plugin.settings.prioritiesColumns = columns.filter((c) =>
+							prioSet.has(c)
+						);
 						await this.plugin.saveSettings();
 						this.display();
 					});
@@ -164,6 +250,10 @@ export class SkylineSettingTab extends PluginSettingTab {
 						const next = columns[index + 1]!;
 						columns[index + 1] = colName;
 						columns[index] = next;
+						const prioSet = new Set(this.plugin.settings.prioritiesColumns);
+						this.plugin.settings.prioritiesColumns = columns.filter((c) =>
+							prioSet.has(c)
+						);
 						await this.plugin.saveSettings();
 						this.display();
 					});
@@ -181,6 +271,11 @@ export class SkylineSettingTab extends PluginSettingTab {
 						columns.splice(index, 1);
 						if (this.plugin.settings.completeColumn === colName) {
 							this.plugin.settings.completeColumn = "";
+						}
+						this.plugin.settings.prioritiesColumns =
+							this.plugin.settings.prioritiesColumns.filter((c) => c !== colName);
+						if (this.plugin.settings.prioritiesColumns.length === 0) {
+							this.plugin.settings.prioritiesColumns = columns.slice(0, 2);
 						}
 						await this.plugin.saveSettings();
 						this.display();

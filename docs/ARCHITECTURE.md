@@ -1,9 +1,9 @@
 # Skyline Architecture & Developer Guide
 
-Skyline is designed around three engineering principles:
+Skyline is built around three engineering principles:
 
 1. **Plain files first**: Vault folders and YAML frontmatter are the single source of truth. Skyline keeps zero shadow databases.
-2. **Pure, testable core**: Path resolution, frontmatter normalization, sorting, and nested group tree construction are pure TypeScript functions with zero DOM or Obsidian runtime dependencies.
+2. **Pure, testable core**: Path resolution, frontmatter normalisation, relational derivation, sorting, and nested group tree construction are pure TypeScript functions with zero DOM or Obsidian runtime dependencies.
 3. **Mobile-safe Obsidian APIs only**: Skyline avoids Node.js (`fs`, `path`) and Electron APIs so every feature runs identically on Windows, macOS, Linux, iOS, and Android.
 
 ---
@@ -12,15 +12,43 @@ Skyline is designed around three engineering principles:
 
 ```text
 src/
-├── types.ts          # Domain interfaces, settings schema, and defaults
-├── parser.ts         # Path-to-(project, group) resolver and frontmatter normalizer
-├── boardBuilder.ts   # Automatic card comparator, nested group tree builder, and BoardModel assembler
+├── id.ts             # Mobile-safe short prefixed ID generator (proj_, idea_, task_)
+├── types.ts          # Domain interfaces (Project, Idea, Task), view models, and settings schema
+├── parser.ts         # Path hierarchy resolver and frontmatter parsers for Project, Idea, and Task notes
+├── boardBuilder.ts   # Relational task.idea.project derivation, comparators, group trees, and view models
 ├── vaultService.ts   # MetadataCache snapshot reader + collision-safe file/frontmatter mutations + Undo
-├── skylineView.ts    # Primary Obsidian ItemView (swimlane board, focus mode, mobile project list)
-├── modals.ts         # QuickAddModal, NewProjectModal, MoveItemModal, TextPromptModal
-├── settingsTab.ts    # Obsidian PluginSettingTab for root folder, priority, and workflow columns
+├── skylineView.ts    # Obsidian ItemView hosting Priorities view (Page 1) and Ideas matrix view (Page 2)
+├── modals.ts         # ProjectModal, QuickAddIdeaModal, QuickAddTaskModal, EditTaskModal, MoveIdeaModal
+├── settingsTab.ts    # Obsidian PluginSettingTab for folders, workflow columns, and Priorities view options
 └── main.ts           # Plugin lifecycle, view registration, commands, and persistence
 ```
+
+---
+
+## Relational Data Model & Vault Layout
+
+```text
+Project  1 ---- 0..*  Idea  1 ---- 0..*  Task
+```
+
+```text
+Skyline/                          # Configured rootFolder
+  Tasks/                          # Configured tasksFolder (excluded from project discovery)
+    Book venue.md                 # type: task, id: task_..., status: todo, idea_id: idea_...
+  Content/                        # Project folder
+    Content.md                    # type: project, id: proj_..., outcome: "...", status: active
+    YouTube/                      # Group folder
+      Shorts/                     # Nested group folder
+        Short idea.md             # type: idea, id: idea_..., status: Organised, project_id: proj_...
+    Loose idea.md                 # Ungrouped idea inside Content
+  Quick thought.md                # Unassigned idea (project_id omitted/null)
+```
+
+### Strict Relational Invariant (`task.idea.project`)
+
+- A **Project** owns zero or more **Ideas** (`idea.project_id -> project.id`).
+- An **Idea** owns zero or more **Tasks** (`task.idea_id -> idea.id`).
+- A **Task** NEVER stores `project_id` or `project` in frontmatter. Its project is derived purely at runtime via `deriveTaskProject(task, ideaById, projectById)`. Moving an Idea to another Project automatically updates the derived project of every Task linked to that Idea without modifying any Task files.
 
 ---
 
@@ -29,33 +57,37 @@ src/
 ```text
 Obsidian Vault + MetadataCache
         │
-        ▼ (zero file content reads)
+        ▼ (zero file content reads during snapshot)
 VaultService.collectSnapshot()
-        │  returns RawNoteEntry[] + FolderSnapshot
+        │  returns RawNoteEntry[] + FolderSnapshot (Tasks folder excluded from projects)
         ▼
-buildBoardModel()  ──►  parseNoteEntry()  ──►  buildCellGroupTree()
+buildWorkspaceModel()
+        ├── parseProjectNote() / parseIdeaNote() / parseTaskNote()
+        ├── Reconciles idea.projectId (explicit ID first, folder fallback second)
+        ├── Computes linkedTaskCount / linkedTaskDoneCount per Idea
+        ├── Resolves tasks via deriveTaskProject()
+        └── Produces IdeasBoardModel (Page 2) + PrioritiesModel (Page 1)
         │
         ▼
 SkylineView.render()
-        │
-        ├── Desktop: Swimlane Grid  ◄──►  Focused Project Board
-        └── Mobile:  Project List   ───►  Focused Project Board (or Swimlane toggle)
+        ├── Priorities View (default): Split Tasks pane (Due Soon) + active Ideas columns (Draft, Organised)
+        └── Ideas View: Left-column project matrix + collapsible nested group trees + Focus view
 ```
 
 ### Why `MetadataCache` Matters
 
-Obsidian already parses YAML frontmatter and Markdown task list items (`cache.listItems`) in background workers. `VaultService.collectSnapshot()` reads exclusively from `app.metadataCache.getFileCache(file)`, allowing Skyline to render hundreds of project notes instantaneously without touching disk I/O.
+Obsidian parses YAML frontmatter and Markdown task list items (`cache.listItems`) in background workers. `VaultService.collectSnapshot()` reads exclusively from `app.metadataCache.getFileCache(file)`, allowing Skyline to render hundreds of project, idea, and task notes instantaneously without disk I/O. Card Markdown body previews are loaded on demand via `app.vault.cachedRead(file)` only when `showNoteContent` or per-card preview is active.
 
 ---
 
 ## Folder & Group Tree Invariants
 
-1. **Project derivation**: Given `rootFolder` (e.g. `Skyline`), the first folder segment beneath `rootFolder` is the **project** (`Skyline/<Project>/...`). Projects never nest.
-2. **Group derivation**: All folder segments between `<Project>` and `<note>.md` form `groupPath` (e.g. `YouTube/Shorts`). Notes directly inside `<Project>` have `groupPath = ""` (ungrouped).
-3. **Unassigned derivation**: Notes directly inside `rootFolder` (`Skyline/note.md`) have `project = null` and appear in the **Unassigned** row.
+1. **Tasks folder isolation**: Top-level folder matching `settings.tasksFolder` (case-insensitive, default `Tasks`) holds Task notes and is never listed as a Project row.
+2. **Project derivation**: Each other non-hidden top-level folder beneath `rootFolder` represents a Project. Folders without an explicit `type: project` note are surfaced as implicit active projects and upgraded with a project note when edited or linked.
+3. **Group derivation**: All folder segments between `<Project>` and `<Idea>.md` form `groupPath` (for example, `YouTube/Shorts`). Notes directly inside `<Project>` have `groupPath = ""` (ungrouped).
 4. **Cell tree visibility**:
-   - A cell with zero grouped items renders a flat card stack (no group headers).
-   - A group node is included in a `(project, status)` cell if and only if `subtreeCount > 0` for that status.
+   - A cell with zero grouped items renders a flat card stack (or a dotted `+ Add idea` trigger in Ideas view / dashed `Empty` dropzone in Priorities view).
+   - A group node appears in a `(project, status)` cell if and only if `subtreeCount > 0` for that status.
    - Parent container folders remain visible when only deeper child folders hold cards in that status.
    - Sibling groups sort alphabetically; ungrouped items in a mixed cell render last.
    - Collapse state is persisted per cell (`rowKey::column::groupPath`).
@@ -68,21 +100,13 @@ All mutations flow through `VaultService`:
 
 | User Action | File Move (`fileManager.renameFile`) | Frontmatter (`fileManager.processFrontMatter`) |
 |---|---|---|
-| Drag/move card between columns (same project, dropped on cell) | None — preserves current `groupPath` | Updates `status` (+ sets/clears `completed`) |
-| Drag/move card onto a group branch | Moves file to `<root>/<project>/<groupPath>/<file>.md` | Updates `status` if column also changed |
-| Drag/move card onto another project row/cell | Moves file to `<root>/<targetProject>/<groupPath>` if that group folder exists in `targetProject`, else `<root>/<targetProject>/<file>.md` | Updates `status` if column also changed |
-| Rename group | Renames folder via `fileManager.renameFile` so Obsidian updates all `[[wikilinks]]` | None |
+| Create project | Creates `<root>/<Title>/<Title>.md` | Writes `type: project`, `id`, `outcome`, `status` |
+| Drag/move idea between columns (same project) | None (preserves current `groupPath`) | Updates `status` (+ sets/clears `completed`) |
+| Drag/move idea onto a group branch | Moves file to `<root>/<Project>/<groupPath>/<file>.md` | Updates `status` and `project_id` |
+| Drag/move idea across projects | Moves file to target project (preserving `groupPath` if that subfolder exists there) | Updates `project_id` (or removes if Unassigned) and `status` |
+| Create / update task | Stored in `<root>/<tasksFolder>/<Title>.md` | Writes `type: task`, `id`, `status`, `idea_id`, `priority`, `due`, `completed` (never `project_id`) |
+| Toggle task status circle | None | Toggles `status` (`done` / `todo`) and stamps/clears `completed` |
 
-### Collision Protection
+### Collision Protection & Undo
 
-Before moving or creating any file, `VaultService` checks `app.vault.getAbstractFileByPath(destination)`. If a file already exists at the target path, Skyline aborts the operation and displays a clear `Notice`—existing notes are never overwritten.
-
----
-
-## Extending Skyline (Post-v1 Views)
-
-Because `buildBoardModel()` and `parseNoteEntry()` already normalize `start`, `due`, `estimate`, `tags`, `priority`, `completed`, and subtask counts:
-
-- **Table View**: Can consume the parsed `SkylineItem[]` list directly to render sortable/filterable columns without changing the storage or parser layers.
-- **Calendar View**: Can filter `SkylineItem[]` where `start || due` is present and render date ranges.
-- **Auto-Archive**: Can run once inside `onload()` (after `workspace.onLayoutReady`) checking `completed` dates older than `N` days and setting `archived: true` via `processFrontMatter` (`parseNoteEntry` already skips `archived: true`).
+Before creating or moving any file, `VaultService` checks `app.vault.getAbstractFileByPath(destination)`. If a file already exists at the target path, Skyline aborts the operation and shows a clear `Notice`. Existing notes are never overwritten, and moves/completions surface a one-click Undo toast.

@@ -1,19 +1,37 @@
 import { App, Modal, Notice, Setting } from "obsidian";
 import { normalizeTags } from "./parser";
-import { Priority, SkylineItem, SkylineSettings, UNASSIGNED_LABEL } from "./types";
+import {
+	Priority,
+	ProjectStatus,
+	SkylineIdea,
+	SkylineProject,
+	SkylineSettings,
+	SkylineTask,
+	TaskStatus,
+	UNASSIGNED_LABEL,
+} from "./types";
 import { VaultService } from "./vaultService";
 
 const UNASSIGNED_VALUE = "__unassigned__";
+const STANDALONE_IDEA_VALUE = "__standalone__";
 
-export interface QuickAddDefaults {
-	project?: string | null;
+function formatIdeaOptionLabel(
+	idea: SkylineIdea,
+	projectById: Map<string, SkylineProject>
+): string {
+	const proj = idea.projectId ? projectById.get(idea.projectId) : null;
+	return proj ? `${proj.title} / ${idea.title}` : `${UNASSIGNED_LABEL} / ${idea.title}`;
+}
+
+export interface QuickAddIdeaDefaults {
+	projectId?: string | null;
 	groupPath?: string;
 	status?: string;
 }
 
-export class QuickAddModal extends Modal {
+export class QuickAddIdeaModal extends Modal {
 	private titleText = "";
-	private selectedProject: string | null;
+	private selectedProjectId: string | null;
 	private groupPath: string;
 	private selectedStatus: string;
 	private selectedPriority: Priority;
@@ -21,25 +39,30 @@ export class QuickAddModal extends Modal {
 	private dueDate = "";
 	private estimate = "";
 	private tagsInput = "";
-	private bodyText = "";
+	private notesText = "";
 
 	constructor(
 		app: App,
 		private readonly vaultService: VaultService,
 		private readonly settings: SkylineSettings,
-		private readonly projectNames: string[],
+		private readonly projects: SkylineProject[],
 		private readonly projectGroups: Map<string, string[]>,
-		defaults: QuickAddDefaults = {},
+		defaults: QuickAddIdeaDefaults = {},
 		private readonly onCreated?: () => void
 	) {
 		super(app);
-		this.selectedProject =
-			defaults.project !== undefined
-				? defaults.project
-				: projectNames[0] ?? null;
+		this.selectedProjectId =
+			defaults.projectId !== undefined
+				? defaults.projectId
+				: projects[0]?.id ?? null;
 		this.groupPath = defaults.groupPath ?? "";
 		this.selectedStatus = defaults.status ?? settings.columns[0] ?? "Inbox";
 		this.selectedPriority = settings.defaultPriority;
+	}
+
+	private getSelectedProject(): SkylineProject | null {
+		if (!this.selectedProjectId) return null;
+		return this.projects.find((p) => p.id === this.selectedProjectId) ?? null;
 	}
 
 	onOpen(): void {
@@ -47,7 +70,7 @@ export class QuickAddModal extends Modal {
 		contentEl.empty();
 		contentEl.addClass("skyline-modal");
 
-		new Setting(contentEl).setName("New item").setHeading();
+		new Setting(contentEl).setName("New idea").setHeading();
 
 		let groupInputEl: HTMLInputElement | null = null;
 		let datalistEl: HTMLDataListElement | null = null;
@@ -56,23 +79,22 @@ export class QuickAddModal extends Modal {
 		const updateGroupSuggestions = (): void => {
 			if (!datalistEl || !groupSettingEl || !groupInputEl) return;
 			datalistEl.empty();
-			if (this.selectedProject === null) {
+			const proj = this.getSelectedProject();
+			if (!proj) {
 				groupSettingEl.addClass("skyline-is-hidden");
 				groupInputEl.value = "";
 				this.groupPath = "";
 				return;
 			}
 			groupSettingEl.removeClass("skyline-is-hidden");
-			const groups = this.projectGroups.get(this.selectedProject) ?? [];
+			const groups = this.projectGroups.get(proj.folderName) ?? [];
 			for (const g of groups) {
 				datalistEl.createEl("option", { value: g });
 			}
 		};
 
-		// Title
-		const titleSetting = new Setting(contentEl).setName("Title");
-		titleSetting.addText((text) => {
-			text.setPlaceholder("What needs to be done or captured?");
+		new Setting(contentEl).setName("Title").addText((text) => {
+			text.setPlaceholder("Idea title");
 			text.onChange((val) => {
 				this.titleText = val;
 			});
@@ -86,20 +108,18 @@ export class QuickAddModal extends Modal {
 			window.setTimeout(() => text.inputEl.focus(), 20);
 		});
 
-		// Project / List
-		new Setting(contentEl).setName("Project or list").addDropdown((dropdown) => {
+		new Setting(contentEl).setName("Project").addDropdown((dropdown) => {
 			dropdown.addOption(UNASSIGNED_VALUE, UNASSIGNED_LABEL);
-			for (const proj of this.projectNames) {
-				dropdown.addOption(proj, proj);
+			for (const proj of this.projects) {
+				dropdown.addOption(proj.id, proj.title);
 			}
-			dropdown.setValue(this.selectedProject ?? UNASSIGNED_VALUE);
+			dropdown.setValue(this.selectedProjectId ?? UNASSIGNED_VALUE);
 			dropdown.onChange((val) => {
-				this.selectedProject = val === UNASSIGNED_VALUE ? null : val;
+				this.selectedProjectId = val === UNASSIGNED_VALUE ? null : val;
 				updateGroupSuggestions();
 			});
 		});
 
-		// Nested group path (optional)
 		const groupSetting = new Setting(contentEl)
 			.setName("Group folder")
 			.setDesc("Optional subfolder path inside the project (for example, YouTube/Shorts).");
@@ -118,7 +138,6 @@ export class QuickAddModal extends Modal {
 		});
 		updateGroupSuggestions();
 
-		// Status column
 		new Setting(contentEl).setName("Status").addDropdown((dropdown) => {
 			for (const col of this.settings.columns) {
 				dropdown.addOption(col, col);
@@ -132,7 +151,6 @@ export class QuickAddModal extends Modal {
 			});
 		});
 
-		// Priority
 		new Setting(contentEl).setName("Priority").addDropdown((dropdown) => {
 			dropdown.addOption("", "None");
 			dropdown.addOption("low", "Low");
@@ -144,7 +162,6 @@ export class QuickAddModal extends Modal {
 			});
 		});
 
-		// Start & Due dates
 		new Setting(contentEl).setName("Start date").addText((text) => {
 			text.inputEl.type = "date";
 			text.onChange((val) => {
@@ -161,9 +178,9 @@ export class QuickAddModal extends Modal {
 
 		new Setting(contentEl)
 			.setName("Tags")
-			.setDesc("Comma or space separated (for example, design, summer).")
+			.setDesc("Comma or space separated (for example, design, v1).")
 			.addText((text) => {
-				text.setPlaceholder("e.g. clothing, v1");
+				text.setPlaceholder("e.g. writing, v1");
 				text.inputEl.addClass("skyline-input-full");
 				text.onChange((val) => {
 					this.tagsInput = val;
@@ -172,7 +189,7 @@ export class QuickAddModal extends Modal {
 
 		new Setting(contentEl)
 			.setName("Estimate")
-			.setDesc("Optional free-text effort estimate (for example, 30m or 3h).")
+			.setDesc("Optional effort estimate (for example, 30m or 3h).")
 			.addText((text) => {
 				text.setPlaceholder("e.g. 2h");
 				text.onChange((val) => {
@@ -181,56 +198,52 @@ export class QuickAddModal extends Modal {
 			});
 
 		new Setting(contentEl)
-			.setName("Note content")
-			.setDesc("Optional Markdown body or subtasks (- [ ] item).")
+			.setName("Notes")
+			.setDesc("Optional Markdown notes body.")
 			.addTextArea((area) => {
-				area.setPlaceholder("Write notes, ideas, or - [ ] checklist items…");
+				area.setPlaceholder("Write notes or context for this idea...");
 				area.inputEl.rows = 3;
 				area.inputEl.addClass("skyline-textarea-full");
 				area.onChange((val) => {
-					this.bodyText = val;
+					this.notesText = val;
 				});
 			});
 
-		// Footer buttons
 		const footer = contentEl.createDiv({ cls: "skyline-modal-footer" });
-		const cancelBtn = footer.createEl("button", { text: "Cancel" });
-		cancelBtn.addEventListener("click", () => this.close());
-
-		const createOpenBtn = footer.createEl("button", { text: "Add and open" });
-		createOpenBtn.addEventListener("click", () => void this.submit(true));
-
-		const createBtn = footer.createEl("button", {
-			text: "Add item",
-			cls: "mod-cta",
-		});
-		createBtn.addEventListener("click", () => void this.submit(false));
+		footer.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
+		footer
+			.createEl("button", { text: "Add and open" })
+			.addEventListener("click", () => void this.submit(true));
+		footer
+			.createEl("button", { text: "Add idea", cls: "mod-cta" })
+			.addEventListener("click", () => void this.submit(false));
 	}
 
 	private async submit(openAfter: boolean): Promise<void> {
 		if (!this.titleText.trim()) {
-			new Notice("Please enter a title.");
+			new Notice("Please enter an idea title.");
 			return;
 		}
 		try {
-			const file = await this.vaultService.createItem({
+			const proj = this.getSelectedProject();
+			const file = await this.vaultService.createIdea({
 				title: this.titleText,
-				project: this.selectedProject,
-				groupPath: this.selectedProject ? this.groupPath : "",
+				project: proj,
+				groupPath: proj ? this.groupPath : "",
 				status: this.selectedStatus,
 				priority: this.selectedPriority,
 				start: this.startDate,
 				due: this.dueDate,
 				estimate: this.estimate,
 				tags: normalizeTags(this.tagsInput),
-				body: this.bodyText,
+				notes: this.notesText,
 			});
 			this.close();
 			this.onCreated?.();
 			if (openAfter) {
 				await this.vaultService.openItem(file.path, false);
 			} else {
-				new Notice(`Added "${file.basename}".`);
+				new Notice(`Added idea "${file.basename}".`);
 			}
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
@@ -243,15 +256,32 @@ export class QuickAddModal extends Modal {
 	}
 }
 
-export class NewProjectModal extends Modal {
-	private nameText = "";
+export interface QuickAddTaskDefaults {
+	ideaId?: string | null;
+	status?: TaskStatus;
+}
+
+export class QuickAddTaskModal extends Modal {
+	private titleText = "";
+	private selectedIdeaId: string | null;
+	private selectedStatus: TaskStatus;
+	private selectedPriority: Priority;
+	private dueDate = "";
+	private notesText = "";
 
 	constructor(
 		app: App,
 		private readonly vaultService: VaultService,
-		private readonly onCreated?: (projectName: string) => void
+		settings: SkylineSettings,
+		private readonly ideas: SkylineIdea[],
+		private readonly projects: SkylineProject[],
+		defaults: QuickAddTaskDefaults = {},
+		private readonly onCreated?: () => void
 	) {
 		super(app);
+		this.selectedIdeaId = defaults.ideaId ?? null;
+		this.selectedStatus = defaults.status ?? "todo";
+		this.selectedPriority = settings.defaultPriority;
 	}
 
 	onOpen(): void {
@@ -259,38 +289,324 @@ export class NewProjectModal extends Modal {
 		contentEl.empty();
 		contentEl.addClass("skyline-modal");
 
-		new Setting(contentEl).setName("New project or list").setHeading();
+		new Setting(contentEl).setName("New task").setHeading();
+
+		const projectById = new Map(this.projects.map((p) => [p.id, p]));
+
+		new Setting(contentEl).setName("Title").addText((text) => {
+			text.setPlaceholder("Action item to complete");
+			text.inputEl.addClass("skyline-input-full");
+			text.onChange((val) => {
+				this.titleText = val;
+			});
+			text.inputEl.addEventListener("keydown", (e: KeyboardEvent) => {
+				if (e.key === "Enter" && !e.shiftKey) {
+					e.preventDefault();
+					void this.submit(false);
+				}
+			});
+			window.setTimeout(() => text.inputEl.focus(), 20);
+		});
 
 		new Setting(contentEl)
-			.setName("Name")
-			.setDesc("Creates a top-level folder inside your Skyline root folder.")
-			.addText((text) => {
-				text.setPlaceholder("e.g. Content, Roadmap, Personal");
-				text.inputEl.addClass("skyline-input-full");
-				text.onChange((val) => {
-					this.nameText = val;
+			.setName("Linked idea")
+			.setDesc("Project is derived automatically from the linked idea.")
+			.addDropdown((dropdown) => {
+				dropdown.addOption(STANDALONE_IDEA_VALUE, "None (standalone task)");
+				for (const idea of this.ideas) {
+					dropdown.addOption(idea.id, formatIdeaOptionLabel(idea, projectById));
+				}
+				dropdown.setValue(this.selectedIdeaId ?? STANDALONE_IDEA_VALUE);
+				dropdown.onChange((val) => {
+					this.selectedIdeaId = val === STANDALONE_IDEA_VALUE ? null : val;
 				});
-				text.inputEl.addEventListener("keydown", (e: KeyboardEvent) => {
-					if (e.key === "Enter") {
-						e.preventDefault();
-						void this.submit();
-					}
+			});
+
+		new Setting(contentEl).setName("Status").addDropdown((dropdown) => {
+			dropdown.addOption("todo", "Todo");
+			dropdown.addOption("in-progress", "In progress");
+			dropdown.addOption("done", "Done");
+			dropdown.setValue(this.selectedStatus);
+			dropdown.onChange((val) => {
+				this.selectedStatus = val as TaskStatus;
+			});
+		});
+
+		new Setting(contentEl).setName("Priority").addDropdown((dropdown) => {
+			dropdown.addOption("", "None");
+			dropdown.addOption("low", "Low");
+			dropdown.addOption("medium", "Medium");
+			dropdown.addOption("high", "High");
+			dropdown.setValue(this.selectedPriority);
+			dropdown.onChange((val) => {
+				this.selectedPriority = val as Priority;
+			});
+		});
+
+		new Setting(contentEl).setName("Due date").addText((text) => {
+			text.inputEl.type = "date";
+			text.onChange((val) => {
+				this.dueDate = val;
+			});
+		});
+
+		new Setting(contentEl)
+			.setName("Notes")
+			.setDesc("Optional Markdown notes body.")
+			.addTextArea((area) => {
+				area.setPlaceholder("Additional details...");
+				area.inputEl.rows = 3;
+				area.inputEl.addClass("skyline-textarea-full");
+				area.onChange((val) => {
+					this.notesText = val;
 				});
-				window.setTimeout(() => text.inputEl.focus(), 20);
 			});
 
 		const footer = contentEl.createDiv({ cls: "skyline-modal-footer" });
 		footer.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
-		const submitBtn = footer.createEl("button", { text: "Create project", cls: "mod-cta" });
+		footer
+			.createEl("button", { text: "Add and open" })
+			.addEventListener("click", () => void this.submit(true));
+		footer
+			.createEl("button", { text: "Add task", cls: "mod-cta" })
+			.addEventListener("click", () => void this.submit(false));
+	}
+
+	private async submit(openAfter: boolean): Promise<void> {
+		if (!this.titleText.trim()) {
+			new Notice("Please enter a task title.");
+			return;
+		}
+		try {
+			const file = await this.vaultService.createTask({
+				title: this.titleText,
+				status: this.selectedStatus,
+				ideaId: this.selectedIdeaId,
+				priority: this.selectedPriority,
+				due: this.dueDate,
+				notes: this.notesText,
+			});
+			this.close();
+			this.onCreated?.();
+			if (openAfter) {
+				await this.vaultService.openItem(file.path, false);
+			} else {
+				new Notice(`Added task "${file.basename}".`);
+			}
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err);
+			new Notice(msg);
+		}
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+export class EditTaskModal extends Modal {
+	private selectedIdeaId: string | null;
+	private selectedStatus: TaskStatus;
+	private selectedPriority: Priority;
+	private dueDate: string;
+
+	constructor(
+		app: App,
+		private readonly task: SkylineTask,
+		private readonly vaultService: VaultService,
+		private readonly ideas: SkylineIdea[],
+		private readonly projects: SkylineProject[],
+		private readonly onSaved?: () => void
+	) {
+		super(app);
+		this.selectedIdeaId = task.ideaId;
+		this.selectedStatus = task.status;
+		this.selectedPriority = task.priority;
+		this.dueDate = task.due ?? "";
+	}
+
+	onOpen(): void {
+		const { contentEl } = this;
+		contentEl.empty();
+		contentEl.addClass("skyline-modal");
+
+		new Setting(contentEl).setName(`Edit task "${this.task.title}"`).setHeading();
+		const projectById = new Map(this.projects.map((p) => [p.id, p]));
+
+		new Setting(contentEl)
+			.setName("Linked idea")
+			.setDesc("Project is derived automatically from the linked idea.")
+			.addDropdown((dropdown) => {
+				dropdown.addOption(STANDALONE_IDEA_VALUE, "None (standalone task)");
+				for (const idea of this.ideas) {
+					dropdown.addOption(idea.id, formatIdeaOptionLabel(idea, projectById));
+				}
+				if (this.selectedIdeaId && !this.ideas.some((i) => i.id === this.selectedIdeaId)) {
+					dropdown.addOption(this.selectedIdeaId, this.selectedIdeaId);
+				}
+				dropdown.setValue(this.selectedIdeaId ?? STANDALONE_IDEA_VALUE);
+				dropdown.onChange((val) => {
+					this.selectedIdeaId = val === STANDALONE_IDEA_VALUE ? null : val;
+				});
+			});
+
+		new Setting(contentEl).setName("Status").addDropdown((dropdown) => {
+			dropdown.addOption("todo", "Todo");
+			dropdown.addOption("in-progress", "In progress");
+			dropdown.addOption("done", "Done");
+			dropdown.setValue(this.selectedStatus);
+			dropdown.onChange((val) => {
+				this.selectedStatus = val as TaskStatus;
+			});
+		});
+
+		new Setting(contentEl).setName("Priority").addDropdown((dropdown) => {
+			dropdown.addOption("", "None");
+			dropdown.addOption("low", "Low");
+			dropdown.addOption("medium", "Medium");
+			dropdown.addOption("high", "High");
+			dropdown.setValue(this.selectedPriority);
+			dropdown.onChange((val) => {
+				this.selectedPriority = val as Priority;
+			});
+		});
+
+		new Setting(contentEl).setName("Due date").addText((text) => {
+			text.inputEl.type = "date";
+			text.setValue(this.dueDate);
+			text.onChange((val) => {
+				this.dueDate = val;
+			});
+		});
+
+		const footer = contentEl.createDiv({ cls: "skyline-modal-footer" });
+		footer.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
+		footer
+			.createEl("button", { text: "Save task", cls: "mod-cta" })
+			.addEventListener("click", () => {
+				void (async () => {
+					try {
+						await this.vaultService.updateTask(this.task, {
+							status: this.selectedStatus,
+							ideaId: this.selectedIdeaId,
+							priority: this.selectedPriority,
+							due: this.dueDate,
+						});
+						this.close();
+						this.onSaved?.();
+					} catch (err) {
+						const msg = err instanceof Error ? err.message : String(err);
+						new Notice(msg);
+					}
+				})();
+			});
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+export class ProjectModal extends Modal {
+	private nameText: string;
+	private outcomeText: string;
+	private statusValue: ProjectStatus;
+
+	constructor(
+		app: App,
+		private readonly vaultService: VaultService,
+		private readonly existingProject: SkylineProject | null = null,
+		private readonly onSaved?: (projectName: string) => void
+	) {
+		super(app);
+		this.nameText = existingProject ? existingProject.title : "";
+		this.outcomeText = existingProject ? existingProject.outcome : "";
+		this.statusValue = existingProject ? existingProject.status : "active";
+	}
+
+	onOpen(): void {
+		const { contentEl } = this;
+		contentEl.empty();
+		contentEl.addClass("skyline-modal");
+
+		const isEditing = this.existingProject !== null;
+		new Setting(contentEl)
+			.setName(isEditing ? `Edit project "${this.existingProject!.title}"` : "New project")
+			.setHeading();
+
+		if (!isEditing) {
+			new Setting(contentEl)
+				.setName("Title")
+				.setDesc("Creates a project folder and project note inside your Skyline root folder.")
+				.addText((text) => {
+					text.setPlaceholder("e.g. Content, Product Launch, Roadmap");
+					text.inputEl.addClass("skyline-input-full");
+					text.onChange((val) => {
+						this.nameText = val;
+					});
+					text.inputEl.addEventListener("keydown", (e: KeyboardEvent) => {
+						if (e.key === "Enter") {
+							e.preventDefault();
+							void this.submit();
+						}
+					});
+					window.setTimeout(() => text.inputEl.focus(), 20);
+				});
+		}
+
+		new Setting(contentEl)
+			.setName("Outcome")
+			.setDesc("Optional clear goal or desired outcome for this project.")
+			.addText((text) => {
+				text.setPlaceholder("e.g. Weekly video series live");
+				text.setValue(this.outcomeText);
+				text.inputEl.addClass("skyline-input-full");
+				text.onChange((val) => {
+					this.outcomeText = val;
+				});
+				if (isEditing) {
+					window.setTimeout(() => text.inputEl.focus(), 20);
+				}
+			});
+
+		new Setting(contentEl).setName("Status").addDropdown((dropdown) => {
+			dropdown.addOption("active", "Active");
+			dropdown.addOption("archived", "Archived");
+			dropdown.setValue(this.statusValue);
+			dropdown.onChange((val) => {
+				this.statusValue = val as ProjectStatus;
+			});
+		});
+
+		const footer = contentEl.createDiv({ cls: "skyline-modal-footer" });
+		footer.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
+		const submitBtn = footer.createEl("button", {
+			text: isEditing ? "Save project" : "Create project",
+			cls: "mod-cta",
+		});
 		submitBtn.addEventListener("click", () => void this.submit());
 	}
 
 	private async submit(): Promise<void> {
 		try {
-			const created = await this.vaultService.createProject(this.nameText);
-			this.close();
-			new Notice(`Created project "${created}".`);
-			this.onCreated?.(created);
+			if (this.existingProject) {
+				await this.vaultService.updateProject(this.existingProject, {
+					outcome: this.outcomeText,
+					status: this.statusValue,
+				});
+				this.close();
+				new Notice(`Updated project "${this.existingProject.title}".`);
+				this.onSaved?.(this.existingProject.title);
+			} else {
+				const created = await this.vaultService.createProject({
+					title: this.nameText,
+					outcome: this.outcomeText,
+					status: this.statusValue,
+				});
+				this.close();
+				new Notice(`Created project "${created.title}".`);
+				this.onSaved?.(created.title);
+			}
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
 			new Notice(msg);
@@ -375,25 +691,30 @@ export class TextPromptModal extends Modal {
 	}
 }
 
-export class MoveItemModal extends Modal {
+export class MoveIdeaModal extends Modal {
 	private targetStatus: string;
-	private targetProject: string | null;
+	private targetProjectId: string | null;
 	private targetGroup: string;
 
 	constructor(
 		app: App,
-		private readonly item: SkylineItem,
+		private readonly idea: SkylineIdea,
 		private readonly vaultService: VaultService,
 		private readonly columns: string[],
-		private readonly projectNames: string[],
+		private readonly projects: SkylineProject[],
 		private readonly projectGroups: Map<string, string[]>
 	) {
 		super(app);
-		this.targetStatus = columns.includes(item.status)
-			? item.status
-			: columns[0] ?? item.status;
-		this.targetProject = item.project;
-		this.targetGroup = item.groupPath;
+		this.targetStatus = columns.includes(idea.status)
+			? idea.status
+			: columns[0] ?? idea.status;
+		this.targetProjectId = idea.projectId;
+		this.targetGroup = idea.groupPath;
+	}
+
+	private getTargetProject(): SkylineProject | null {
+		if (!this.targetProjectId) return null;
+		return this.projects.find((p) => p.id === this.targetProjectId) ?? null;
 	}
 
 	onOpen(): void {
@@ -401,7 +722,7 @@ export class MoveItemModal extends Modal {
 		contentEl.empty();
 		contentEl.addClass("skyline-modal");
 
-		new Setting(contentEl).setName(`Move "${this.item.title}"`).setHeading();
+		new Setting(contentEl).setName(`Move "${this.idea.title}"`).setHeading();
 
 		let groupInputEl: HTMLInputElement | null = null;
 		let datalistEl: HTMLDataListElement | null = null;
@@ -410,14 +731,15 @@ export class MoveItemModal extends Modal {
 		const refreshGroups = (): void => {
 			if (!datalistEl || !groupSettingEl || !groupInputEl) return;
 			datalistEl.empty();
-			if (this.targetProject === null) {
+			const proj = this.getTargetProject();
+			if (!proj) {
 				groupSettingEl.addClass("skyline-is-hidden");
 				groupInputEl.value = "";
 				this.targetGroup = "";
 				return;
 			}
 			groupSettingEl.removeClass("skyline-is-hidden");
-			const groups = this.projectGroups.get(this.targetProject) ?? [];
+			const groups = this.projectGroups.get(proj.folderName) ?? [];
 			for (const g of groups) {
 				datalistEl.createEl("option", { value: g });
 			}
@@ -436,22 +758,25 @@ export class MoveItemModal extends Modal {
 			});
 		});
 
-		new Setting(contentEl).setName("Project or list").addDropdown((dropdown) => {
+		new Setting(contentEl).setName("Project").addDropdown((dropdown) => {
 			dropdown.addOption(UNASSIGNED_VALUE, UNASSIGNED_LABEL);
-			for (const proj of this.projectNames) {
-				dropdown.addOption(proj, proj);
+			for (const proj of this.projects) {
+				dropdown.addOption(proj.id, proj.title);
 			}
-			dropdown.setValue(this.targetProject ?? UNASSIGNED_VALUE);
+			dropdown.setValue(this.targetProjectId ?? UNASSIGNED_VALUE);
 			dropdown.onChange((val) => {
-				const nextProj = val === UNASSIGNED_VALUE ? null : val;
-				if (nextProj !== this.targetProject && nextProj !== null) {
-					const nextGroups = this.projectGroups.get(nextProj) ?? [];
+				const nextProjId = val === UNASSIGNED_VALUE ? null : val;
+				const nextProj = nextProjId
+					? this.projects.find((p) => p.id === nextProjId) ?? null
+					: null;
+				if (nextProjId !== this.targetProjectId && nextProj !== null) {
+					const nextGroups = this.projectGroups.get(nextProj.folderName) ?? [];
 					if (!nextGroups.includes(this.targetGroup)) {
 						this.targetGroup = "";
 						if (groupInputEl) groupInputEl.value = "";
 					}
 				}
-				this.targetProject = nextProj;
+				this.targetProjectId = nextProjId;
 				refreshGroups();
 			});
 		});
@@ -477,14 +802,15 @@ export class MoveItemModal extends Modal {
 		const footer = contentEl.createDiv({ cls: "skyline-modal-footer" });
 		footer.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
 		footer
-			.createEl("button", { text: "Move item", cls: "mod-cta" })
+			.createEl("button", { text: "Move idea", cls: "mod-cta" })
 			.addEventListener("click", () => {
 				void (async () => {
-					await this.vaultService.moveItem({
-						item: this.item,
+					const proj = this.getTargetProject();
+					await this.vaultService.moveIdea({
+						idea: this.idea,
 						targetStatus: this.targetStatus,
-						targetProject: this.targetProject,
-						explicitGroupPath: this.targetProject ? this.targetGroup : "",
+						targetProject: proj,
+						explicitGroupPath: proj ? this.targetGroup : "",
 					});
 					this.close();
 				})();
