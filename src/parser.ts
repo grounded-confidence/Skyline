@@ -247,21 +247,25 @@ export function parseProjectNote(
 }
 
 /**
- * Parses an idea note (`type: idea`) with a non-empty `status`.
+ * Parses an idea note located under `rootFolder` (outside `tasksFolder`).
+ * Regular Markdown notes without `type: idea` or `status` frontmatter are supported
+ * and default to the first configured workflow column.
  * `projectId` here is the stored value; the workspace builder reconciles it with the folder.
  */
 export function parseIdeaNote(entry: RawNoteEntry, settings: ParseSettings): SkylineIdea | null {
-	if (entryType(entry) !== "idea") return null;
+	const type = entryType(entry);
+	if (type === "project" || type === "task") return null;
 	const fm = entry.frontmatter ?? {};
-
-	const rawStatus = fm["status"];
-	if (typeof rawStatus !== "string" || rawStatus.trim().length === 0) return null;
 	if (fm["archived"] === true) return null;
 
 	const hierarchy = resolvePathHierarchy(entry.path, settings.rootFolder, settings.tasksFolder);
 	if (!hierarchy || hierarchy.isInTasksFolder) return null;
 
-	const status = rawStatus.trim();
+	const rawStatus = fm["status"];
+	const status =
+		typeof rawStatus === "string" && rawStatus.trim().length > 0
+			? rawStatus.trim()
+			: settings.columns[0] ?? "Inbox";
 	const mergedTags = normalizeTags(fm["tags"] ?? fm["tag"]);
 	for (const inlineTag of normalizeTags(entry.inlineTags)) {
 		if (!mergedTags.includes(inlineTag)) mergedTags.push(inlineTag);
@@ -292,13 +296,18 @@ export function parseIdeaNote(entry: RawNoteEntry, settings: ParseSettings): Sky
 }
 
 /**
- * Parses a task note (`type: task`). The project is intentionally never read:
- * it is derived through the linked idea.
+ * Parses a task note (`type: task` anywhere under `rootFolder`, or any regular note
+ * without a conflicting `type` inside `tasksFolder`).
+ * The project is intentionally never read: it is derived through the linked idea.
  */
 export function parseTaskNote(entry: RawNoteEntry, settings: ParseSettings): SkylineTask | null {
-	if (entryType(entry) !== "task") return null;
 	const hierarchy = resolvePathHierarchy(entry.path, settings.rootFolder, settings.tasksFolder);
 	if (!hierarchy) return null;
+
+	const type = entryType(entry);
+	const isExplicitTask = type === "task";
+	const isRegularTaskFile = hierarchy.isInTasksFolder && type === "";
+	if (!isExplicitTask && !isRegularTaskFile) return null;
 
 	const fm = entry.frontmatter ?? {};
 	return {

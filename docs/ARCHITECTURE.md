@@ -84,8 +84,12 @@ Obsidian parses YAML frontmatter and Markdown task list items (`cache.listItems`
 
 1. **Tasks folder isolation**: Top-level folder matching `settings.tasksFolder` (case-insensitive, default `Tasks`) holds Task notes and is never listed as a Project row.
 2. **Project derivation**: Each other non-hidden top-level folder beneath `rootFolder` represents a Project. Folders without an explicit `type: project` note are surfaced as implicit active projects and upgraded with a project note when edited or linked.
-3. **Group derivation**: All folder segments between `<Project>` and `<Idea>.md` form `groupPath` (for example, `YouTube/Shorts`). Notes directly inside `<Project>` have `groupPath = ""` (ungrouped).
-4. **Cell tree visibility**:
+3. **Regular Markdown file compatibility**: Any plain Markdown note created outside Skyline under `rootFolder` works automatically without requiring frontmatter:
+   - Regular notes inside `tasksFolder` (without a conflicting `type`) are parsed as Tasks with a default status of `todo`.
+   - Regular notes in a project folder, group folder, or directly in `rootFolder` (excluding `type: project`, `type: task`, and `archived: true`) are parsed as Ideas defaulting to the first configured workflow column (`settings.columns[0]`).
+   - Synthetic `path:` IDs are upgraded lazily to stable `idea_...` frontmatter IDs when an idea is moved or linked to a task.
+4. **Group derivation**: All folder segments between `<Project>` and `<Idea>.md` form `groupPath` (for example, `YouTube/Shorts`). Notes directly inside `<Project>` have `groupPath = ""` (ungrouped).
+5. **Cell tree visibility**:
    - A cell with zero grouped items renders a flat card stack (or a dotted `+ Add idea` trigger in Ideas view / dashed `Empty` dropzone in Priorities view).
    - A group node appears in a `(project, status)` cell if and only if `subtreeCount > 0` for that status.
    - Parent container folders remain visible when only deeper child folders hold cards in that status.

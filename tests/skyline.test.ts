@@ -633,3 +633,133 @@ describe("Priorities view & Ideas matrix models", () => {
 		]);
 	});
 });
+
+describe("Regular Markdown file compatibility (notes created outside Skyline)", () => {
+	it("parses plain notes without frontmatter or type as Ideas defaulting to the first column", () => {
+		const plainInProject: RawNoteEntry = {
+			path: "Skyline/Content/YouTube/Raw concept.md",
+			basename: "Raw concept",
+			inlineTags: ["#video"],
+			subtasksTotal: 2,
+			subtasksDone: 1,
+		};
+		const parsedProjectIdea = parseIdeaNote(plainInProject, baseSettings);
+		expect(parsedProjectIdea).not.toBeNull();
+		expect(parsedProjectIdea?.id).toBe("path:Skyline/Content/YouTube/Raw concept.md");
+		expect(parsedProjectIdea?.status).toBe("Inbox");
+		expect(parsedProjectIdea?.isNeedsAttention).toBe(false);
+		expect(parsedProjectIdea?.folderProjectName).toBe("Content");
+		expect(parsedProjectIdea?.groupPath).toBe("YouTube");
+		expect(parsedProjectIdea?.tags).toEqual(["video"]);
+
+		const plainInRoot: RawNoteEntry = {
+			path: "Skyline/Scratch note.md",
+			basename: "Scratch note",
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+		const parsedRootIdea = parseIdeaNote(plainInRoot, baseSettings);
+		expect(parsedRootIdea).not.toBeNull();
+		expect(parsedRootIdea?.folderProjectName).toBeNull();
+		expect(parsedRootIdea?.status).toBe("Inbox");
+
+		const partialFmIdea: RawNoteEntry = {
+			path: "Skyline/Content/Outline.md",
+			basename: "Outline",
+			frontmatter: { status: "Draft", priority: "high" },
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+		const parsedPartial = parseIdeaNote(partialFmIdea, baseSettings);
+		expect(parsedPartial?.status).toBe("Draft");
+		expect(parsedPartial?.priority).toBe("high");
+
+		const archivedPlain: RawNoteEntry = {
+			path: "Skyline/Content/Hidden.md",
+			basename: "Hidden",
+			frontmatter: { archived: true },
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+		expect(parseIdeaNote(archivedPlain, baseSettings)).toBeNull();
+
+		const explicitTaskInProject: RawNoteEntry = {
+			path: "Skyline/Content/Send email.md",
+			basename: "Send email",
+			frontmatter: { type: "task" },
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+		expect(parseIdeaNote(explicitTaskInProject, baseSettings)).toBeNull();
+		expect(parseTaskNote(explicitTaskInProject, baseSettings)?.status).toBe("todo");
+	});
+
+	it("parses plain notes inside Tasks folder without frontmatter or type as Tasks", () => {
+		const plainTask: RawNoteEntry = {
+			path: "Skyline/Tasks/Call supplier.md",
+			basename: "Call supplier",
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+		const parsedTask = parseTaskNote(plainTask, baseSettings);
+		expect(parsedTask).not.toBeNull();
+		expect(parsedTask?.id).toBe("path:Skyline/Tasks/Call supplier.md");
+		expect(parsedTask?.status).toBe("todo");
+		expect(parsedTask?.ideaId).toBeNull();
+		expect(parseIdeaNote(plainTask, baseSettings)).toBeNull();
+
+		const datedTaskNoType: RawNoteEntry = {
+			path: "Skyline/Tasks/Pay invoice.md",
+			basename: "Pay invoice",
+			frontmatter: { due: "2026-12-09", priority: "high" },
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+		const parsedDated = parseTaskNote(datedTaskNoType, baseSettings);
+		expect(parsedDated?.status).toBe("todo");
+		expect(parsedDated?.priority).toBe("high");
+		expect(parsedDated?.due).toBe("2026-12-09");
+	});
+
+	it("surfaces regular folders, ideas, and tasks together in the workspace model", () => {
+		const folders: FolderSnapshot = {
+			rootExists: true,
+			projectNames: ["Writing"],
+			projectGroups: new Map([["Writing", ["Essays"]]]),
+		};
+		const entries: RawNoteEntry[] = [
+			{
+				path: "Skyline/Writing/Essays/First draft.md",
+				basename: "First draft",
+				frontmatter: { status: "Draft" },
+				subtasksTotal: 0,
+				subtasksDone: 0,
+			},
+			{
+				path: "Skyline/Writing/Raw note.md",
+				basename: "Raw note",
+				subtasksTotal: 0,
+				subtasksDone: 0,
+			},
+			{
+				path: "Skyline/Tasks/Proofread intro.md",
+				basename: "Proofread intro",
+				frontmatter: { due: "2026-12-08" },
+				subtasksTotal: 0,
+				subtasksDone: 0,
+			},
+		];
+
+		const ws = buildWorkspaceModel(entries, folders, baseSettings, { todayIso: TODAY });
+		expect(ws.projects.map((p) => p.title)).toEqual(["Writing"]);
+		expect(ws.ideas.map((i) => ({ title: i.title, status: i.status, projectId: i.projectId }))).toEqual([
+			{ title: "First draft", status: "Draft", projectId: "folder:Writing" },
+			{ title: "Raw note", status: "Inbox", projectId: "folder:Writing" },
+		]);
+		expect(ws.tasks.map((t) => ({ title: t.task.title, status: t.task.status }))).toEqual([
+			{ title: "Proofread intro", status: "todo" },
+		]);
+		expect(ws.priorities.dueSoonTasks.map((t) => t.task.title)).toEqual(["Proofread intro"]);
+		expect(ws.priorities.rows.map((r) => r.name)).toEqual(["Writing"]);
+	});
+});

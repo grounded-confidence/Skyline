@@ -140,11 +140,10 @@ export class VaultService {
 				continue;
 			}
 			const cache = this.app.metadataCache.getFileCache(file);
-			if (!cache?.frontmatter) continue;
 
 			let subtasksTotal = 0;
 			let subtasksDone = 0;
-			if (cache.listItems) {
+			if (cache?.listItems) {
 				for (const li of cache.listItems) {
 					if (li.task !== undefined) {
 						subtasksTotal++;
@@ -155,12 +154,12 @@ export class VaultService {
 				}
 			}
 
-			const inlineTags = cache.tags?.map((t) => t.tag) ?? [];
+			const inlineTags = cache?.tags?.map((t) => t.tag) ?? [];
 
 			entries.push({
 				path: file.path,
 				basename: file.basename,
-				frontmatter: cache.frontmatter,
+				frontmatter: cache?.frontmatter,
 				inlineTags,
 				subtasksTotal,
 				subtasksDone,
@@ -606,6 +605,34 @@ export class VaultService {
 	}
 
 	/**
+	 * Upgrades a synthetic `path:` idea ID to a stable `idea_...` frontmatter ID
+	 * so task links survive file moves and renames.
+	 */
+	async ensureIdeaId(ideaId: string): Promise<string> {
+		if (!ideaId.startsWith("path:")) return ideaId;
+		const filePath = ideaId.slice("path:".length);
+		const abstractFile = this.app.vault.getAbstractFileByPath(filePath);
+		if (!(abstractFile instanceof TFile)) return ideaId;
+
+		const cache = this.app.metadataCache.getFileCache(abstractFile);
+		const existingId = cache?.frontmatter?.["id"];
+		if (typeof existingId === "string" && existingId.trim().length > 0) {
+			return existingId.trim();
+		}
+
+		const newId = generateEntityId("idea");
+		await this.app.fileManager.processFrontMatter(
+			abstractFile,
+			(fm: Record<string, unknown>) => {
+				if (!fm["id"]) {
+					fm["id"] = newId;
+				}
+			}
+		);
+		return newId;
+	}
+
+	/**
 	 * Creates a Task note in `<root>/<tasksFolder>/`.
 	 * Strictly never writes `project_id` or `project` onto a Task.
 	 */
@@ -623,6 +650,7 @@ export class VaultService {
 			throw new Error(`A task named "${cleanTitle}.md" already exists.`);
 		}
 
+		const resolvedIdeaId = input.ideaId ? await this.ensureIdeaId(input.ideaId) : null;
 		const initialBody = input.notes?.trim() ? `\n${input.notes.trim()}\n` : "\n";
 		const file = await this.app.vault.create(filePath, initialBody);
 		const taskId = generateEntityId("task");
@@ -631,8 +659,8 @@ export class VaultService {
 			fm["type"] = "task";
 			fm["id"] = taskId;
 			fm["status"] = input.status;
-			if (input.ideaId) {
-				fm["idea_id"] = input.ideaId;
+			if (resolvedIdeaId) {
+				fm["idea_id"] = resolvedIdeaId;
 			}
 			if (input.priority) {
 				fm["priority"] = input.priority;
@@ -688,6 +716,13 @@ export class VaultService {
 			throw new Error(`Could not find task "${task.title}".`);
 		}
 
+		const resolvedIdeaId =
+			updates.ideaId !== undefined
+				? updates.ideaId
+					? await this.ensureIdeaId(updates.ideaId)
+					: null
+				: undefined;
+
 		await this.app.fileManager.processFrontMatter(
 			abstractFile,
 			(fm: Record<string, unknown>) => {
@@ -699,9 +734,9 @@ export class VaultService {
 						delete fm["completed"];
 					}
 				}
-				if (updates.ideaId !== undefined) {
-					if (updates.ideaId) {
-						fm["idea_id"] = updates.ideaId;
+				if (resolvedIdeaId !== undefined) {
+					if (resolvedIdeaId) {
+						fm["idea_id"] = resolvedIdeaId;
 					} else {
 						delete fm["idea_id"];
 					}
