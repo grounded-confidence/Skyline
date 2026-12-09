@@ -800,14 +800,6 @@ export class MoveIdeaModal extends Modal {
 			statusDropdown.setValue(this.targetStatus);
 		};
 
-		new Setting(contentEl).setName("Status").addDropdown((dropdown) => {
-			statusDropdown = dropdown;
-			refreshStatuses();
-			dropdown.onChange((val) => {
-				this.targetStatus = val;
-			});
-		});
-
 		new Setting(contentEl).setName("Project").addDropdown((dropdown) => {
 			dropdown.addOption(UNASSIGNED_VALUE, UNASSIGNED_LABEL);
 			for (const proj of this.projects) {
@@ -849,6 +841,14 @@ export class MoveIdeaModal extends Modal {
 			groupInputEl.setAttribute("list", listId);
 		});
 		refreshGroups();
+
+		new Setting(contentEl).setName("Status").addDropdown((dropdown) => {
+			statusDropdown = dropdown;
+			refreshStatuses();
+			dropdown.onChange((val) => {
+				this.targetStatus = val;
+			});
+		});
 
 		const footer = contentEl.createDiv({ cls: "skyline-modal-footer" });
 		footer.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
