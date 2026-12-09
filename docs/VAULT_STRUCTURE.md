@@ -14,6 +14,8 @@ Check **Settings → Skyline** before migrating. The defaults are:
 |---|---|---|
 | Root folder | `Skyline` | Only Markdown notes below this folder are included. |
 | Tasks folder | `Tasks` | A reserved folder directly below the root. It is never a Project row. |
+| Timeboxes folder | `Timeboxes` | A reserved folder directly below the root for Calendar time-box notes. It is never a Project row. |
+| Default timezone | System timezone | Timezone used to display the Calendar view. Events in other timezones convert to this view automatically. |
 | Workflow columns | `Inbox`, `Draft`, `Organised`, `Archive` | Valid Idea statuses, in board order. |
 | Complete column | `Archive` | Entering this column stamps an Idea's `completed` date. |
 | Priorities columns | `Draft`, `Organised` | Idea columns shown in Priorities view. |
@@ -77,6 +79,9 @@ Add the explicit frontmatter below when you want stable relationships, project o
     Tasks/                         # tasksFolder; reserved, never a Project
       Book venue.md                # Task linked to an Idea
       Buy stamps.md                # Standalone Task
+    Timeboxes/                     # timeboxesFolder; reserved, never a Project
+      Work Hours.md                # Recurring Project Hours block
+      Weekend Play.md              # Recurring Play block
     Content/                       # Project row
       Content.md                   # Optional Project note, recommended for full metadata
       YouTube/                     # Idea group
@@ -104,6 +109,7 @@ Only `.md` files become Skyline entities. Images, PDFs, and other attachments re
 | `<root>/<Project>/<Group>/` | A collapsible group inside that Project's cells. |
 | Deeper nested folders | Nested groups, with no fixed depth limit. |
 | `<root>/<Tasks>/` | Task storage, excluded from Project discovery. |
+| `<root>/<Timeboxes>/` | Calendar time-box storage (`type: timebox`), excluded from Project discovery. |
 | A note directly in `<root>/` | An unassigned Idea with no Project. |
 | A note directly in a Project folder | An ungrouped Idea in that Project. |
 | A note inside a group folder | An Idea whose group comes from its path. |

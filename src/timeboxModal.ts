@@ -1,0 +1,515 @@
+import { App, Modal, Notice, Setting } from "obsidian";
+import {
+	ProjectHourRuleState,
+	SkylineIdea,
+	SkylineProject,
+	SkylineSettings,
+	SkylineTimebox,
+	TimeboxMode,
+	UNASSIGNED_LABEL,
+	UNASSIGNED_ROW_KEY,
+	WEEKDAY_KEYS,
+	WeekdayKey,
+} from "./types";
+import {
+	getAvailableTimezones,
+	parseTimeToMinutes,
+	resolveEffectiveTimezone,
+	todayIsoInTimezone,
+} from "./timezone";
+import { VaultService } from "./vaultService";
+
+const WEEKDAY_LABELS: Record<WeekdayKey, string> = {
+	mon: "Mon",
+	tue: "Tue",
+	wed: "Wed",
+	thu: "Thu",
+	fri: "Fri",
+	sat: "Sat",
+	sun: "Sun",
+};
+
+export interface TimeboxModalDefaults {
+	existing?: SkylineTimebox;
+	/** Source date of the clicked occurrence (used for "Skip this date" on recurring blocks). */
+	occurrenceDateIso?: string;
+	mode?: TimeboxMode;
+	date?: string;
+	startTime?: string;
+	endTime?: string;
+	timezone?: string;
+	ideaId?: string | null;
+}
+
+export class TimeboxModal extends Modal {
+	private mode: TimeboxMode;
+	private title: string;
+	private userEditedTitle: boolean;
+	private date: string;
+	private startTime: string;
+	private endTime: string;
+	private timezone: string;
+	private repeatDays: Set<WeekdayKey>;
+	private ideaId: string;
+	private projectRules: Map<string, ProjectHourRuleState>;
+	private notes = "";
+
+	private titleInputEl: HTMLInputElement | null = null;
+	private modeSectionEl: HTMLElement | null = null;
+
+	constructor(
+		app: App,
+		private readonly vaultService: VaultService,
+		private readonly settings: SkylineSettings,
+		private readonly projects: SkylineProject[],
+		private readonly ideas: SkylineIdea[],
+		private readonly defaults: TimeboxModalDefaults,
+		private readonly onSuccess: () => void
+	) {
+		super(app);
+
+		const existing = defaults.existing;
+		const defaultTz = resolveEffectiveTimezone(settings.defaultTimezone);
+
+		this.mode = existing?.mode ?? defaults.mode ?? "idea";
+		this.timezone = existing?.timezone || defaults.timezone || defaultTz;
+		this.date =
+			existing?.date ??
+			defaults.date ??
+			todayIsoInTimezone(this.timezone);
+		this.startTime = existing?.startTime ?? defaults.startTime ?? "09:00";
+		this.endTime = existing?.endTime ?? defaults.endTime ?? "10:00";
+		this.repeatDays = new Set<WeekdayKey>(existing?.repeatDays ?? []);
+		this.ideaId = existing?.ideaId ?? defaults.ideaId ?? "";
+
+		this.projectRules = new Map<string, ProjectHourRuleState>();
+		if (existing) {
+			for (const id of existing.includedProjects) {
+				this.projectRules.set(id, "include");
+			}
+			for (const id of existing.excludedProjects) {
+				if (!this.projectRules.has(id)) {
+					this.projectRules.set(id, "exclude");
+				}
+			}
+		}
+
+		this.title = existing?.title ?? this.computeDefaultTitle();
+		this.userEditedTitle = Boolean(existing);
+	}
+
+	private computeDefaultTitle(): string {
+		if (this.mode === "idea") {
+			const idea = this.ideas.find((i) => i.id === this.ideaId);
+			return idea ? idea.title : "Focus session";
+		}
+		if (this.mode === "projects") {
+			return "Project hours";
+		}
+		return "Play time";
+	}
+
+	private syncAutoTitle(): void {
+		if (this.userEditedTitle) return;
+		this.title = this.computeDefaultTitle();
+		if (this.titleInputEl) {
+			this.titleInputEl.value = this.title;
+		}
+	}
+
+	onOpen(): void {
+		const { contentEl } = this;
+		contentEl.empty();
+		this.modalEl.addClass("skyline-timebox-modal");
+
+		const isEdit = Boolean(this.defaults.existing);
+		contentEl.createEl("h2", {
+			text: isEdit ? "Edit time-box" : "New time-box",
+		});
+
+		// Mode switcher
+		const modeWrap = contentEl.createDiv({ cls: "skyline-tb-mode-bar" });
+		const modes: Array<{ key: TimeboxMode; label: string }> = [
+			{ key: "idea", label: "Idea focus" },
+			{ key: "projects", label: "Project hours" },
+			{ key: "play", label: "Play" },
+		];
+		const modeButtons: HTMLButtonElement[] = [];
+		for (const item of modes) {
+			const btn = modeWrap.createEl("button", {
+				text: item.label,
+				cls: `skyline-tb-mode-btn ${this.mode === item.key ? "is-active" : ""}`,
+				attr: { type: "button" },
+			});
+			btn.addEventListener("click", () => {
+				this.mode = item.key;
+				for (const b of modeButtons) b.removeClass("is-active");
+				btn.addClass("is-active");
+				this.syncAutoTitle();
+				this.renderModeSection();
+			});
+			modeButtons.push(btn);
+		}
+
+		// Title
+		new Setting(contentEl).setName("Title").addText((text) => {
+			this.titleInputEl = text.inputEl;
+			text
+				.setPlaceholder("Session or schedule name...")
+				.setValue(this.title)
+				.onChange((val) => {
+					this.title = val;
+					this.userEditedTitle = val.trim().length > 0;
+				});
+		});
+
+		// Date & Time row
+		const timingGrid = contentEl.createDiv({ cls: "skyline-tb-timing-grid" });
+
+		const dateField = timingGrid.createDiv({ cls: "skyline-tb-field" });
+		dateField.createEl("label", { text: "Date" });
+		const dateInput = dateField.createEl("input", {
+			type: "date",
+			value: this.date,
+		});
+		dateInput.addEventListener("change", () => {
+			this.date = dateInput.value;
+		});
+
+		const startField = timingGrid.createDiv({ cls: "skyline-tb-field" });
+		startField.createEl("label", { text: "Start" });
+		const startInput = startField.createEl("input", {
+			type: "time",
+			value: this.startTime,
+		});
+		startInput.addEventListener("change", () => {
+			if (startInput.value) this.startTime = startInput.value;
+		});
+
+		const endField = timingGrid.createDiv({ cls: "skyline-tb-field" });
+		endField.createEl("label", { text: "End" });
+		const endInput = endField.createEl("input", {
+			type: "time",
+			value: this.endTime,
+		});
+		endInput.addEventListener("change", () => {
+			if (endInput.value) this.endTime = endInput.value;
+		});
+
+		// Timezone selector
+		const defaultTz = resolveEffectiveTimezone(this.settings.defaultTimezone);
+		const allZones = getAvailableTimezones([defaultTz, this.timezone]);
+
+		new Setting(contentEl)
+			.setName("Timezone")
+			.setDesc(
+				`Converted automatically to your default view timezone (${defaultTz}) on the Calendar.`
+			)
+			.addDropdown((dd) => {
+				dd.addOption(defaultTz, `${defaultTz} (Default)`);
+				for (const tz of allZones) {
+					if (tz === defaultTz) continue;
+					dd.addOption(tz, tz);
+				}
+				dd.setValue(this.timezone);
+				dd.onChange((val) => {
+					this.timezone = val;
+				});
+			});
+
+		// Repeat weekdays
+		const repeatWrap = contentEl.createDiv({ cls: "skyline-tb-repeat-wrap" });
+		const repeatHeader = repeatWrap.createDiv({ cls: "skyline-tb-repeat-header" });
+		repeatHeader.createEl("span", {
+			text: "Repeat weekly (optional)",
+			cls: "skyline-tb-repeat-label",
+		});
+		const presets = repeatHeader.createDiv({ cls: "skyline-tb-repeat-presets" });
+
+		const dayBtns = new Map<WeekdayKey, HTMLButtonElement>();
+		const syncDayButtons = (): void => {
+			for (const [day, btn] of dayBtns.entries()) {
+				btn.toggleClass("is-active", this.repeatDays.has(day));
+			}
+		};
+
+		const makePreset = (label: string, days: WeekdayKey[]): void => {
+			const b = presets.createEl("button", {
+				text: label,
+				cls: "skyline-btn-ghost skyline-tb-preset-btn",
+				attr: { type: "button" },
+			});
+			b.addEventListener("click", () => {
+				this.repeatDays = new Set(days);
+				syncDayButtons();
+			});
+		};
+		makePreset("Mon-Fri", ["mon", "tue", "wed", "thu", "fri"]);
+		makePreset("Sat-Sun", ["sat", "sun"]);
+		makePreset("Once", []);
+
+		const dayRow = repeatWrap.createDiv({ cls: "skyline-tb-days-row" });
+		for (const day of WEEKDAY_KEYS) {
+			const btn = dayRow.createEl("button", {
+				text: WEEKDAY_LABELS[day],
+				cls: `skyline-tb-day-pill ${this.repeatDays.has(day) ? "is-active" : ""}`,
+				attr: { type: "button" },
+			});
+			btn.addEventListener("click", () => {
+				if (this.repeatDays.has(day)) {
+					this.repeatDays.delete(day);
+				} else {
+					this.repeatDays.add(day);
+				}
+				syncDayButtons();
+			});
+			dayBtns.set(day, btn);
+		}
+
+		// Mode-specific configuration container
+		this.modeSectionEl = contentEl.createDiv({ cls: "skyline-tb-mode-section" });
+		this.renderModeSection();
+
+		if (!isEdit) {
+			new Setting(contentEl).setName("Session notes").addTextArea((area) => {
+				area.inputEl.rows = 2;
+				area
+					.setPlaceholder("Optional notes...")
+					.setValue(this.notes)
+					.onChange((val) => {
+						this.notes = val;
+					});
+			});
+		}
+
+		// Footer buttons
+		const footer = contentEl.createDiv({ cls: "skyline-modal-actions skyline-tb-footer" });
+		const leftActions = footer.createDiv({ cls: "skyline-tb-footer-left" });
+		const rightActions = footer.createDiv({ cls: "skyline-tb-footer-right" });
+
+		if (isEdit && this.defaults.existing) {
+			const existing = this.defaults.existing;
+			if (existing.repeatDays.length > 0 && this.defaults.occurrenceDateIso) {
+				const skipBtn = leftActions.createEl("button", {
+					text: `Skip ${this.defaults.occurrenceDateIso}`,
+					attr: { type: "button" },
+				});
+				skipBtn.addEventListener("click", () => {
+					void this.handleSkipOccurrence(existing, this.defaults.occurrenceDateIso!);
+				});
+			}
+
+			const delBtn = leftActions.createEl("button", {
+				text: existing.repeatDays.length > 0 ? "Delete series" : "Delete",
+				cls: "mod-warning",
+				attr: { type: "button" },
+			});
+			delBtn.addEventListener("click", () => {
+				void this.handleDelete(existing);
+			});
+		}
+
+		const cancelBtn = rightActions.createEl("button", {
+			text: "Cancel",
+			attr: { type: "button" },
+		});
+		cancelBtn.addEventListener("click", () => this.close());
+
+		const saveBtn = rightActions.createEl("button", {
+			text: isEdit ? "Save changes" : "Create time-box",
+			cls: "mod-cta",
+			attr: { type: "button" },
+		});
+		saveBtn.addEventListener("click", () => {
+			void this.handleSubmit();
+		});
+	}
+
+	private renderModeSection(): void {
+		const container = this.modeSectionEl;
+		if (!container) return;
+		container.empty();
+
+		if (this.mode === "idea") {
+			const projectById = new Map(this.projects.map((p) => [p.id, p]));
+			new Setting(container)
+				.setName("Idea")
+				.setDesc(
+					"One idea per time-box. While active, Priorities focuses on this idea and all its linked tasks."
+				)
+				.addDropdown((dd) => {
+					dd.addOption("", "Select an idea...");
+					const sortedIdeas = [...this.ideas].sort((a, b) =>
+						a.title.localeCompare(b.title)
+					);
+					for (const idea of sortedIdeas) {
+						const proj = idea.projectId ? projectById.get(idea.projectId) : null;
+						const label = proj ? `${proj.title} / ${idea.title}` : idea.title;
+						dd.addOption(idea.id, label);
+					}
+					dd.setValue(this.ideaId);
+					dd.onChange((val) => {
+						this.ideaId = val;
+						this.syncAutoTitle();
+					});
+				});
+			return;
+		}
+
+		if (this.mode === "projects") {
+			container.createEl("div", {
+				text: "Project hours rules",
+				cls: "skyline-tb-rules-heading",
+			});
+			container.createEl("p", {
+				text: "Set each project to Neither (default), Include, or Exclude. If any project is Included, only Included projects appear in Priorities and Ideas during these hours. If only Exclusions are set, everything except Excluded projects appears.",
+				cls: "skyline-tb-rules-desc",
+			});
+
+			const list = container.createDiv({ cls: "skyline-tb-rules-list" });
+			const entries: Array<{ key: string; label: string }> = [
+				...this.projects
+					.filter((p) => p.status === "active")
+					.map((p) => ({ key: p.id, label: p.title })),
+				{ key: UNASSIGNED_ROW_KEY, label: `${UNASSIGNED_LABEL} & standalone tasks` },
+			];
+
+			for (const entry of entries) {
+				const row = list.createDiv({ cls: "skyline-tb-rule-row" });
+				row.createSpan({ text: entry.label, cls: "skyline-tb-rule-name" });
+				const seg = row.createDiv({ cls: "skyline-tb-rule-seg" });
+
+				const states: Array<{ value: ProjectHourRuleState; label: string }> = [
+					{ value: "neither", label: "Neither" },
+					{ value: "include", label: "Include" },
+					{ value: "exclude", label: "Exclude" },
+				];
+				const current = this.projectRules.get(entry.key) ?? "neither";
+				const segBtns: HTMLButtonElement[] = [];
+
+				for (const st of states) {
+					const btn = seg.createEl("button", {
+						text: st.label,
+						cls: `skyline-tb-rule-btn is-${st.value} ${current === st.value ? "is-active" : ""}`,
+						attr: { type: "button" },
+					});
+					btn.addEventListener("click", () => {
+						if (st.value === "neither") {
+							this.projectRules.delete(entry.key);
+						} else {
+							this.projectRules.set(entry.key, st.value);
+						}
+						for (const b of segBtns) b.removeClass("is-active");
+						btn.addClass("is-active");
+					});
+					segBtns.push(btn);
+				}
+			}
+			return;
+		}
+
+		// Play mode
+		container.createEl("p", {
+			text: "Leave this free-time slot open now. Click Pick idea on the Calendar when you are ready, and Skyline will help you choose an eligible idea. For recurring Play blocks, picking an idea assigns it only to that single day.",
+			cls: "skyline-tb-rules-desc",
+		});
+	}
+
+	private async handleSkipOccurrence(
+		existing: SkylineTimebox,
+		sourceDateIso: string
+	): Promise<void> {
+		try {
+			await this.vaultService.skipTimeboxDate(existing, sourceDateIso);
+			new Notice(`Skipped ${sourceDateIso} for "${existing.title}".`);
+			this.close();
+			this.onSuccess();
+		} catch (err) {
+			new Notice(err instanceof Error ? err.message : String(err));
+		}
+	}
+
+	private async handleDelete(existing: SkylineTimebox): Promise<void> {
+		try {
+			await this.vaultService.deleteTimebox(existing);
+			this.close();
+			this.onSuccess();
+		} catch (err) {
+			new Notice(err instanceof Error ? err.message : String(err));
+		}
+	}
+
+	private async handleSubmit(): Promise<void> {
+		const startMins = parseTimeToMinutes(this.startTime);
+		const endMins = parseTimeToMinutes(this.endTime);
+		if (startMins === null || endMins === null) {
+			new Notice("Please enter valid start and end times (HH:mm).");
+			return;
+		}
+		if (startMins === endMins) {
+			new Notice("Start and end times cannot be the same.");
+			return;
+		}
+		if (this.repeatDays.size === 0 && !this.date.trim()) {
+			new Notice("Please choose a date or select recurring weekdays.");
+			return;
+		}
+		if (this.mode === "idea" && !this.ideaId) {
+			new Notice("Please select an idea to focus on.");
+			return;
+		}
+
+		const includedProjects: string[] = [];
+		const excludedProjects: string[] = [];
+		if (this.mode === "projects") {
+			for (const [key, state] of this.projectRules.entries()) {
+				if (state === "include") includedProjects.push(key);
+				else if (state === "exclude") excludedProjects.push(key);
+			}
+			if (includedProjects.length === 0 && excludedProjects.length === 0) {
+				new Notice("Include or exclude at least one project for Project hours.");
+				return;
+			}
+		}
+
+		const repeatDays = WEEKDAY_KEYS.filter((d) => this.repeatDays.has(d));
+		const cleanTitle = this.title.trim() || this.computeDefaultTitle();
+
+		try {
+			if (this.defaults.existing) {
+				await this.vaultService.updateTimebox(this.defaults.existing, {
+					title: cleanTitle,
+					mode: this.mode,
+					date: this.date.trim() || null,
+					startTime: this.startTime,
+					endTime: this.endTime,
+					timezone: this.timezone,
+					repeatDays,
+					ideaId: this.mode === "idea" ? this.ideaId : null,
+					includedProjects,
+					excludedProjects,
+				});
+				new Notice(`Updated time-box "${cleanTitle}".`);
+			} else {
+				await this.vaultService.createTimebox({
+					title: cleanTitle,
+					mode: this.mode,
+					date: this.date.trim() || null,
+					startTime: this.startTime,
+					endTime: this.endTime,
+					timezone: this.timezone,
+					repeatDays,
+					ideaId: this.mode === "idea" ? this.ideaId : null,
+					includedProjects,
+					excludedProjects,
+					notes: this.notes,
+				});
+				new Notice(`Created time-box "${cleanTitle}".`);
+			}
+			this.close();
+			this.onSuccess();
+		} catch (err) {
+			new Notice(err instanceof Error ? err.message : String(err));
+		}
+	}
+}

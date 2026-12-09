@@ -9,6 +9,7 @@ import {
 	setIcon,
 } from "obsidian";
 import { addDaysIso, buildWorkspaceModel, groupCollapseKey } from "./boardBuilder";
+import { CALENDAR_HOUR_HEIGHT_PX, renderCalendarView } from "./calendarRenderer";
 import { SKYLINE_ICON_ID } from "./icon";
 import {
 	EditTaskModal,
@@ -19,11 +20,15 @@ import {
 	TextPromptModal,
 } from "./modals";
 import { normalizeFolderPath } from "./parser";
+import { PlayPickerModal } from "./playPickerModal";
 import { getProjectWorkflowColumns, getVisibleWorkflowColumns } from "./projectColumns";
+import { TimeboxModal } from "./timeboxModal";
+import { getZonedParts, resolveEffectiveTimezone, todayIsoInTimezone } from "./timezone";
 import {
 	ActiveViewMode,
 	BoardCell,
 	BoardRow,
+	CalendarSubView,
 	GroupTreeNode,
 	NEEDS_ATTENTION_COLUMN,
 	Priority,
@@ -32,6 +37,7 @@ import {
 	SkylineProject,
 	SkylineWorkspaceModel,
 	TaskStatus,
+	TimeboxFilterOverride,
 	UNASSIGNED_LABEL,
 } from "./types";
 import { todayIsoDate } from "./vaultService";
@@ -43,6 +49,10 @@ type MobileSurface = "projects" | "swimlane";
 
 export class SkylineView extends ItemView {
 	private activeView: ActiveViewMode;
+	private calendarSubView: CalendarSubView;
+	private calendarAnchorDateIso: string;
+	private hasScrolledCalendarOnce = false;
+	private timeboxOverride: TimeboxFilterOverride = "auto";
 	private searchQuery = "";
 	/** Focused row key (e.g. "project:proj_123" or "unassigned"), or null for full overview */
 	private focusedRowKey: string | null = null;
@@ -68,6 +78,10 @@ export class SkylineView extends ItemView {
 	) {
 		super(leaf);
 		this.activeView = this.plugin.settings.defaultView;
+		this.calendarSubView = Platform.isMobile ? "day" : this.plugin.settings.calendarSubView;
+		this.calendarAnchorDateIso = todayIsoInTimezone(
+			resolveEffectiveTimezone(this.plugin.settings.defaultTimezone)
+		);
 	}
 
 	getViewType(): string {
@@ -86,6 +100,15 @@ export class SkylineView extends ItemView {
 		this.activeView = mode;
 		if (mode === "priorities") {
 			this.focusedRowKey = null;
+		}
+		this.render();
+	}
+
+	private setCalendarSubView(nextSubView: CalendarSubView): void {
+		this.calendarSubView = nextSubView;
+		if (!Platform.isMobile) {
+			this.plugin.settings.calendarSubView = nextSubView;
+			void this.plugin.saveSettingsWithoutRefresh();
 		}
 		this.render();
 	}
@@ -109,6 +132,8 @@ export class SkylineView extends ItemView {
 		this.registerEvent(
 			this.app.vault.on("rename", () => this.scheduleRefresh())
 		);
+		// Refresh every minute so live Project Hours and active time-box focus stay current.
+		this.registerInterval(window.setInterval(() => this.render(), 60_000));
 
 		this.render();
 	}
@@ -157,6 +182,7 @@ export class SkylineView extends ItemView {
 		const selectionEnd = wasSearchFocused ? activeEl.selectionEnd : null;
 
 		const snapshot = this.plugin.vaultService.collectSnapshot();
+		const nowUtcMs = Date.now();
 		const todayIso = todayIsoDate();
 		const workspace = buildWorkspaceModel(
 			snapshot.entries,
@@ -165,6 +191,8 @@ export class SkylineView extends ItemView {
 			{
 				searchQuery: this.searchQuery,
 				todayIso,
+				nowUtcMs,
+				timeboxOverride: this.timeboxOverride,
 			}
 		);
 
@@ -189,13 +217,90 @@ export class SkylineView extends ItemView {
 
 		this.renderToolbar(container, workspace);
 
+		if (this.activeView !== "calendar") {
+			this.renderLiveTimeboxBanner(container, workspace);
+		}
+
 		if (this.activeView === "priorities") {
 			this.renderPrioritiesView(container, workspace, todayIso, currentGen);
+		} else if (this.activeView === "calendar") {
+			this.boardScrollEl = renderCalendarView({
+				container,
+				workspace,
+				settings: this.plugin.settings,
+				subView: this.calendarSubView,
+				anchorDateIso: this.calendarAnchorDateIso,
+				nowUtcMs,
+				callbacks: {
+					onChangeSubView: (nextSub) => {
+						this.setCalendarSubView(nextSub);
+					},
+					onNavigateAnchorDate: (nextDate) => {
+						this.calendarAnchorDateIso = nextDate;
+						this.render();
+					},
+					onOpenDay: (nextDate) => {
+						this.calendarAnchorDateIso = nextDate;
+						this.setCalendarSubView("day");
+					},
+					onOpenMonth: (nextDate) => {
+						this.calendarAnchorDateIso = nextDate;
+						this.setCalendarSubView("month");
+					},
+					onOpenCreateModal: (prefill) => {
+						new TimeboxModal(
+							this.app,
+							this.plugin.vaultService,
+							this.plugin.settings,
+							workspace.projects,
+							workspace.allIdeas,
+							prefill,
+							() => this.render()
+						).open();
+					},
+					onOpenEditModal: (timebox, occurrenceDateIso) => {
+						new TimeboxModal(
+							this.app,
+							this.plugin.vaultService,
+							this.plugin.settings,
+							workspace.projects,
+							workspace.allIdeas,
+							{ existing: timebox, occurrenceDateIso },
+							() => this.render()
+						).open();
+					},
+					onOpenPlayPicker: (occurrence) => {
+						new PlayPickerModal(
+							this.app,
+							this.plugin.vaultService,
+							this.plugin.settings,
+							workspace.allIdeas,
+							workspace.projects,
+							workspace.timeboxes,
+							occurrence,
+							() => this.render()
+						).open();
+					},
+					onOpenIdeaNote: (ideaPath) => {
+						void this.plugin.vaultService.openItem(ideaPath);
+					},
+				},
+			});
+
+			if (!this.hasScrolledCalendarOnce && this.boardScrollEl) {
+				this.hasScrolledCalendarOnce = true;
+				if (this.calendarSubView === "day" || this.calendarSubView === "week") {
+					const viewTz = resolveEffectiveTimezone(this.plugin.settings.defaultTimezone);
+					const nowParts = getZonedParts(nowUtcMs, viewTz);
+					const targetHour = Math.max(0, Math.min(18, nowParts.hour - 1));
+					this.boardScrollEl.scrollTop = targetHour * CALENDAR_HOUR_HEIGHT_PX;
+				}
+			}
 		} else {
 			this.renderIdeasSurface(container, workspace, currentGen);
 		}
 
-		if (this.boardScrollEl) {
+		if (this.boardScrollEl && (this.activeView !== "calendar" || prevScrollTop > 0)) {
 			this.boardScrollEl.scrollTop = prevScrollTop;
 			this.boardScrollEl.scrollLeft = prevScrollLeft;
 		}
@@ -220,7 +325,7 @@ export class SkylineView extends ItemView {
 
 		card.createEl("h2", { text: "Welcome to Skyline", cls: "skyline-onboarding-title" });
 		card.createEl("p", {
-			text: "Focus on due-soon tasks alongside active ideas in the Priorities view, and manage every project and workflow stage in the Ideas matrix. Everything is stored as plain Markdown notes.",
+			text: "Focus on due-soon tasks alongside active ideas in Priorities, and manage every project and workflow stage in the Ideas matrix. Everything is stored as plain Markdown notes.",
 			cls: "skyline-onboarding-desc",
 		});
 
@@ -310,11 +415,15 @@ export class SkylineView extends ItemView {
 			const countVal =
 				this.activeView === "priorities"
 					? workspace.priorities.totalActiveTasks
-					: model.totalItems;
+					: this.activeView === "calendar"
+						? workspace.timeboxes.length
+						: model.totalItems;
 			const countTitle =
 				this.activeView === "priorities"
 					? `${countVal} active tasks`
-					: `${countVal} ideas`;
+					: this.activeView === "calendar"
+						? `${countVal} time-boxes`
+						: `${countVal} ideas`;
 			left.createSpan({
 				text: String(countVal),
 				cls: "skyline-count-pill",
@@ -368,7 +477,7 @@ export class SkylineView extends ItemView {
 			attr: { "aria-pressed": this.activeView === "priorities" ? "true" : "false" },
 		});
 		prioTab.createSpan({ cls: "skyline-view-tab-dot" });
-		prioTab.createSpan({ text: "Priorities view" });
+		prioTab.createSpan({ text: "Priorities" });
 		prioTab.addEventListener("click", () => {
 			if (this.activeView !== "priorities") {
 				this.setActiveView("priorities");
@@ -381,65 +490,80 @@ export class SkylineView extends ItemView {
 		});
 		const bulbSpan = ideasTab.createSpan({ cls: "skyline-btn-icon" });
 		setIcon(bulbSpan, "lightbulb");
-		ideasTab.createSpan({ text: "Ideas view" });
+		ideasTab.createSpan({ text: "Ideas" });
 		ideasTab.addEventListener("click", () => {
 			if (this.activeView !== "ideas") {
 				this.setActiveView("ideas");
 			}
 		});
 
+		const calTab = viewSwitcher.createEl("button", {
+			cls: `skyline-view-tab ${this.activeView === "calendar" ? "is-active" : ""}`,
+			attr: { "aria-pressed": this.activeView === "calendar" ? "true" : "false" },
+		});
+		const calSpan = calTab.createSpan({ cls: "skyline-btn-icon" });
+		setIcon(calSpan, "calendar");
+		calTab.createSpan({ text: "Calendar" });
+		calTab.addEventListener("click", () => {
+			if (this.activeView !== "calendar") {
+				this.setActiveView("calendar");
+			}
+		});
+
 		// Right controls
 		const right = toolbar.createDiv({ cls: "skyline-toolbar-right" });
 
-		const searchWrap = right.createDiv({ cls: "skyline-search-wrap" });
-		const searchIcon = searchWrap.createSpan({ cls: "skyline-search-icon" });
-		setIcon(searchIcon, "search");
-		const searchInput = searchWrap.createEl("input", {
-			type: "text",
-			placeholder: "Filter...",
-			value: this.searchQuery,
-			cls: "skyline-search-input",
-		});
-		searchInput.addEventListener("input", () => {
-			this.searchQuery = searchInput.value;
-			this.render();
-		});
-		if (this.searchQuery.length > 0) {
-			const clearBtn = searchWrap.createEl("button", {
-				cls: "clickable-icon skyline-search-clear",
-				attr: { "aria-label": "Clear filter" },
+		if (this.activeView !== "calendar") {
+			const searchWrap = right.createDiv({ cls: "skyline-search-wrap" });
+			const searchIcon = searchWrap.createSpan({ cls: "skyline-search-icon" });
+			setIcon(searchIcon, "search");
+			const searchInput = searchWrap.createEl("input", {
+				type: "text",
+				placeholder: "Filter...",
+				value: this.searchQuery,
+				cls: "skyline-search-input",
 			});
-			setIcon(clearBtn, "x");
-			clearBtn.addEventListener("click", () => {
-				this.searchQuery = "";
+			searchInput.addEventListener("input", () => {
+				this.searchQuery = searchInput.value;
 				this.render();
+			});
+			if (this.searchQuery.length > 0) {
+				const clearBtn = searchWrap.createEl("button", {
+					cls: "clickable-icon skyline-search-clear",
+					attr: { "aria-label": "Clear filter" },
+				});
+				setIcon(clearBtn, "x");
+				clearBtn.addEventListener("click", () => {
+					this.searchQuery = "";
+					this.render();
+				});
+			}
+
+			// Toggle: Note content on Idea cards
+			const showContent = this.plugin.settings.showNoteContent;
+			const contentToggleBtn = right.createEl("button", {
+				cls: `skyline-btn-subtle skyline-content-toggle ${showContent ? "is-active" : ""}`,
+				attr: {
+					"aria-pressed": showContent ? "true" : "false",
+					title: showContent
+						? "Showing note content on cards: click to show only title and properties"
+						: "Showing title and properties: click to also show note content",
+				},
+			});
+			const contentIcon = contentToggleBtn.createSpan({ cls: "skyline-btn-icon" });
+			setIcon(contentIcon, showContent ? "book-open" : "file-text");
+			contentToggleBtn.createSpan({
+				text: showContent ? "Content: On" : "Content: Off",
+				cls: "skyline-btn-label",
+			});
+			contentToggleBtn.addEventListener("click", () => {
+				void (async () => {
+					this.plugin.settings.showNoteContent = !this.plugin.settings.showNoteContent;
+					await this.plugin.saveSettingsWithoutRefresh();
+					this.render();
+				})();
 			});
 		}
-
-		// Toggle: Note content on Idea cards
-		const showContent = this.plugin.settings.showNoteContent;
-		const contentToggleBtn = right.createEl("button", {
-			cls: `skyline-btn-subtle skyline-content-toggle ${showContent ? "is-active" : ""}`,
-			attr: {
-				"aria-pressed": showContent ? "true" : "false",
-				title: showContent
-					? "Showing note content on cards: click to show only title and properties"
-					: "Showing title and properties: click to also show note content",
-			},
-		});
-		const contentIcon = contentToggleBtn.createSpan({ cls: "skyline-btn-icon" });
-		setIcon(contentIcon, showContent ? "book-open" : "file-text");
-		contentToggleBtn.createSpan({
-			text: showContent ? "Content: On" : "Content: Off",
-			cls: "skyline-btn-label",
-		});
-		contentToggleBtn.addEventListener("click", () => {
-			void (async () => {
-				this.plugin.settings.showNoteContent = !this.plugin.settings.showNoteContent;
-				await this.plugin.saveSettingsWithoutRefresh();
-				this.render();
-			})();
-		});
 
 		if (
 			this.activeView === "ideas" &&
@@ -549,6 +673,111 @@ export class SkylineView extends ItemView {
 	/* =========================================================================
 	   Page 1: Priorities View (Split Tasks + Active Ideas)
 	   ========================================================================= */
+
+	private renderLiveTimeboxBanner(
+		container: HTMLElement,
+		workspace: SkylineWorkspaceModel
+	): void {
+		const state = workspace.activeTimeboxState;
+		const ideaById = new Map(workspace.allIdeas.map((i) => [i.id, i]));
+		const activeIdeas = state.activeIdeaIds
+			.map((id) => ideaById.get(id))
+			.filter((i): i is SkylineIdea => Boolean(i));
+		const hasActiveIdea = activeIdeas.length > 0;
+		const hasProjectHours = state.projectHours.isActive;
+		const activePlay = state.activePlayOccurrences[0] ?? null;
+
+		if (!hasActiveIdea && !hasProjectHours && !activePlay) {
+			return;
+		}
+
+		const banner = container.createDiv({ cls: "skyline-tb-banner" });
+		const left = banner.createDiv({ cls: "skyline-tb-banner-left" });
+		const icon = left.createSpan({ cls: "skyline-btn-icon" });
+		setIcon(icon, hasActiveIdea ? "target" : activePlay ? "sparkles" : "clock");
+
+		const parts: string[] = [];
+		if (hasActiveIdea) {
+			const names = activeIdeas.map((i) => i.title).join(", ");
+			parts.push(
+				this.timeboxOverride === "auto"
+					? `Time-box focus: ${names}`
+					: `Active time-box: ${names} (expanded)`
+			);
+		} else if (hasProjectHours) {
+			const ruleNames = state.projectHours.activeOccurrences
+				.map((o) => o.timebox.title)
+				.join(", ");
+			parts.push(
+				this.timeboxOverride === "all"
+					? `Project hours (${ruleNames}): showing all`
+					: `Project hours active: ${ruleNames}`
+			);
+		}
+		if (activePlay) {
+			parts.push(`Play time active: ${activePlay.timebox.title}`);
+		}
+		left.createSpan({ text: parts.join(" | "), cls: "skyline-tb-banner-text" });
+
+		const actions = banner.createDiv({ cls: "skyline-tb-banner-actions" });
+
+		if (activePlay) {
+			const pickBtn = actions.createEl("button", {
+				text: "Pick an idea",
+				cls: "skyline-btn-primary skyline-tb-banner-btn",
+				attr: { type: "button" },
+			});
+			pickBtn.addEventListener("click", () => {
+				new PlayPickerModal(
+					this.app,
+					this.plugin.vaultService,
+					this.plugin.settings,
+					workspace.allIdeas,
+					workspace.projects,
+					workspace.timeboxes,
+					activePlay,
+					() => this.render()
+				).open();
+			});
+		}
+
+		if (hasActiveIdea) {
+			if (this.timeboxOverride === "auto") {
+				const expandBtn = actions.createEl("button", {
+					text: hasProjectHours ? "Allowed projects" : "Show all",
+					cls: "skyline-btn-subtle skyline-tb-banner-btn",
+					attr: { type: "button" },
+				});
+				expandBtn.addEventListener("click", () => {
+					this.timeboxOverride = hasProjectHours ? "allowed" : "all";
+					this.render();
+				});
+			} else {
+				const focusBtn = actions.createEl("button", {
+					text: "Return to focus",
+					cls: "skyline-btn-subtle skyline-tb-banner-btn",
+					attr: { type: "button" },
+				});
+				focusBtn.addEventListener("click", () => {
+					this.timeboxOverride = "auto";
+					this.render();
+				});
+			}
+		}
+
+		if (hasProjectHours) {
+			const isShowingAll = this.timeboxOverride === "all";
+			const toggleBtn = actions.createEl("button", {
+				text: isShowingAll ? "Apply project hours" : "Show all",
+				cls: "skyline-btn-subtle skyline-tb-banner-btn",
+				attr: { type: "button" },
+			});
+			toggleBtn.addEventListener("click", () => {
+				this.timeboxOverride = isShowingAll ? "auto" : "all";
+				this.render();
+			});
+		}
+	}
 
 	private renderPrioritiesView(
 		container: HTMLElement,
@@ -934,11 +1163,11 @@ export class SkylineView extends ItemView {
 			setIcon(iconEl, "pin");
 			empty.createEl("h3", { text: "No notes in Priorities" });
 			empty.createEl("p", {
-				text: "Choose a note from the dropdown above, or right-click any card in the Ideas view and select Send to Priorities.",
+				text: "Choose a note from the dropdown above, or right-click any card in Ideas and select Send to Priorities.",
 			});
 			const btns = empty.createDiv({ cls: "skyline-empty-actions" });
 			const openIdeasBtn = btns.createEl("button", {
-				text: "Open Ideas view",
+				text: "Open Ideas",
 				cls: "mod-cta",
 			});
 			openIdeasBtn.addEventListener("click", () => this.setActiveView("ideas"));
@@ -2139,6 +2368,31 @@ export class SkylineView extends ItemView {
 						idea,
 						!idea.inPriorities
 					);
+				});
+		});
+
+		menu.addItem((mi) => {
+			mi.setTitle("Time-box idea...")
+				.setIcon("calendar-plus")
+				.onClick(() => {
+					const viewTz = resolveEffectiveTimezone(this.plugin.settings.defaultTimezone);
+					const nowParts = getZonedParts(Date.now(), viewTz);
+					const startHour = Math.min(22, Math.max(8, nowParts.hour));
+					new TimeboxModal(
+						this.app,
+						this.plugin.vaultService,
+						this.plugin.settings,
+						workspace.projects,
+						workspace.allIdeas,
+						{
+							mode: "idea",
+							ideaId: idea.id,
+							date: nowParts.dateIso,
+							startTime: `${String(startHour).padStart(2, "0")}:00`,
+							endTime: `${String(startHour + 1).padStart(2, "0")}:00`,
+						},
+						() => this.render()
+					).open();
 				});
 		});
 

@@ -1,4 +1,4 @@
-export type EntityIdPrefix = "proj" | "idea" | "task";
+export type EntityIdPrefix = "proj" | "idea" | "task" | "tb";
 
 const ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
 const ID_LENGTH = 8;

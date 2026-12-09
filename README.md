@@ -28,6 +28,7 @@ Skyline combines both while keeping your vault 100% plain Markdown—no propriet
 | **Project (row)** | A top-level folder directly under your configured **Root folder** (default `Skyline/`). An optional Project note stores its outcome and active or archived state. |
 | **Idea (card)** | A Markdown note in a Project, group, or directly in the root. Its `status` selects a workflow column. Plain notes without frontmatter are supported. |
 | **Task** | A Markdown note in the reserved **Tasks folder** (default `Skyline/Tasks/`). A Task can link to an Idea with `idea_id`. |
+| **TimeBox** | A Markdown note in the reserved **Timeboxes folder** (default `Skyline/Timeboxes/`). Supports Idea Focus, Project Hours (Include/Exclude), and open Play blocks with per-block IANA timezones. |
 | **Group** | Any nested subfolder inside a Project folder (for example, `Content/YouTube/Shorts`). Shared across stages and rendered as a collapsible tree inside each cell. |
 | **Idea status (column)** | Frontmatter `status` property (`Inbox`, `Draft`, `Organised`, `Archive` by default). Individual Projects can be restricted to a subset in settings. Task statuses are separate: `todo`, `in-progress`, and `done`. |
 | **Unassigned** | Idea notes located directly inside the root folder, outside any Project folder. |
@@ -104,6 +105,7 @@ The same source is available in the repository as the [Vault structure and migra
   - On mobile, Skyline opens to a clean **Projects** overview that leads straight into Focus view, with a one-tap toggle for the full swimlane board.
 - **"Needs attention" safety net**: If you rename or remove a workflow column, existing notes with the old status are never hidden—they appear clearly in a temporary **Needs attention** column so you can reassign them.
 - **Built-in offline migration guide**: Open the complete vault structure reference from settings or the Command Palette, then copy its agent-ready migration prompt.
+- **Calendar / TimeBox view (Day, Week, Month & Year)**: Schedule Idea Focus sessions, recurring Project Hours (`Include` / `Exclude` / `Neither` per project), and open Play blocks stored as plain Markdown notes in `Skyline/Timeboxes/`. Use hourly Day and Week grids, a six-week Month schedule, or a 12-month Year overview with event markers and direct day/month navigation. Time-boxes in another timezone convert automatically to your default view timezone, live Project Hours and active Idea Focus filter Priorities and Ideas (with toolbar overrides), and the Play Picker helps you choose an eligible Idea for free time.
 - **Fast & mobile-ready**: Powered strictly by Obsidian's `MetadataCache` (zero disk reads when rendering the board) with no Node/Electron dependencies (`isDesktopOnly: false`).
 
 ---

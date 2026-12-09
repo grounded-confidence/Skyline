@@ -1,5 +1,6 @@
-import { parseIdeaNote, parseProjectNote, parseTaskNote } from "./parser";
+import { parseIdeaNote, parseProjectNote, parseTaskNote, parseTimeboxNote } from "./parser";
 import { getProjectWorkflowColumns, getVisibleWorkflowColumns } from "./projectColumns";
+import { evaluateActiveTimeboxState, isProjectKeyAllowedByFilter } from "./timeboxEngine";
 import {
 	BoardCell,
 	BoardRow,
@@ -14,7 +15,9 @@ import {
 	SkylineProject,
 	SkylineSettings,
 	SkylineTask,
+	SkylineTimebox,
 	SkylineWorkspaceModel,
+	TimeboxFilterOverride,
 	UNASSIGNED_LABEL,
 	UNASSIGNED_ROW_KEY,
 } from "./types";
@@ -275,10 +278,14 @@ export interface WorkspaceOptions {
 	searchQuery?: string;
 	/** ISO date (YYYY-MM-DD) treated as today; injectable for tests */
 	todayIso: string;
+	/** Current UTC timestamp in ms for active time-box evaluation; injectable for tests */
+	nowUtcMs?: number;
+	/** Temporary toolbar override for live time-box / Project Hours filtering */
+	timeboxOverride?: TimeboxFilterOverride;
 }
 
 /**
- * Builds the full workspace (ideas matrix and priorities model) from vault entries.
+ * Builds the full workspace (ideas matrix, priorities model, and time-boxes) from vault entries.
  */
 export function buildWorkspaceModel(
 	entries: RawNoteEntry[],
@@ -287,14 +294,22 @@ export function buildWorkspaceModel(
 	options: WorkspaceOptions
 ): SkylineWorkspaceModel {
 	const query = (options.searchQuery ?? "").trim().toLowerCase();
+	const nowUtcMs = options.nowUtcMs ?? Date.now();
+	const timeboxOverride: TimeboxFilterOverride = options.timeboxOverride ?? "auto";
 
 	const parsedProjects: SkylineProject[] = [];
 	const parsedIdeas: SkylineIdea[] = [];
 	const parsedTasks: SkylineTask[] = [];
+	const parsedTimeboxes: SkylineTimebox[] = [];
 	for (const entry of entries) {
 		const project = parseProjectNote(entry, settings);
 		if (project) {
 			parsedProjects.push(project);
+			continue;
+		}
+		const timebox = parseTimeboxNote(entry, settings);
+		if (timebox) {
+			parsedTimeboxes.push(timebox);
 			continue;
 		}
 		const idea = parseIdeaNote(entry, settings);
@@ -361,31 +376,78 @@ export function buildWorkspaceModel(
 	const ideas = query ? parsedIdeas.filter((i) => matchesIdeaSearch(i, projectById, query)) : parsedIdeas;
 	const tasks = query ? resolvedAll.filter((t) => matchesTaskSearch(t, query)) : resolvedAll;
 
-	const visibleProjects = (settings.showArchivedProjects ? projects : activeProjects).filter(
+	const activeTimeboxState = evaluateActiveTimeboxState(
+		parsedTimeboxes,
+		nowUtcMs,
+		settings.defaultTimezone,
+		timeboxOverride
+	);
+
+	// Resolve valid active Idea Focus items (only those that still exist in the vault).
+	const activeFocusedIdeaIds =
+		timeboxOverride === "auto"
+			? new Set(activeTimeboxState.activeIdeaIds.filter((id) => ideaById.has(id)))
+			: new Set<string>();
+	const isIdeaFocusActive = activeFocusedIdeaIds.size > 0;
+	const applyProjectHours =
+		timeboxOverride !== "all" && activeTimeboxState.projectHours.isActive;
+
+	let visibleProjects = (settings.showArchivedProjects ? projects : activeProjects).filter(
 		(project) => !settings.hiddenProjects.includes(project.folderName)
 	);
+	let allowUnassigned = true;
+
+	if (isIdeaFocusActive) {
+		const focusedProjectIds = new Set<string>();
+		let focusedIncludesUnassigned = false;
+		for (const id of activeFocusedIdeaIds) {
+			const focusedIdea = ideaById.get(id);
+			if (!focusedIdea) continue;
+			if (focusedIdea.projectId) {
+				focusedProjectIds.add(focusedIdea.projectId);
+			} else {
+				focusedIncludesUnassigned = true;
+			}
+		}
+		visibleProjects = visibleProjects.filter((project) => focusedProjectIds.has(project.id));
+		allowUnassigned = focusedIncludesUnassigned;
+	} else if (applyProjectHours) {
+		visibleProjects = visibleProjects.filter((project) =>
+			isProjectKeyAllowedByFilter(project.id, activeTimeboxState.projectHours)
+		);
+		allowUnassigned = isProjectKeyAllowedByFilter(null, activeTimeboxState.projectHours);
+	}
+
 	const visibleIds = new Set(visibleProjects.map((p) => p.id));
 	const visibleIdeas = ideas.filter(
 		(idea) =>
-			(idea.projectId === null || visibleIds.has(idea.projectId)) &&
+			((idea.projectId === null && allowUnassigned) ||
+				(idea.projectId !== null && visibleIds.has(idea.projectId))) &&
 			!settings.hiddenColumns.includes(idea.status)
 	);
-	const visibleTasks = tasks.filter(
-		(resolved) => resolved.project === null || visibleIds.has(resolved.project.id)
-	);
+	const visibleTasks = tasks.filter((resolved) => {
+		if (isIdeaFocusActive) {
+			return resolved.task.ideaId !== null && activeFocusedIdeaIds.has(resolved.task.ideaId);
+		}
+		if (resolved.project === null) {
+			return allowUnassigned;
+		}
+		return visibleIds.has(resolved.project.id);
+	});
 
 	const ideasBoard = buildIdeasBoard(
 		visibleProjects,
 		visibleIdeas,
 		settings,
 		folders,
-		query.length > 0
+		query.length > 0 || applyProjectHours || isIdeaFocusActive
 	);
 	const priorities = buildPriorities(
 		visibleIdeas,
 		visibleTasks,
 		settings,
-		options.todayIso
+		options.todayIso,
+		isIdeaFocusActive ? activeFocusedIdeaIds : null
 	);
 
 	return {
@@ -393,7 +455,10 @@ export function buildWorkspaceModel(
 		projects,
 		activeProjects,
 		ideas,
+		allIdeas: parsedIdeas,
 		tasks: visibleTasks,
+		timeboxes: parsedTimeboxes,
+		activeTimeboxState,
 		ideasBoard: { ...ideasBoard, rootExists: folders.rootExists },
 		priorities,
 		projectGroups: folders.projectGroups,
@@ -450,9 +515,14 @@ function buildPriorities(
 	ideas: SkylineIdea[],
 	tasks: ResolvedTask[],
 	settings: SkylineSettings,
-	todayIso: string
+	todayIso: string,
+	focusedIdeaIds: Set<string> | null = null
 ): PrioritiesModel {
-	const priorityIdeas = ideas.filter((idea) => idea.inPriorities).sort(compareIdeas);
+	const priorityIdeas = (
+		focusedIdeaIds
+			? ideas.filter((idea) => focusedIdeaIds.has(idea.id))
+			: ideas.filter((idea) => idea.inPriorities)
+	).sort(compareIdeas);
 
 	const byTask = (a: ResolvedTask, b: ResolvedTask): number =>
 		comparePriorityTasks(a.task, b.task);

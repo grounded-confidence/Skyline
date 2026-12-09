@@ -188,7 +188,7 @@ export class QuickAddIdeaModal extends Modal {
 
 		new Setting(contentEl)
 			.setName("Show in Priorities")
-			.setDesc("Pin this note to the Priorities view.")
+			.setDesc("Pin this note to Priorities.")
 			.addToggle((toggle) => {
 				toggle.setValue(this.inPriorities).onChange((val) => {
 					this.inPriorities = val;

@@ -7,6 +7,7 @@ import {
 	normaliseProjectColumnOverrides,
 } from "./projectColumns";
 import { ActiveViewMode, NEEDS_ATTENTION_COLUMN, Priority } from "./types";
+import { getAvailableTimezones, getSystemTimezone } from "./timezone";
 import { sanitizeSegment } from "./vaultService";
 
 export class SkylineSettingTab extends PluginSettingTab {
@@ -64,12 +65,47 @@ export class SkylineSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
+			.setName("Timeboxes folder")
+			.setDesc(
+				"Subfolder inside the root folder that stores Calendar time-box notes (never shown as a project row)."
+			)
+			.addText((text) =>
+				text
+					.setPlaceholder("Timeboxes")
+					.setValue(this.plugin.settings.timeboxesFolder)
+					.onChange(async (value) => {
+						this.plugin.settings.timeboxesFolder = sanitizeSegment(value) || "Timeboxes";
+						await this.plugin.saveSettings();
+					})
+			);
+
+		const systemTz = getSystemTimezone();
+		const timezones = getAvailableTimezones([this.plugin.settings.defaultTimezone]);
+		new Setting(containerEl)
+			.setName("Default timezone")
+			.setDesc(
+				"Timezone used to display the Calendar view. Events scheduled in another timezone are automatically converted to this timezone."
+			)
+			.addDropdown((dropdown) => {
+				dropdown.addOption("", `System default (${systemTz})`);
+				for (const tz of timezones) {
+					dropdown.addOption(tz, tz);
+				}
+				dropdown.setValue(this.plugin.settings.defaultTimezone);
+				dropdown.onChange(async (value) => {
+					this.plugin.settings.defaultTimezone = value;
+					await this.plugin.saveSettings();
+				});
+			});
+
+		new Setting(containerEl)
 			.setName("Default view")
 			.setDesc("View opened by default when launching Skyline.")
 			.addDropdown((dropdown) =>
 				dropdown
-					.addOption("priorities", "Priorities view (Page 1)")
-					.addOption("ideas", "Ideas view (Page 2)")
+					.addOption("priorities", "Priorities (Page 1)")
+					.addOption("ideas", "Ideas (Page 2)")
+					.addOption("calendar", "Calendar view (Page 3)")
 					.setValue(this.plugin.settings.defaultView)
 					.onChange(async (value) => {
 						this.plugin.settings.defaultView = value as ActiveViewMode;
@@ -80,7 +116,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Due soon window (days)")
 			.setDesc(
-				"Tasks due within this many days (plus overdue, high priority, and in-progress tasks) appear under Due Soon in the Priorities view."
+				"Tasks due within this many days (plus overdue, high priority, and in-progress tasks) appear under Due Soon in Priorities."
 			)
 			.addText((text) => {
 				text.inputEl.type = "number";

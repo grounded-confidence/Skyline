@@ -14,8 +14,8 @@ Existing Obsidian options split the need in two. Kanban boards give columns but 
 
 ## Goals
 
-- Two views: **Priorities view** (page 1, default) and **Ideas view** (page 2), switchable from the toolbar
-- Three related entities: Project, Idea, Task, each a plain Markdown note
+- Three views: **Priorities view** (page 1, default), **Ideas view** (page 2), and **Calendar view** (page 3), switchable from the toolbar
+- Four related entities: Project, Idea, Task, and TimeBox, each a plain Markdown note
 - Priorities view answers "what should I do now?" in one glance
 - Ideas view answers "where is everything?" in one glance
 - Optional nested groups (folders) inside a project, shown as a collapsible tree in each cell
@@ -47,6 +47,7 @@ Project  1 ---- 0..*  Idea  1 ---- 0..*  Task
 | Project | `id`, `title`, `outcome`, `status` | status is `active` or `archived`. Title is the folder and note name |
 | Idea | `id`, `title`, `notes`, `status`, `project_id` | `project_id` is nullable (Unassigned). `notes` is the Markdown body. `status` is a global workflow column. Optional: `priority`, `start`, `due`, `tags`, `estimate`, `completed` |
 | Task | `id`, `title`, `status`, `idea_id` | `idea_id` is nullable (standalone task). status is `todo`, `in-progress` or `done`. Optional: `priority`, `due`, `completed` |
+| TimeBox | `id`, `title`, `mode`, `date`, `start_time`, `end_time`, `timezone` | Stored in `Skyline/Timeboxes/`. `mode` is `idea`, `projects`, or `play`. Optional: `repeat_days`, `skipped_dates`, `idea_id`, `included_projects`, `excluded_projects` |
 
 Rule: **a task's project is derived** (`task.idea.project`) and is never stored on the task. Changing an idea's project therefore moves its tasks with it, and a standalone task has no project.
 
@@ -120,6 +121,14 @@ A matrix (wireframe 2):
 - Toolbar: "New project" and "New idea"; focus on one project; collapsible rows
 - On mobile a project list leads into a focus view with a switch to the full matrix
 
+### Calendar view (page 3)
+
+- Day and Week hourly time-grids, a six-week Month schedule, and a 12-month Year overview with event markers and direct day/month navigation, all rendered in the user's configured default timezone (blocks scheduled in another IANA timezone automatically convert to the default view timezone, including across midnight and daylight-saving shifts)
+- Unified time-box blocks with optional weekly repeat (`Mon-Fri`, `Sat-Sun`, or custom weekdays):
+  - **Idea Focus**: links one Idea (with its Tasks); while active, Priorities focuses on that Idea and its linked Tasks and Ideas view focuses on its Project
+  - **Project Hours**: sets each Project (plus Unassigned) to Neither, Include, or Exclude; while active, Priorities and Ideas filter accordingly (with a toolbar override toggle), while Calendar always shows the full schedule
+  - **Play**: open free-time slot with a Play Picker (Recommended, Neglected, High priority, Fits block, and Surprise me shuffle); assigning an Idea to a recurring Play block applies only to that single date
+
 ## Behaviour
 
 - **Quick add idea** and **quick add task**: modals, plus inline add from any Ideas cell and a plus button in the Tasks pane
@@ -146,7 +155,7 @@ A matrix (wireframe 2):
 
 ## Commands
 
-Open Skyline, Open Priorities view, Open Ideas view, New idea, New task, New project, Toggle note content on cards.
+Open Skyline, Open Priorities, Open Ideas, Open Calendar view, New idea, New task, New project, Toggle note content on cards.
 
 ## Constraints
 

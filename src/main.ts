@@ -7,6 +7,8 @@ import { resolvePathHierarchy } from "./parser";
 import { normaliseProjectColumnOverrides } from "./projectColumns";
 import { SkylineSettingTab } from "./settingsTab";
 import { SkylineView, VIEW_TYPE_SKYLINE } from "./skylineView";
+import { TimeboxModal } from "./timeboxModal";
+import { isValidTimezone } from "./timezone";
 import { ActiveViewMode, DEFAULT_SETTINGS, SkylineSettings } from "./types";
 import { todayIsoDate, VaultService } from "./vaultService";
 
@@ -41,7 +43,7 @@ export default class SkylinePlugin extends Plugin {
 
 		this.addCommand({
 			id: "open-skyline-priorities",
-			name: "Open Priorities view",
+			name: "Open Priorities",
 			callback: () => {
 				void this.activateBoardView("priorities");
 			},
@@ -49,9 +51,40 @@ export default class SkylinePlugin extends Plugin {
 
 		this.addCommand({
 			id: "open-skyline-ideas",
-			name: "Open Ideas view",
+			name: "Open Ideas",
 			callback: () => {
 				void this.activateBoardView("ideas");
+			},
+		});
+
+		this.addCommand({
+			id: "open-skyline-calendar",
+			name: "Open Calendar view",
+			callback: () => {
+				void this.activateBoardView("calendar");
+			},
+		});
+
+		this.addCommand({
+			id: "new-skyline-timebox",
+			name: "New time-box",
+			callback: () => {
+				const snapshot = this.vaultService.collectSnapshot();
+				const ws = buildWorkspaceModel(
+					snapshot.entries,
+					snapshot.folders,
+					this.settings,
+					{ todayIso: todayIsoDate() }
+				);
+				new TimeboxModal(
+					this.app,
+					this.vaultService,
+					this.settings,
+					ws.projects,
+					ws.allIdeas,
+					{},
+					() => this.refreshAllViews()
+				).open();
 			},
 		});
 
@@ -171,12 +204,13 @@ export default class SkylinePlugin extends Plugin {
 		const hierarchy = resolvePathHierarchy(
 			file.path,
 			this.settings.rootFolder,
-			this.settings.tasksFolder
+			this.settings.tasksFolder,
+			this.settings.timeboxesFolder
 		);
-		if (!hierarchy || hierarchy.isInTasksFolder) return false;
+		if (!hierarchy || hierarchy.isInTasksFolder || hierarchy.isInTimeboxesFolder) return false;
 		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
 		const rawType = typeof fm?.["type"] === "string" ? fm["type"].trim().toLowerCase() : "";
-		if (rawType === "project" || rawType === "task") return false;
+		if (rawType === "project" || rawType === "task" || rawType === "timebox") return false;
 		if (fm?.["archived"] === true) return false;
 		return true;
 	}
@@ -255,9 +289,34 @@ export default class SkylinePlugin extends Plugin {
 
 		if (
 			this.settings.defaultView !== "priorities" &&
-			this.settings.defaultView !== "ideas"
+			this.settings.defaultView !== "ideas" &&
+			this.settings.defaultView !== "calendar"
 		) {
 			this.settings.defaultView = "priorities";
+		}
+
+		if (
+			typeof this.settings.timeboxesFolder !== "string" ||
+			!this.settings.timeboxesFolder.trim()
+		) {
+			this.settings.timeboxesFolder = DEFAULT_SETTINGS.timeboxesFolder;
+		}
+
+		if (
+			typeof this.settings.defaultTimezone !== "string" ||
+			(this.settings.defaultTimezone.trim() !== "" &&
+				!isValidTimezone(this.settings.defaultTimezone))
+		) {
+			this.settings.defaultTimezone = "";
+		}
+
+		if (
+			this.settings.calendarSubView !== "day" &&
+			this.settings.calendarSubView !== "week" &&
+			this.settings.calendarSubView !== "month" &&
+			this.settings.calendarSubView !== "year"
+		) {
+			this.settings.calendarSubView = DEFAULT_SETTINGS.calendarSubView;
 		}
 
 		if (

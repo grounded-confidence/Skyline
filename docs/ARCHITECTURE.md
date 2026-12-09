@@ -12,16 +12,22 @@ Skyline is built around three engineering principles:
 
 ```text
 src/
-├── id.ts             # Mobile-safe short prefixed ID generator (proj_, idea_, task_)
-├── types.ts          # Domain interfaces (Project, Idea, Task), view models, and settings schema
-├── parser.ts         # Path hierarchy resolver and frontmatter parsers for Project, Idea, and Task notes
-├── boardBuilder.ts   # Relational task.idea.project derivation, comparators, group trees, and view models
+├── id.ts             # Mobile-safe short prefixed ID generator (proj_, idea_, task_, tb_)
+├── types.ts          # Domain interfaces (Project, Idea, Task, TimeBox), view models, and settings schema
+├── timezone.ts       # Pure IANA timezone conversion and midnight-splitting utilities (Intl.DateTimeFormat)
+├── timeboxEngine.ts  # Recurrence expansion, overlap layout, live Project Hours / Idea Focus filter, Play Picker ranking
+├── parser.ts         # Path hierarchy resolver and frontmatter parsers for Project, Idea, Task, and TimeBox notes
+├── boardBuilder.ts   # Relational task.idea.project derivation, live time-box filtering, group trees, and view models
+├── calendarRanges.ts  # Month/year range construction and clamped calendar navigation
+├── calendarRenderer.ts # Day/Week hourly grids plus Month/Year schedule overviews
+├── timeboxModal.ts   # Create/edit modal for Idea Focus, Project Hours, and Play time-boxes
+├── playPickerModal.ts # Play Picker ("Help me decide") modal with duration/neglected filters and shuffle
 ├── checklist.ts      # Preserves note content while updating one cached Markdown checklist line
 ├── guideModal.ts     # Offline renderer for the bundled vault guide and migration-prompt copy action
 ├── migrationGuide.ts # Extracts the agent prompt from the canonical Markdown guide
 ├── projectColumns.ts # Per-project column override normalisation and resolution
 ├── vaultService.ts   # MetadataCache snapshot reader + collision-safe file/frontmatter mutations + Undo
-├── skylineView.ts    # Obsidian ItemView hosting Priorities view (Page 1) and Ideas matrix view (Page 2)
+├── skylineView.ts    # Obsidian ItemView hosting Priorities (Page 1), Ideas (Page 2), and Calendar (Page 3)
 ├── modals.ts         # ProjectModal, QuickAddIdeaModal, QuickAddTaskModal, EditTaskModal, MoveIdeaModal
 ├── settingsTab.ts    # Obsidian PluginSettingTab for folders, workflow columns, and Priorities view options
 └── main.ts           # Plugin lifecycle, view registration, commands, and persistence

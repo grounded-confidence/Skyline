@@ -7,9 +7,14 @@ import {
 	SkylineProject,
 	SkylineSettings,
 	SkylineTask,
+	SkylineTimebox,
 	TaskStatus,
+	TimeboxMode,
+	WEEKDAY_KEYS,
+	WeekdayKey,
 } from "./types";
 import { getProjectWorkflowColumns } from "./projectColumns";
+import { normaliseHHMM } from "./timezone";
 
 const RESERVED_FRONTMATTER_KEYS = new Set([
 	"type",
@@ -56,6 +61,7 @@ export function normalizeFolderPath(folderPath: string): string {
  */
 export interface PathHierarchy {
 	isInTasksFolder: boolean;
+	isInTimeboxesFolder: boolean;
 	projectFolder: string | null;
 	groupPath: string;
 	groupSegments: string[];
@@ -64,7 +70,8 @@ export interface PathHierarchy {
 export function resolvePathHierarchy(
 	notePath: string,
 	rootFolder: string,
-	tasksFolder: string
+	tasksFolder: string,
+	timeboxesFolder = "Timeboxes"
 ): PathHierarchy | null {
 	const normalizedNote = normalizeFolderPath(notePath);
 	const normalizedRoot = normalizeFolderPath(rootFolder);
@@ -80,18 +87,42 @@ export function resolvePathHierarchy(
 
 	const parts = relativePath.split("/");
 	const tasksName = normalizeFolderPath(tasksFolder).toLowerCase();
+	const timeboxesName = normalizeFolderPath(timeboxesFolder).toLowerCase();
 
 	if (parts.length > 1 && tasksName !== "" && parts[0]!.toLowerCase() === tasksName) {
-		return { isInTasksFolder: true, projectFolder: null, groupPath: "", groupSegments: [] };
+		return {
+			isInTasksFolder: true,
+			isInTimeboxesFolder: false,
+			projectFolder: null,
+			groupPath: "",
+			groupSegments: [],
+		};
+	}
+
+	if (parts.length > 1 && timeboxesName !== "" && parts[0]!.toLowerCase() === timeboxesName) {
+		return {
+			isInTasksFolder: false,
+			isInTimeboxesFolder: true,
+			projectFolder: null,
+			groupPath: "",
+			groupSegments: [],
+		};
 	}
 
 	if (parts.length <= 1) {
-		return { isInTasksFolder: false, projectFolder: null, groupPath: "", groupSegments: [] };
+		return {
+			isInTasksFolder: false,
+			isInTimeboxesFolder: false,
+			projectFolder: null,
+			groupPath: "",
+			groupSegments: [],
+		};
 	}
 
 	const groupSegments = parts.slice(1, -1);
 	return {
 		isInTasksFolder: false,
+		isInTimeboxesFolder: false,
 		projectFolder: parts[0] ?? null,
 		groupPath: groupSegments.join("/"),
 		groupSegments,
@@ -222,7 +253,9 @@ function optionalId(raw: unknown): string | null {
 type ParseSettings = Pick<
 	SkylineSettings,
 	"rootFolder" | "tasksFolder" | "columns" | "projectColumnOverrides" | "unassignedColumns"
->;
+> & {
+	timeboxesFolder?: string;
+};
 
 /**
  * Parses a project note (`type: project`) located at `<root>/<Project>/<anything>.md`.
@@ -232,8 +265,20 @@ export function parseProjectNote(
 	settings: ParseSettings
 ): SkylineProject | null {
 	if (entryType(entry) !== "project") return null;
-	const hierarchy = resolvePathHierarchy(entry.path, settings.rootFolder, settings.tasksFolder);
-	if (!hierarchy || hierarchy.isInTasksFolder || hierarchy.projectFolder === null) return null;
+	const hierarchy = resolvePathHierarchy(
+		entry.path,
+		settings.rootFolder,
+		settings.tasksFolder,
+		settings.timeboxesFolder ?? "Timeboxes"
+	);
+	if (
+		!hierarchy ||
+		hierarchy.isInTasksFolder ||
+		hierarchy.isInTimeboxesFolder ||
+		hierarchy.projectFolder === null
+	) {
+		return null;
+	}
 	if (hierarchy.groupSegments.length > 0) return null;
 
 	const fm = entry.frontmatter ?? {};
@@ -259,12 +304,17 @@ export function parseProjectNote(
  */
 export function parseIdeaNote(entry: RawNoteEntry, settings: ParseSettings): SkylineIdea | null {
 	const type = entryType(entry);
-	if (type === "project" || type === "task") return null;
+	if (type === "project" || type === "task" || type === "timebox") return null;
 	const fm = entry.frontmatter ?? {};
 	if (fm["archived"] === true) return null;
 
-	const hierarchy = resolvePathHierarchy(entry.path, settings.rootFolder, settings.tasksFolder);
-	if (!hierarchy || hierarchy.isInTasksFolder) return null;
+	const hierarchy = resolvePathHierarchy(
+		entry.path,
+		settings.rootFolder,
+		settings.tasksFolder,
+		settings.timeboxesFolder ?? "Timeboxes"
+	);
+	if (!hierarchy || hierarchy.isInTasksFolder || hierarchy.isInTimeboxesFolder) return null;
 
 	const projectColumns = getProjectWorkflowColumns(settings, hierarchy.projectFolder);
 	const rawStatus = fm["status"];
@@ -299,6 +349,7 @@ export function parseIdeaNote(entry: RawNoteEntry, settings: ParseSettings): Sky
 		customProperties: extractCustomProperties(fm),
 		linkedTaskCount: 0,
 		linkedTaskDoneCount: 0,
+		mtime: entry.mtime ?? 0,
 	};
 }
 
@@ -308,8 +359,13 @@ export function parseIdeaNote(entry: RawNoteEntry, settings: ParseSettings): Sky
  * The project is intentionally never read: it is derived through the linked idea.
  */
 export function parseTaskNote(entry: RawNoteEntry, settings: ParseSettings): SkylineTask | null {
-	const hierarchy = resolvePathHierarchy(entry.path, settings.rootFolder, settings.tasksFolder);
-	if (!hierarchy) return null;
+	const hierarchy = resolvePathHierarchy(
+		entry.path,
+		settings.rootFolder,
+		settings.tasksFolder,
+		settings.timeboxesFolder ?? "Timeboxes"
+	);
+	if (!hierarchy || hierarchy.isInTimeboxesFolder) return null;
 
 	const type = entryType(entry);
 	const isExplicitTask = type === "task";
@@ -327,5 +383,95 @@ export function parseTaskNote(entry: RawNoteEntry, settings: ParseSettings): Sky
 		due: normalizeDateValue(fm["due"]),
 		completed: normalizeDateValue(fm["completed"]),
 		customProperties: extractCustomProperties(fm),
+	};
+}
+
+function normaliseStringList(raw: unknown): string[] {
+	if (!raw) return [];
+	const items = Array.isArray(raw)
+		? raw
+		: typeof raw === "string"
+			? raw.split(",")
+			: [];
+	const out: string[] = [];
+	for (const entry of items) {
+		const cleaned = normalizeDateValue(entry);
+		if (cleaned && !out.includes(cleaned)) {
+			out.push(cleaned);
+		}
+	}
+	return out;
+}
+
+function normaliseWeekdays(raw: unknown): WeekdayKey[] {
+	const rawList = normaliseStringList(raw);
+	const validSet = new Set<string>(WEEKDAY_KEYS);
+	const out: WeekdayKey[] = [];
+	for (const item of rawList) {
+		const lowered = item.toLowerCase().slice(0, 3);
+		if (validSet.has(lowered) && !out.includes(lowered as WeekdayKey)) {
+			out.push(lowered as WeekdayKey);
+		}
+	}
+	return out;
+}
+
+function normaliseTimeboxMode(raw: unknown, hasIdeaId: boolean): TimeboxMode {
+	if (typeof raw === "string") {
+		const cleaned = raw.trim().toLowerCase();
+		if (cleaned === "idea" || cleaned === "projects" || cleaned === "play") {
+			return cleaned;
+		}
+	}
+	return hasIdeaId ? "idea" : "play";
+}
+
+/**
+ * Parses a time-box note (`type: timebox` anywhere under `rootFolder`, or any regular note
+ * without a conflicting `type` inside `timeboxesFolder`).
+ */
+export function parseTimeboxNote(
+	entry: RawNoteEntry,
+	settings: ParseSettings
+): SkylineTimebox | null {
+	const hierarchy = resolvePathHierarchy(
+		entry.path,
+		settings.rootFolder,
+		settings.tasksFolder,
+		settings.timeboxesFolder ?? "Timeboxes"
+	);
+	if (!hierarchy || hierarchy.isInTasksFolder) return null;
+
+	const type = entryType(entry);
+	const isExplicit = type === "timebox";
+	const isRegularInFolder = hierarchy.isInTimeboxesFolder && type === "";
+	if (!isExplicit && !isRegularInFolder) return null;
+
+	const fm = entry.frontmatter ?? {};
+	const startTime = normaliseHHMM(fm["start_time"]);
+	const endTime = normaliseHHMM(fm["end_time"]);
+	if (!startTime || !endTime) return null;
+
+	const repeatDays = normaliseWeekdays(fm["repeat_days"]);
+	const date = normalizeDateValue(fm["date"]);
+	if (repeatDays.length === 0 && !date) return null;
+
+	const ideaId = optionalId(fm["idea_id"]);
+	const mode = normaliseTimeboxMode(fm["mode"], Boolean(ideaId));
+
+	return {
+		id: optionalId(fm["id"]) ?? `path:${entry.path}`,
+		path: entry.path,
+		title: entry.basename,
+		mode,
+		date,
+		startTime,
+		endTime,
+		timezone: normalizeStringField(fm["timezone"]) ?? "",
+		repeatDays,
+		skippedDates: normaliseStringList(fm["skipped_dates"]),
+		ideaId,
+		includedProjects: normaliseStringList(fm["included_projects"]),
+		excludedProjects: normaliseStringList(fm["excluded_projects"]),
 	};
 }

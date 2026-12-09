@@ -1,8 +1,23 @@
 export type Priority = "high" | "medium" | "low" | "";
 export type ProjectStatus = "active" | "archived";
 export type TaskStatus = "todo" | "in-progress" | "done";
-export type ActiveViewMode = "priorities" | "ideas";
-export type EntityType = "project" | "idea" | "task";
+export type ActiveViewMode = "priorities" | "ideas" | "calendar";
+export type CalendarSubView = "day" | "week" | "month" | "year";
+export type EntityType = "project" | "idea" | "task" | "timebox";
+export type TimeboxMode = "idea" | "projects" | "play";
+export type WeekdayKey = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+export type ProjectHourRuleState = "neither" | "include" | "exclude";
+export type TimeboxFilterOverride = "auto" | "allowed" | "all";
+
+export const WEEKDAY_KEYS: readonly WeekdayKey[] = [
+	"mon",
+	"tue",
+	"wed",
+	"thu",
+	"fri",
+	"sat",
+	"sun",
+];
 
 export const NEEDS_ATTENTION_COLUMN = "Needs attention";
 export const UNASSIGNED_ROW_KEY = "unassigned";
@@ -13,6 +28,12 @@ export interface SkylineSettings {
 	rootFolder: string;
 	/** Folder name (inside the root) that holds task notes. Never treated as a project. */
 	tasksFolder: string;
+	/** Folder name (inside the root) that holds time-box notes. Never treated as a project. */
+	timeboxesFolder: string;
+	/** Default IANA timezone used to render the Calendar view. Empty string uses system local timezone. */
+	defaultTimezone: string;
+	/** Default Calendar layout (Day, Week, Month, or Year). */
+	calendarSubView: CalendarSubView;
 	/** Whether the user has confirmed initial root folder setup. */
 	hasCompletedSetup: boolean;
 	/** View shown when Skyline opens. */
@@ -46,6 +67,9 @@ export interface SkylineSettings {
 export const DEFAULT_SETTINGS: SkylineSettings = {
 	rootFolder: "Skyline",
 	tasksFolder: "Tasks",
+	timeboxesFolder: "Timeboxes",
+	defaultTimezone: "",
+	calendarSubView: "week",
 	hasCompletedSetup: false,
 	defaultView: "priorities",
 	columns: ["Inbox", "Draft", "Organised", "Archive"],
@@ -79,6 +103,8 @@ export interface RawNoteEntry {
 	inlineTags?: string[];
 	subtasksTotal: number;
 	subtasksDone: number;
+	/** Last modified timestamp in epoch milliseconds (from vault file stat). */
+	mtime?: number;
 }
 
 export interface SkylineProject {
@@ -121,6 +147,8 @@ export interface SkylineIdea {
 	customProperties: CustomProperty[];
 	linkedTaskCount: number;
 	linkedTaskDoneCount: number;
+	/** Last modified timestamp in epoch milliseconds. */
+	mtime: number;
 }
 
 /** A task never stores its project: it is derived through its idea. */
@@ -196,12 +224,103 @@ export interface PrioritiesModel {
 	totalActiveTasks: number;
 }
 
+export interface SkylineTimebox {
+	id: string;
+	path: string;
+	title: string;
+	mode: TimeboxMode;
+	/** Anchor date (YYYY-MM-DD) in the block's own timezone. Required for one-off blocks; optional for recurring. */
+	date: string | null;
+	/** Start wall-clock time (`HH:mm`, 24-hour) in the block's own timezone. */
+	startTime: string;
+	/** End wall-clock time (`HH:mm`, 24-hour) in the block's own timezone. */
+	endTime: string;
+	/** IANA timezone name for this block. Empty string falls back to user's default timezone. */
+	timezone: string;
+	/** Optional recurring weekdays (`mon`..`sun`). Empty means one-off on `date`. */
+	repeatDays: WeekdayKey[];
+	/** Occurrence dates (`YYYY-MM-DD` in block timezone) skipped for a recurring block. */
+	skippedDates: string[];
+	/** Linked Idea ID when `mode === "idea"`. */
+	ideaId: string | null;
+	/** Project IDs (or `"unassigned"`) marked Included when `mode === "projects"`. */
+	includedProjects: string[];
+	/** Project IDs (or `"unassigned"`) marked Excluded when `mode === "projects"`. */
+	excludedProjects: string[];
+}
+
+export interface TimeboxOccurrence {
+	timebox: SkylineTimebox;
+	/** Occurrence date (`YYYY-MM-DD`) in the block's native timezone (used for `skipped_dates`). */
+	sourceDateIso: string;
+	/** Exact UTC start timestamp in milliseconds. */
+	startUtcMs: number;
+	/** Exact UTC end timestamp in milliseconds. */
+	endUtcMs: number;
+	/** Duration of this occurrence in minutes. */
+	durationMinutes: number;
+	/** Effective IANA timezone used to compute this occurrence. */
+	sourceTimezone: string;
+}
+
+export interface CalendarSegment {
+	occurrence: TimeboxOccurrence;
+	/** Date (`YYYY-MM-DD`) in the user's default view timezone. */
+	viewDateIso: string;
+	/** Minutes from 00:00 in the view timezone (`0..1440`). */
+	startMinutes: number;
+	/** Minutes from 00:00 in the view timezone (`0..1440`). */
+	endMinutes: number;
+	/** True when this segment continues from the previous day in the view timezone. */
+	continuesFromPreviousDay: boolean;
+	/** True when this segment continues into the next day in the view timezone. */
+	continuesToNextDay: boolean;
+	/** True when the block's timezone differs from the user's view timezone. */
+	isConvertedTimezone: boolean;
+	/** Side-by-side column index for overlapping blocks (`0`-based). */
+	columnIndex: number;
+	/** Total side-by-side columns in the overlapping cluster. */
+	columnCount: number;
+}
+
+export interface ProjectHoursFilter {
+	/** True when at least one project or Unassigned is Included or Excluded right now. */
+	isActive: boolean;
+	/** True when an Include rule is narrowing visibility strictly to `includedKeys`. */
+	hasInclusions: boolean;
+	/** Project IDs (and/or `"unassigned"`) explicitly Included. */
+	includedKeys: string[];
+	/** Project IDs (and/or `"unassigned"`) explicitly Excluded. */
+	excludedKeys: string[];
+	/** Active Project Hours occurrences contributing to this filter. */
+	activeOccurrences: TimeboxOccurrence[];
+}
+
+export interface ActiveTimeboxState {
+	/** Effective IANA view timezone used for evaluation. */
+	viewTimezone: string;
+	/** Active Idea Focus occurrences right now. */
+	activeIdeaOccurrences: TimeboxOccurrence[];
+	/** Active Idea IDs right now (deduplicated). */
+	activeIdeaIds: string[];
+	/** Project Hours filter active right now. */
+	projectHours: ProjectHoursFilter;
+	/** Active open Play occurrences right now. */
+	activePlayOccurrences: TimeboxOccurrence[];
+	/** Effective override applied to Priorities/Ideas (`"auto"`, `"allowed"`, or `"all"`). */
+	appliedOverride: TimeboxFilterOverride;
+}
+
 export interface SkylineWorkspaceModel {
 	rootExists: boolean;
 	projects: SkylineProject[];
 	activeProjects: SkylineProject[];
 	ideas: SkylineIdea[];
+	/** All parsed ideas unfiltered by active time-boxes or search (used by Calendar and Play Picker). */
+	allIdeas: SkylineIdea[];
 	tasks: ResolvedTask[];
+	timeboxes: SkylineTimebox[];
+	activeTimeboxState: ActiveTimeboxState;
 	ideasBoard: IdeasBoardModel;
 	priorities: PrioritiesModel;
 	/** Project folder name to its relative group paths */

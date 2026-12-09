@@ -12,7 +12,11 @@ import {
 	SkylineProject,
 	SkylineSettings,
 	SkylineTask,
+	SkylineTimebox,
 	TaskStatus,
+	TimeboxMode,
+	TimeboxOccurrence,
+	WeekdayKey,
 } from "./types";
 
 const ILLEGAL_FILENAME_CHARS = /[\\/:*?"<>|]/g;
@@ -92,6 +96,34 @@ export interface UpdateTaskInput {
 	due?: string;
 }
 
+export interface CreateTimeboxInput {
+	title: string;
+	mode: TimeboxMode;
+	date: string | null;
+	startTime: string;
+	endTime: string;
+	timezone: string;
+	repeatDays?: WeekdayKey[];
+	ideaId?: string | null;
+	includedProjects?: string[];
+	excludedProjects?: string[];
+	notes?: string;
+}
+
+export interface UpdateTimeboxInput {
+	title?: string;
+	mode?: TimeboxMode;
+	date?: string | null;
+	startTime?: string;
+	endTime?: string;
+	timezone?: string;
+	repeatDays?: WeekdayKey[];
+	skippedDates?: string[];
+	ideaId?: string | null;
+	includedProjects?: string[];
+	excludedProjects?: string[];
+}
+
 export class VaultService {
 	constructor(
 		private readonly app: App,
@@ -106,6 +138,9 @@ export class VaultService {
 		const settings = this.getSettings();
 		const rootNormalized = normalizeFolderPath(settings.rootFolder);
 		const tasksFolderLower = normalizeFolderPath(settings.tasksFolder || "Tasks").toLowerCase();
+		const timeboxesFolderLower = normalizeFolderPath(
+			settings.timeboxesFolder || "Timeboxes"
+		).toLowerCase();
 
 		let rootFolderObj: TFolder | null = null;
 		if (rootNormalized === "") {
@@ -125,6 +160,12 @@ export class VaultService {
 				if (!(child instanceof TFolder)) continue;
 				if (child.name.startsWith(".")) continue;
 				if (tasksFolderLower !== "" && child.name.toLowerCase() === tasksFolderLower) {
+					continue;
+				}
+				if (
+					timeboxesFolderLower !== "" &&
+					child.name.toLowerCase() === timeboxesFolderLower
+				) {
 					continue;
 				}
 				projectNames.push(child.name);
@@ -167,6 +208,7 @@ export class VaultService {
 				inlineTags,
 				subtasksTotal,
 				subtasksDone,
+				mtime: file.stat?.mtime ?? 0,
 			});
 		}
 
@@ -227,6 +269,13 @@ export class VaultService {
 		return root ? `${root}/${tasks}` : tasks;
 	}
 
+	buildTimeboxesFolderPath(): string {
+		const settings = this.getSettings();
+		const root = normalizeFolderPath(settings.rootFolder);
+		const timeboxes = sanitizeSegment(settings.timeboxesFolder || "Timeboxes") || "Timeboxes";
+		return root ? `${root}/${timeboxes}` : timeboxes;
+	}
+
 	async ensureRootFolder(): Promise<void> {
 		const root = normalizeFolderPath(this.getSettings().rootFolder);
 		if (root) {
@@ -243,6 +292,12 @@ export class VaultService {
 		const tasksName = sanitizeSegment(this.getSettings().tasksFolder || "Tasks").toLowerCase();
 		if (projectName.toLowerCase() === tasksName) {
 			throw new Error(`"${projectName}" is reserved for the Tasks folder.`);
+		}
+		const timeboxesName = sanitizeSegment(
+			this.getSettings().timeboxesFolder || "Timeboxes"
+		).toLowerCase();
+		if (projectName.toLowerCase() === timeboxesName) {
+			throw new Error(`"${projectName}" is reserved for the Timeboxes folder.`);
 		}
 
 		const folderPath = this.buildFolderPath(projectName);
@@ -820,6 +875,210 @@ export class VaultService {
 
 	async setTaskPriority(task: SkylineTask, priority: Priority): Promise<void> {
 		await this.updateTask(task, { priority });
+	}
+
+	/** Creates a plain Markdown time-box note inside `<root>/<timeboxesFolder>/`. */
+	async createTimebox(input: CreateTimeboxInput): Promise<TFile> {
+		const cleanTitle = sanitizeSegment(input.title);
+		if (!cleanTitle) {
+			throw new Error("Please enter a valid time-box title.");
+		}
+
+		const folder = this.buildTimeboxesFolderPath();
+		await this.ensureFolder(folder);
+
+		let candidatePath = normalizePath(`${folder}/${cleanTitle}.md`);
+		let suffix = 2;
+		while (this.app.vault.getAbstractFileByPath(candidatePath)) {
+			candidatePath = normalizePath(`${folder}/${cleanTitle} ${suffix}.md`);
+			suffix++;
+		}
+
+		const resolvedIdeaId =
+			input.mode === "idea" && input.ideaId ? await this.ensureIdeaId(input.ideaId) : null;
+		const initialBody = input.notes?.trim() ? `\n${input.notes.trim()}\n` : "\n";
+		const file = await this.app.vault.create(candidatePath, initialBody);
+		const tbId = generateEntityId("tb");
+
+		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+			fm["type"] = "timebox";
+			fm["id"] = tbId;
+			fm["mode"] = input.mode;
+			if (input.date?.trim()) {
+				fm["date"] = input.date.trim();
+			}
+			fm["start_time"] = input.startTime;
+			fm["end_time"] = input.endTime;
+			if (input.timezone.trim()) {
+				fm["timezone"] = input.timezone.trim();
+			}
+			if (input.repeatDays && input.repeatDays.length > 0) {
+				fm["repeat_days"] = input.repeatDays;
+			}
+			if (input.mode === "idea" && resolvedIdeaId) {
+				fm["idea_id"] = resolvedIdeaId;
+			}
+			if (input.mode === "projects") {
+				if (input.includedProjects && input.includedProjects.length > 0) {
+					fm["included_projects"] = input.includedProjects;
+				}
+				if (input.excludedProjects && input.excludedProjects.length > 0) {
+					fm["excluded_projects"] = input.excludedProjects;
+				}
+			}
+		});
+
+		return file;
+	}
+
+	async updateTimebox(timebox: SkylineTimebox, updates: UpdateTimeboxInput): Promise<void> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(timebox.path);
+		if (!(abstractFile instanceof TFile)) {
+			throw new Error(`Could not find time-box "${timebox.title}".`);
+		}
+
+		if (updates.title !== undefined) {
+			const cleanTitle = sanitizeSegment(updates.title);
+			if (cleanTitle && cleanTitle !== abstractFile.basename) {
+				const folder = this.buildTimeboxesFolderPath();
+				const destPath = normalizePath(`${folder}/${cleanTitle}.md`);
+				if (!this.app.vault.getAbstractFileByPath(destPath)) {
+					await this.app.fileManager.renameFile(abstractFile, destPath);
+				}
+			}
+		}
+
+		const nextMode = updates.mode ?? timebox.mode;
+		const resolvedIdeaId =
+			updates.ideaId !== undefined
+				? updates.ideaId
+					? await this.ensureIdeaId(updates.ideaId)
+					: null
+				: undefined;
+
+		await this.app.fileManager.processFrontMatter(
+			abstractFile,
+			(fm: Record<string, unknown>) => {
+				fm["type"] = "timebox";
+				if (!fm["id"]) {
+					fm["id"] = timebox.id.startsWith("path:")
+						? generateEntityId("tb")
+						: timebox.id;
+				}
+				if (updates.mode !== undefined) {
+					fm["mode"] = updates.mode;
+				}
+				if (updates.date !== undefined) {
+					if (updates.date && updates.date.trim()) {
+						fm["date"] = updates.date.trim();
+					} else {
+						delete fm["date"];
+					}
+				}
+				if (updates.startTime !== undefined) fm["start_time"] = updates.startTime;
+				if (updates.endTime !== undefined) fm["end_time"] = updates.endTime;
+				if (updates.timezone !== undefined) {
+					if (updates.timezone.trim()) {
+						fm["timezone"] = updates.timezone.trim();
+					} else {
+						delete fm["timezone"];
+					}
+				}
+				if (updates.repeatDays !== undefined) {
+					if (updates.repeatDays.length > 0) {
+						fm["repeat_days"] = updates.repeatDays;
+					} else {
+						delete fm["repeat_days"];
+					}
+				}
+				if (updates.skippedDates !== undefined) {
+					if (updates.skippedDates.length > 0) {
+						fm["skipped_dates"] = updates.skippedDates;
+					} else {
+						delete fm["skipped_dates"];
+					}
+				}
+
+				if (nextMode === "idea") {
+					if (resolvedIdeaId !== undefined) {
+						if (resolvedIdeaId) fm["idea_id"] = resolvedIdeaId;
+						else delete fm["idea_id"];
+					}
+					delete fm["included_projects"];
+					delete fm["excluded_projects"];
+				} else if (nextMode === "projects") {
+					delete fm["idea_id"];
+					if (updates.includedProjects !== undefined) {
+						if (updates.includedProjects.length > 0) {
+							fm["included_projects"] = updates.includedProjects;
+						} else {
+							delete fm["included_projects"];
+						}
+					}
+					if (updates.excludedProjects !== undefined) {
+						if (updates.excludedProjects.length > 0) {
+							fm["excluded_projects"] = updates.excludedProjects;
+						} else {
+							delete fm["excluded_projects"];
+						}
+					}
+				} else {
+					delete fm["idea_id"];
+					delete fm["included_projects"];
+					delete fm["excluded_projects"];
+				}
+			}
+		);
+	}
+
+	async skipTimeboxDate(timebox: SkylineTimebox, sourceDateIso: string): Promise<void> {
+		if (timebox.skippedDates.includes(sourceDateIso)) return;
+		await this.updateTimebox(timebox, {
+			skippedDates: [...timebox.skippedDates, sourceDateIso],
+		});
+	}
+
+	async deleteTimebox(timebox: SkylineTimebox): Promise<void> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(timebox.path);
+		if (!(abstractFile instanceof TFile)) return;
+		await this.app.vault.trash(abstractFile, true);
+		new Notice(`Deleted time-box "${timebox.title}".`);
+	}
+
+	/**
+	 * Assigns a chosen Idea to a Play occurrence:
+	 * - One-off Play block: converts that block directly to `mode: idea`.
+	 * - Recurring Play block: skips only `occurrence.sourceDateIso` and creates a one-off
+	 *   Idea time-box for that date so future recurring Play slots stay open.
+	 */
+	async assignPlayOccurrenceToIdea(
+		occurrence: TimeboxOccurrence,
+		idea: SkylineIdea
+	): Promise<void> {
+		const { timebox, sourceDateIso, sourceTimezone } = occurrence;
+		const resolvedIdeaId = await this.ensureIdeaId(idea.id);
+
+		if (timebox.repeatDays.length === 0) {
+			await this.updateTimebox(timebox, {
+				title: idea.title,
+				mode: "idea",
+				ideaId: resolvedIdeaId,
+			});
+			new Notice(`Assigned "${idea.title}" to Play block.`);
+			return;
+		}
+
+		await this.skipTimeboxDate(timebox, sourceDateIso);
+		await this.createTimebox({
+			title: `${idea.title} (${sourceDateIso})`,
+			mode: "idea",
+			date: sourceDateIso,
+			startTime: timebox.startTime,
+			endTime: timebox.endTime,
+			timezone: timebox.timezone || sourceTimezone,
+			ideaId: resolvedIdeaId,
+		});
+		new Notice(`Assigned "${idea.title}" for ${sourceDateIso}.`);
 	}
 
 	async openItem(path: string, newTab = false): Promise<void> {

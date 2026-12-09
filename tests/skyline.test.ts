@@ -54,6 +54,7 @@ describe("ID generator & path hierarchy resolution", () => {
 			resolvePathHierarchy("Skyline/Tasks/call-supplier.md", "Skyline", "Tasks")
 		).toEqual({
 			isInTasksFolder: true,
+			isInTimeboxesFolder: false,
 			projectFolder: null,
 			groupPath: "",
 			groupSegments: [],
@@ -63,6 +64,7 @@ describe("ID generator & path hierarchy resolution", () => {
 			resolvePathHierarchy("Skyline/Content/YouTube/Shorts/short-idea.md", "Skyline", "Tasks")
 		).toEqual({
 			isInTasksFolder: false,
+			isInTimeboxesFolder: false,
 			projectFolder: "Content",
 			groupPath: "YouTube/Shorts",
 			groupSegments: ["YouTube", "Shorts"],
@@ -72,6 +74,7 @@ describe("ID generator & path hierarchy resolution", () => {
 			resolvePathHierarchy("Skyline/Content/loose-idea.md", "Skyline", "Tasks")
 		).toEqual({
 			isInTasksFolder: false,
+			isInTimeboxesFolder: false,
 			projectFolder: "Content",
 			groupPath: "",
 			groupSegments: [],
@@ -81,6 +84,7 @@ describe("ID generator & path hierarchy resolution", () => {
 			resolvePathHierarchy("Skyline/quick-thought.md", "Skyline", "Tasks")
 		).toEqual({
 			isInTasksFolder: false,
+			isInTimeboxesFolder: false,
 			projectFolder: null,
 			groupPath: "",
 			groupSegments: [],

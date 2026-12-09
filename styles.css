@@ -1747,3 +1747,893 @@
 		max-height: 80vh;
 	}
 }
+
+
+/* --------------------------------------------------------------------------
+   Live Time-Box / Project Hours Banner (Priorities & Ideas Views)
+   -------------------------------------------------------------------------- */
+
+.skyline-tb-banner {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+	padding: 8px 18px;
+	background-color: var(--background-secondary);
+	border-bottom: 1px solid var(--background-modifier-border);
+	font-size: var(--font-ui-small);
+	flex-shrink: 0;
+}
+
+.skyline-tb-banner-left {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--text-normal);
+	font-weight: 500;
+}
+
+.skyline-tb-banner-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.skyline-tb-banner-btn {
+	height: 26px;
+	padding: 0 10px;
+	font-size: 12px;
+}
+
+/* --------------------------------------------------------------------------
+   Calendar / TimeBox View
+   -------------------------------------------------------------------------- */
+
+.skyline-calendar-surface {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: hidden;
+	background-color: var(--background-primary);
+}
+
+.skyline-cal-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	padding: 10px 18px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	flex-shrink: 0;
+}
+
+.skyline-cal-nav {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.skyline-cal-range-title {
+	font-size: var(--font-ui-medium);
+	font-weight: 600;
+	margin-left: 8px;
+	color: var(--text-normal);
+}
+
+.skyline-cal-controls {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.skyline-cal-tz-badge {
+	padding: 3px 8px;
+	border-radius: var(--radius-s);
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	color: var(--text-muted);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.skyline-cal-days-header {
+	display: grid;
+	border-bottom: 1px solid var(--background-modifier-border);
+	background-color: var(--background-secondary);
+	flex-shrink: 0;
+}
+
+.skyline-cal-days-header.is-week {
+	grid-template-columns: 56px repeat(7, minmax(0, 1fr));
+}
+
+.skyline-cal-days-header.is-day {
+	grid-template-columns: 56px minmax(0, 1fr);
+}
+
+.skyline-cal-day-head {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	padding: 8px 4px;
+	border-left: 1px solid var(--background-modifier-border);
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.skyline-cal-day-head.is-today {
+	color: var(--interactive-accent);
+	font-weight: 600;
+}
+
+.skyline-cal-day-num {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 24px;
+	height: 24px;
+	padding: 0 5px;
+	border-radius: 999px;
+}
+
+.skyline-cal-day-head.is-today .skyline-cal-day-num {
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.skyline-cal-scroll {
+	flex: 1 1 auto;
+	overflow-y: auto;
+	overflow-x: auto;
+	position: relative;
+}
+
+.skyline-cal-grid {
+	display: grid;
+	position: relative;
+	min-width: 100%;
+}
+
+.skyline-cal-grid.is-week {
+	grid-template-columns: 56px repeat(7, minmax(110px, 1fr));
+}
+
+.skyline-cal-grid.is-day {
+	grid-template-columns: 56px minmax(0, 1fr);
+}
+
+.skyline-cal-gutter {
+	background-color: var(--background-primary);
+}
+
+.skyline-cal-hour-label {
+	padding: 0 8px 0 0;
+	text-align: right;
+	font-size: 11px;
+	color: var(--text-faint);
+	transform: translateY(-7px);
+	font-variant-numeric: tabular-nums;
+	user-select: none;
+}
+
+.skyline-cal-day-col {
+	position: relative;
+	border-left: 1px solid var(--background-modifier-border);
+}
+
+.skyline-cal-day-col.is-today {
+	background-color: hsla(var(--interactive-accent-hsl), 0.03);
+}
+
+.skyline-cal-hour-slot {
+	border-bottom: 1px solid var(--background-modifier-border);
+	box-sizing: border-box;
+	cursor: pointer;
+}
+
+.skyline-cal-hour-slot:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.skyline-cal-now-line {
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 2px;
+	background-color: var(--text-error);
+	z-index: 4;
+	pointer-events: none;
+}
+
+.skyline-cal-now-line::before {
+	content: "";
+	position: absolute;
+	left: -4px;
+	top: -3px;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background-color: var(--text-error);
+}
+
+.skyline-cal-event {
+	position: absolute;
+	z-index: 2;
+	padding: 4px 6px;
+	border-radius: var(--radius-s);
+	overflow: hidden;
+	cursor: pointer;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: 12px;
+	transition: box-shadow 120ms ease;
+}
+
+.skyline-cal-event:hover {
+	z-index: 5;
+	box-shadow: var(--shadow-s);
+}
+
+.skyline-cal-event.is-mode-idea {
+	background-color: hsla(var(--interactive-accent-hsl), 0.16);
+	border: 1px solid hsla(var(--interactive-accent-hsl), 0.45);
+	border-left: 3px solid var(--interactive-accent);
+	color: var(--text-normal);
+}
+
+.skyline-cal-event.is-mode-projects {
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-left: 3px solid var(--text-muted);
+	color: var(--text-muted);
+	z-index: 1;
+}
+
+.skyline-cal-event.is-mode-play {
+	background-color: hsla(var(--color-green-rgb, 46, 160, 67), 0.12);
+	border: 1px dashed var(--color-green);
+	border-left: 3px dashed var(--color-green);
+	color: var(--text-normal);
+}
+
+.skyline-cal-event-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+	font-size: 10px;
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.skyline-cal-event-repeat svg {
+	width: 11px;
+	height: 11px;
+}
+
+.skyline-cal-event-title {
+	font-weight: 600;
+	line-height: 1.2;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.skyline-cal-event-meta {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+	font-size: 10px;
+	color: var(--text-muted);
+}
+
+.skyline-cal-event-pill {
+	padding: 1px 5px;
+	border-radius: 4px;
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+}
+
+.skyline-cal-event-tz {
+	margin-top: auto;
+	font-size: 10px;
+	color: var(--text-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+.skyline-cal-play-btn {
+	align-self: flex-start;
+	margin-top: 2px;
+	padding: 2px 8px;
+	height: auto;
+	font-size: 11px;
+	border-radius: var(--radius-s);
+}
+
+/* Month and Year calendar overviews */
+.skyline-cal-overview-scroll {
+	padding: 12px 14px 22px;
+}
+
+.skyline-cal-month-weekdays,
+.skyline-cal-month-grid {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(108px, 1fr));
+	min-width: 756px;
+}
+
+.skyline-cal-month-weekdays {
+	position: sticky;
+	top: -12px;
+	z-index: 6;
+	border: 1px solid var(--background-modifier-border);
+	border-bottom: none;
+	background: var(--background-secondary);
+}
+
+.skyline-cal-month-weekday {
+	padding: 6px 8px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: 600;
+	text-align: center;
+}
+
+.skyline-cal-month-day {
+	min-height: 126px;
+	padding: 5px;
+	border-right: 1px solid var(--background-modifier-border);
+	border-bottom: 1px solid var(--background-modifier-border);
+	background: var(--background-primary);
+	cursor: pointer;
+	overflow: hidden;
+}
+
+.skyline-cal-month-day:nth-child(7n + 1) {
+	border-left: 1px solid var(--background-modifier-border);
+}
+
+.skyline-cal-month-day.is-outside {
+	background: var(--background-secondary);
+	opacity: 0.55;
+}
+
+.skyline-cal-month-day-number {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	font-size: 11px;
+}
+
+.skyline-cal-month-day.is-today .skyline-cal-month-day-number {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.skyline-cal-month-day-events {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	margin-top: 3px;
+}
+
+.skyline-cal-compact-event {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	width: 100%;
+	height: auto;
+	min-height: 20px;
+	padding: 2px 4px;
+	border-radius: 3px;
+	box-shadow: none;
+	font-size: 9px;
+	line-height: 1.25;
+	text-align: left;
+	cursor: pointer;
+	overflow: hidden;
+}
+
+.skyline-cal-compact-event.is-mode-idea {
+	border: 1px solid hsla(var(--interactive-accent-hsl), 0.35);
+	border-left: 2px solid var(--interactive-accent);
+	background: hsla(var(--interactive-accent-hsl), 0.12);
+	color: var(--text-normal);
+}
+
+.skyline-cal-compact-event.is-mode-projects {
+	border: 1px solid var(--background-modifier-border);
+	border-left: 2px solid var(--text-muted);
+	background: var(--background-secondary);
+	color: var(--text-muted);
+}
+
+.skyline-cal-compact-event.is-mode-play {
+	border: 1px dashed var(--color-green);
+	background: hsla(var(--color-green-rgb, 46, 160, 67), 0.1);
+	color: var(--text-normal);
+}
+
+.skyline-cal-compact-event-time {
+	flex-shrink: 0;
+	font-variant-numeric: tabular-nums;
+	color: var(--text-faint);
+}
+
+.skyline-cal-compact-event-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 500;
+}
+
+.skyline-cal-month-more {
+	align-self: flex-start;
+	height: auto;
+	padding: 1px 4px;
+	border: none;
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	font-size: 9px;
+}
+
+.skyline-cal-year-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+	gap: 14px;
+}
+
+.skyline-cal-year-month {
+	padding: 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: var(--background-primary);
+}
+
+.skyline-cal-year-month-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	margin-bottom: 8px;
+}
+
+.skyline-cal-year-month-title {
+	height: auto;
+	padding: 0;
+	border: none;
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-normal);
+	font-size: var(--font-ui-small);
+	font-weight: 600;
+}
+
+.skyline-cal-year-mini-grid {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	gap: 2px;
+}
+
+.skyline-cal-year-weekday {
+	color: var(--text-faint);
+	font-size: 9px;
+	text-align: center;
+}
+
+.skyline-cal-year-day {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	aspect-ratio: 1;
+	height: auto;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	font-size: 10px;
+}
+
+.skyline-cal-year-day:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.skyline-cal-year-day.is-outside {
+	opacity: 0.3;
+}
+
+.skyline-cal-year-day.is-today {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.skyline-cal-year-day.has-events::after {
+	content: "";
+	position: absolute;
+	bottom: 2px;
+	width: 3px;
+	height: 3px;
+	border-radius: 50%;
+	background: var(--interactive-accent);
+}
+
+.skyline-cal-year-day.is-today.has-events::after {
+	background: var(--text-on-accent);
+}
+
+/* --------------------------------------------------------------------------
+   TimeBox Modal & Play Picker Modal
+   -------------------------------------------------------------------------- */
+
+.skyline-tb-mode-bar {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 6px;
+	margin-bottom: 14px;
+}
+
+.skyline-tb-mode-btn {
+	padding: 6px 10px;
+	border-radius: var(--radius-s);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-secondary);
+	color: var(--text-muted);
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.skyline-tb-mode-btn.is-active {
+	background-color: var(--interactive-accent);
+	border-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.skyline-tb-timing-grid {
+	display: grid;
+	grid-template-columns: 1.4fr 1fr 1fr;
+	gap: 10px;
+	margin: 10px 0 14px;
+}
+
+.skyline-tb-field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.skyline-tb-field label {
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.skyline-tb-repeat-wrap {
+	margin: 10px 0 14px;
+	padding: 10px;
+	border-radius: var(--radius-s);
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+}
+
+.skyline-tb-repeat-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.skyline-tb-repeat-label {
+	font-size: var(--font-ui-small);
+	font-weight: 500;
+}
+
+.skyline-tb-repeat-presets {
+	display: flex;
+	gap: 4px;
+}
+
+.skyline-tb-preset-btn {
+	padding: 2px 6px;
+	font-size: 11px;
+	height: auto;
+}
+
+.skyline-tb-days-row {
+	display: grid;
+	grid-template-columns: repeat(7, 1fr);
+	gap: 4px;
+}
+
+.skyline-tb-day-pill {
+	padding: 5px 4px;
+	font-size: 11px;
+	border-radius: var(--radius-s);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.skyline-tb-day-pill.is-active {
+	background-color: var(--interactive-accent);
+	border-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.skyline-tb-rules-heading {
+	font-weight: 600;
+	margin-bottom: 4px;
+}
+
+.skyline-tb-rules-desc {
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+	margin: 0 0 10px;
+}
+
+.skyline-tb-rules-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	max-height: 210px;
+	overflow-y: auto;
+	margin-bottom: 12px;
+}
+
+.skyline-tb-rule-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 6px 8px;
+	border-radius: var(--radius-s);
+	background-color: var(--background-secondary);
+}
+
+.skyline-tb-rule-name {
+	font-size: var(--font-ui-small);
+	font-weight: 500;
+}
+
+.skyline-tb-rule-seg {
+	display: inline-flex;
+	gap: 3px;
+}
+
+.skyline-tb-rule-btn {
+	padding: 3px 8px;
+	font-size: 11px;
+	height: auto;
+	border-radius: var(--radius-s);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.skyline-tb-rule-btn.is-include.is-active {
+	background-color: var(--color-green);
+	border-color: var(--color-green);
+	color: var(--text-on-accent);
+}
+
+.skyline-tb-rule-btn.is-exclude.is-active {
+	background-color: var(--text-error);
+	border-color: var(--text-error);
+	color: var(--text-on-accent);
+}
+
+.skyline-tb-rule-btn.is-neither.is-active {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+	font-weight: 600;
+}
+
+.skyline-tb-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 14px;
+}
+
+.skyline-tb-footer-left,
+.skyline-tb-footer-right {
+	display: flex;
+	gap: 8px;
+}
+
+/* Play Picker Modal */
+.skyline-play-meta {
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+	margin: 0 0 12px;
+}
+
+.skyline-play-controls {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-bottom: 12px;
+}
+
+.skyline-play-tabs {
+	display: flex;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+
+.skyline-play-tab {
+	padding: 4px 10px;
+	font-size: 12px;
+	height: auto;
+	border-radius: var(--radius-s);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-secondary);
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.skyline-play-tab.is-active {
+	background-color: var(--interactive-accent);
+	border-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.skyline-play-shuffle-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.skyline-play-spotlight {
+	padding: 12px;
+	margin-bottom: 12px;
+	border-radius: var(--radius-m);
+	background-color: hsla(var(--interactive-accent-hsl), 0.1);
+	border: 1px solid hsla(var(--interactive-accent-hsl), 0.4);
+}
+
+.skyline-play-spotlight-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 4px;
+}
+
+.skyline-play-spotlight-label {
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--interactive-accent);
+}
+
+.skyline-play-spotlight-title {
+	font-size: var(--font-ui-medium);
+	font-weight: 600;
+	margin-bottom: 2px;
+}
+
+.skyline-play-spotlight-actions {
+	display: flex;
+	gap: 8px;
+	margin-top: 10px;
+}
+
+.skyline-play-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	max-height: 300px;
+	overflow-y: auto;
+}
+
+.skyline-play-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 8px 10px;
+	border-radius: var(--radius-s);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-secondary);
+}
+
+.skyline-play-row-info {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.skyline-play-row-title-line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.skyline-play-row-title {
+	font-weight: 600;
+	font-size: var(--font-ui-small);
+}
+
+.skyline-play-row-sub {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	font-size: 11px;
+	color: var(--text-muted);
+}
+
+.skyline-play-project-pill {
+	padding: 1px 6px;
+	border-radius: 4px;
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	font-size: 11px;
+}
+
+.skyline-play-empty {
+	padding: 18px;
+	text-align: center;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+@media (max-width: 720px) {
+	.skyline-tb-timing-grid {
+		grid-template-columns: 1fr;
+	}
+	.skyline-cal-header {
+		padding: 8px 12px;
+	}
+	.skyline-cal-tz-badge {
+		display: none;
+	}
+	.skyline-cal-overview-scroll {
+		padding: 8px 8px 18px;
+	}
+	.skyline-cal-month-weekdays {
+		top: -8px;
+	}
+	.skyline-cal-month-day {
+		min-height: 104px;
+		padding: 3px;
+	}
+	.skyline-cal-compact-event-time {
+		display: none;
+	}
+	.skyline-cal-year-grid {
+		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+		gap: 9px;
+	}
+	.skyline-cal-year-month {
+		padding: 7px;
+	}
+}

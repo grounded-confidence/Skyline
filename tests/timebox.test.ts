@@ -1,0 +1,370 @@
+import { describe, expect, it } from "vitest";
+import { buildWorkspaceModel, FolderSnapshot } from "../src/boardBuilder";
+import { parseIdeaNote, parseTimeboxNote, resolvePathHierarchy } from "../src/parser";
+import {
+	buildCalendarSegments,
+	buildPlayCandidates,
+	expandTimeboxOccurrences,
+	parseEstimateToMinutes,
+} from "../src/timeboxEngine";
+import { zonedWallTimeToUtcMs } from "../src/timezone";
+import { DEFAULT_SETTINGS, RawNoteEntry, SkylineSettings, SkylineTimebox } from "../src/types";
+
+const BASE_SETTINGS: SkylineSettings = {
+	...DEFAULT_SETTINGS,
+	defaultTimezone: "America/New_York",
+};
+
+function makeFolders(projectNames: string[]): FolderSnapshot {
+	return {
+		rootExists: true,
+		projectNames,
+		projectGroups: new Map(projectNames.map((n) => [n, []])),
+	};
+}
+
+describe("Timeboxes folder and parser", () => {
+	it("treats Timeboxes folder as reserved and excludes notes from Idea parsing", () => {
+		const h = resolvePathHierarchy("Skyline/Timeboxes/Work Hours.md", "Skyline", "Tasks", "Timeboxes");
+		expect(h?.isInTimeboxesFolder).toBe(true);
+		expect(h?.projectFolder).toBeNull();
+
+		const entry: RawNoteEntry = {
+			path: "Skyline/Timeboxes/Work Hours.md",
+			basename: "Work Hours",
+			frontmatter: {
+				type: "timebox",
+				id: "tb_work",
+				mode: "projects",
+				start_time: "09:00",
+				end_time: "17:00",
+				repeat_days: ["mon", "tue", "wed", "thu", "fri"],
+				included_projects: ["proj_work"],
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+
+		expect(parseIdeaNote(entry, BASE_SETTINGS)).toBeNull();
+		const tb = parseTimeboxNote(entry, BASE_SETTINGS);
+		expect(tb).not.toBeNull();
+		expect(tb?.mode).toBe("projects");
+		expect(tb?.repeatDays).toEqual(["mon", "tue", "wed", "thu", "fri"]);
+		expect(tb?.includedProjects).toEqual(["proj_work"]);
+	});
+});
+
+describe("Calendar timezone projection and recurrence", () => {
+	it("converts an event in another timezone to the default view timezone and splits across midnight", () => {
+		// 2026-12-10 04:00 - 06:00 Europe/London (UTC+0) -> 2026-12-09 23:00 - 2026-12-10 01:00 America/New_York (UTC-5)
+		const tb: SkylineTimebox = {
+			id: "tb_london",
+			path: "Skyline/Timeboxes/London Call.md",
+			title: "London Call",
+			mode: "play",
+			date: "2026-12-10",
+			startTime: "04:00",
+			endTime: "06:00",
+			timezone: "Europe/London",
+			repeatDays: [],
+			skippedDates: [],
+			ideaId: null,
+			includedProjects: [],
+			excludedProjects: [],
+		};
+
+		const segments = buildCalendarSegments(
+			[tb],
+			["2026-12-09", "2026-12-10"],
+			"America/New_York"
+		);
+
+		const dec9 = segments.get("2026-12-09") ?? [];
+		const dec10 = segments.get("2026-12-10") ?? [];
+		expect(dec9).toHaveLength(1);
+		expect(dec9[0]!.startMinutes).toBe(23 * 60);
+		expect(dec9[0]!.endMinutes).toBe(24 * 60);
+		expect(dec9[0]!.continuesToNextDay).toBe(true);
+		expect(dec9[0]!.isConvertedTimezone).toBe(true);
+
+		expect(dec10).toHaveLength(1);
+		expect(dec10[0]!.startMinutes).toBe(0);
+		expect(dec10[0]!.endMinutes).toBe(60);
+		expect(dec10[0]!.continuesFromPreviousDay).toBe(true);
+	});
+
+	it("skips only a single Saturday on a recurring Play block when skipped_dates contains that date", () => {
+		const recurringPlay: SkylineTimebox = {
+			id: "tb_play_sat",
+			path: "Skyline/Timeboxes/Weekend Play.md",
+			title: "Weekend Play",
+			mode: "play",
+			date: "2026-12-01",
+			startTime: "10:00",
+			endTime: "12:00",
+			timezone: "America/New_York",
+			repeatDays: ["sat"],
+			skippedDates: ["2026-12-12"],
+			ideaId: null,
+			includedProjects: [],
+			excludedProjects: [],
+		};
+
+		const sat12Start = zonedWallTimeToUtcMs("2026-12-12", 0, "America/New_York");
+		const sat19End = zonedWallTimeToUtcMs("2026-12-20", 0, "America/New_York");
+		const occs = expandTimeboxOccurrences(
+			recurringPlay,
+			sat12Start,
+			sat19End,
+			"America/New_York"
+		);
+
+		expect(occs.map((o) => o.sourceDateIso)).toEqual(["2026-12-19"]);
+	});
+
+	it("expands recurring blocks across a full year for the Year view", () => {
+		const daily: SkylineTimebox = {
+			id: "tb_daily",
+			path: "Skyline/Timeboxes/Daily.md",
+			title: "Daily focus",
+			mode: "idea",
+			date: "2026-01-01",
+			startTime: "10:00",
+			endTime: "11:00",
+			timezone: "UTC",
+			repeatDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+			skippedDates: [],
+			ideaId: null,
+			includedProjects: [],
+			excludedProjects: [],
+		};
+		const occurrences = expandTimeboxOccurrences(
+			daily,
+			Date.UTC(2026, 0, 1),
+			Date.UTC(2027, 0, 1),
+			"UTC"
+		);
+		expect(occurrences).toHaveLength(365);
+		expect(occurrences[0]?.sourceDateIso).toBe("2026-01-01");
+		expect(occurrences[occurrences.length - 1]?.sourceDateIso).toBe("2026-12-31");
+	});
+});
+
+describe("Live Project Hours and Idea Focus filtering", () => {
+	const entries: RawNoteEntry[] = [
+		{
+			path: "Skyline/Work/Work.md",
+			basename: "Work",
+			frontmatter: { type: "project", id: "proj_work", status: "active" },
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		},
+		{
+			path: "Skyline/Personal/Personal.md",
+			basename: "Personal",
+			frontmatter: { type: "project", id: "proj_personal", status: "active" },
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		},
+		{
+			path: "Skyline/Work/Ship Q4 report.md",
+			basename: "Ship Q4 report",
+			frontmatter: {
+				type: "idea",
+				id: "idea_work_1",
+				project_id: "proj_work",
+				status: "Draft",
+				in_priorities: true,
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		},
+		{
+			path: "Skyline/Personal/Build synth.md",
+			basename: "Build synth",
+			frontmatter: {
+				type: "idea",
+				id: "idea_personal_1",
+				project_id: "proj_personal",
+				status: "Draft",
+				in_priorities: true,
+				estimate: "1h",
+				priority: "high",
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		},
+		{
+			path: "Skyline/Tasks/Draft slides.md",
+			basename: "Draft slides",
+			frontmatter: {
+				type: "task",
+				id: "task_w1",
+				idea_id: "idea_work_1",
+				status: "todo",
+				priority: "high",
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		},
+		{
+			path: "Skyline/Tasks/Order knobs.md",
+			basename: "Order knobs",
+			frontmatter: {
+				type: "task",
+				id: "task_p1",
+				idea_id: "idea_personal_1",
+				status: "todo",
+				priority: "high",
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		},
+		// Mon-Fri 09:00-17:00: Include ONLY Work
+		{
+			path: "Skyline/Timeboxes/Work Hours.md",
+			basename: "Work Hours",
+			frontmatter: {
+				type: "timebox",
+				id: "tb_work_hours",
+				mode: "projects",
+				start_time: "09:00",
+				end_time: "17:00",
+				timezone: "America/New_York",
+				repeat_days: ["mon", "tue", "wed", "thu", "fri"],
+				included_projects: ["proj_work"],
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		},
+		// Mon-Fri 17:00-23:00: Exclude Work
+		{
+			path: "Skyline/Timeboxes/After Work.md",
+			basename: "After Work",
+			frontmatter: {
+				type: "timebox",
+				id: "tb_after_work",
+				mode: "projects",
+				start_time: "17:00",
+				end_time: "23:00",
+				timezone: "America/New_York",
+				repeat_days: ["mon", "tue", "wed", "thu", "fri"],
+				excluded_projects: ["proj_work"],
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		},
+		// Specific Idea Focus on Wed 2026-12-09 10:00-11:00
+		{
+			path: "Skyline/Timeboxes/Focus Q4.md",
+			basename: "Focus Q4",
+			frontmatter: {
+				type: "timebox",
+				id: "tb_focus_q4",
+				mode: "idea",
+				date: "2026-12-09",
+				start_time: "10:00",
+				end_time: "11:00",
+				timezone: "America/New_York",
+				idea_id: "idea_work_1",
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		},
+	];
+
+	it("shows ONLY Included projects during Work Hours (Wed 14:00) and allows Show All override", () => {
+		const wed14 = zonedWallTimeToUtcMs("2026-12-09", 14 * 60, "America/New_York");
+		const ws = buildWorkspaceModel(entries, makeFolders(["Work", "Personal"]), BASE_SETTINGS, {
+			todayIso: "2026-12-09",
+			nowUtcMs: wed14,
+		});
+
+		expect(ws.ideasBoard.rows.map((r) => r.name)).toEqual(["Work"]);
+		expect(ws.priorities.ideas.map((i) => i.id)).toEqual(["idea_work_1"]);
+		expect(ws.priorities.dueSoonTasks.map((t) => t.task.id)).toEqual(["task_w1"]);
+		// Calendar still retains every idea and time-box unfiltered.
+		expect(ws.allIdeas).toHaveLength(2);
+		expect(ws.timeboxes).toHaveLength(3);
+
+		const wsAll = buildWorkspaceModel(entries, makeFolders(["Work", "Personal"]), BASE_SETTINGS, {
+			todayIso: "2026-12-09",
+			nowUtcMs: wed14,
+			timeboxOverride: "all",
+		});
+		expect(wsAll.ideasBoard.rows.map((r) => r.name)).toEqual(["Personal", "Work"]);
+	});
+
+	it("excludes ONLY Excluded projects during After Work hours (Wed 19:00)", () => {
+		const wed19 = zonedWallTimeToUtcMs("2026-12-09", 19 * 60, "America/New_York");
+		const ws = buildWorkspaceModel(entries, makeFolders(["Work", "Personal"]), BASE_SETTINGS, {
+			todayIso: "2026-12-09",
+			nowUtcMs: wed19,
+		});
+
+		expect(ws.ideasBoard.rows.map((r) => r.name)).toEqual(["Personal"]);
+		expect(ws.priorities.dueSoonTasks.map((t) => t.task.id)).toEqual(["task_p1"]);
+	});
+
+	it("focuses Priorities on the active Idea time-box and its linked tasks (Wed 10:30)", () => {
+		const wed1030 = zonedWallTimeToUtcMs("2026-12-09", 10 * 60 + 30, "America/New_York");
+		const ws = buildWorkspaceModel(entries, makeFolders(["Work", "Personal"]), BASE_SETTINGS, {
+			todayIso: "2026-12-09",
+			nowUtcMs: wed1030,
+		});
+
+		expect(ws.activeTimeboxState.activeIdeaIds).toEqual(["idea_work_1"]);
+		expect(ws.priorities.ideas.map((i) => i.id)).toEqual(["idea_work_1"]);
+		expect(ws.priorities.dueSoonTasks.map((t) => t.task.id)).toEqual(["task_w1"]);
+		expect(ws.ideasBoard.rows.map((r) => r.name)).toEqual(["Work"]);
+	});
+
+	it("parses estimates and filters Play Picker candidates against active exclusions and block duration", () => {
+		expect(parseEstimateToMinutes("30m")).toBe(30);
+		expect(parseEstimateToMinutes("1.5h")).toBe(90);
+		expect(parseEstimateToMinutes("1h 15m")).toBe(75);
+
+		const wed19 = zonedWallTimeToUtcMs("2026-12-09", 19 * 60, "America/New_York");
+		const ws = buildWorkspaceModel(entries, makeFolders(["Work", "Personal"]), BASE_SETTINGS, {
+			todayIso: "2026-12-09",
+			nowUtcMs: wed19,
+		});
+
+		const playOccurrence = {
+			timebox: {
+				id: "tb_play_eve",
+				path: "Skyline/Timeboxes/Evening Play.md",
+				title: "Evening Play",
+				mode: "play" as const,
+				date: "2026-12-09",
+				startTime: "19:00",
+				endTime: "20:30",
+				timezone: "America/New_York",
+				repeatDays: [],
+				skippedDates: [],
+				ideaId: null,
+				includedProjects: [],
+				excludedProjects: [],
+			},
+			sourceDateIso: "2026-12-09",
+			startUtcMs: wed19,
+			endUtcMs: wed19 + 90 * 60_000,
+			durationMinutes: 90,
+			sourceTimezone: "America/New_York",
+		};
+
+		const candidates = buildPlayCandidates({
+			ideas: ws.allIdeas,
+			projects: ws.projects,
+			timeboxes: ws.timeboxes,
+			occurrence: playOccurrence,
+			completeColumn: "Archive",
+			defaultTimezone: "America/New_York",
+			filterMode: "fits",
+			nowUtcMs: wed19,
+		});
+
+		// Work is excluded at 19:00; Personal "Build synth" (1h) fits in the 90m Play slot.
+		expect(candidates.map((c) => c.idea.id)).toEqual(["idea_personal_1"]);
+	});
+});
