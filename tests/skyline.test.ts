@@ -31,7 +31,6 @@ const baseSettings: SkylineSettings = {
 	tasksFolder: "Tasks",
 	columns: ["Inbox", "Draft", "Organised", "Archive"],
 	completeColumn: "Archive",
-	prioritiesColumns: ["Draft", "Organised"],
 	dueSoonDays: 7,
 };
 
@@ -444,7 +443,7 @@ describe("Priorities view & Ideas matrix models", () => {
 		expect(sorted[sorted.length - 1]?.title).toBe("Done last week");
 	});
 
-	it("shows only active projects with >= 1 card in prioritiesColumns in Priorities view, while showing all active projects in Ideas view", () => {
+	it("shows only visible notes marked in_priorities in Priorities view, while showing all active projects in Ideas view", () => {
 		const folders: FolderSnapshot = {
 			rootExists: true,
 			projectNames: ["Project 1", "Project 2", "InboxOnlyProj", "ArchivedProj"],
@@ -488,7 +487,13 @@ describe("Priorities view & Ideas matrix models", () => {
 			{
 				path: "Skyline/Project 1/YouTube/Shorts/Short idea.md",
 				basename: "Short idea",
-				frontmatter: { type: "idea", id: "idea_1", status: "Draft", project_id: "proj_1" },
+				frontmatter: {
+					type: "idea",
+					id: "idea_1",
+					status: "Draft",
+					project_id: "proj_1",
+					in_priorities: true,
+				},
 				subtasksTotal: 0,
 				subtasksDone: 0,
 			},
@@ -511,7 +516,9 @@ describe("Priorities view & Ideas matrix models", () => {
 					type: "idea",
 					id: "idea_3",
 					status: "Inbox",
+					priority: "high",
 					project_id: "proj_inbox",
+					in_priorities: true,
 				},
 				subtasksTotal: 0,
 				subtasksDone: 0,
@@ -524,6 +531,7 @@ describe("Priorities view & Ideas matrix models", () => {
 					id: "idea_4",
 					status: "Draft",
 					project_id: "proj_arch",
+					in_priorities: true,
 				},
 				subtasksTotal: 0,
 				subtasksDone: 0,
@@ -553,17 +561,19 @@ describe("Priorities view & Ideas matrix models", () => {
 			"Project 2",
 		]);
 
-		// Priorities view shows only active projects that have Draft or Organised ideas
-		expect(ws.priorities.columns).toEqual(["Draft", "Organised"]);
-		expect(ws.priorities.rows.map((r) => r.name)).toEqual(["Project 1", "Project 2"]);
+		// Priorities view shows only visible notes marked in_priorities (ordered by priority)
+		expect(ws.priorities.ideas.map((i) => i.title)).toEqual(["Raw thought", "Short idea"]);
+		// in_priorities is a reserved key and never leaks into customProperties
+		expect(ws.priorities.ideas.every((i) => i.customProperties.length === 0)).toBe(true);
 
 		// Linked task counts are aggregated onto the parent Idea
 		const shortIdea = ws.ideas.find((i) => i.id === "idea_1");
 		expect(shortIdea?.linkedTaskCount).toBe(2);
 		expect(shortIdea?.linkedTaskDoneCount).toBe(1);
 
-		// Nested group tree inside Project 1 -> Draft cell preserves parent container
-		const p1DraftCell = ws.priorities.rows[0]?.cells.get("Draft");
+		// Nested group tree inside Ideas board Project 1 -> Draft cell preserves parent container
+		const p1Row = ws.ideasBoard.rows.find((r) => r.name === "Project 1");
+		const p1DraftCell = p1Row?.cells.get("Draft");
 		expect(p1DraftCell?.groups[0]?.name).toBe("YouTube");
 		expect(p1DraftCell?.groups[0]?.subtreeCount).toBe(1);
 		expect(p1DraftCell?.groups[0]?.children[0]?.fullPath).toBe("YouTube/Shorts");
@@ -760,6 +770,6 @@ describe("Regular Markdown file compatibility (notes created outside Skyline)", 
 			{ title: "Proofread intro", status: "todo" },
 		]);
 		expect(ws.priorities.dueSoonTasks.map((t) => t.task.title)).toEqual(["Proofread intro"]);
-		expect(ws.priorities.rows.map((r) => r.name)).toEqual(["Writing"]);
+		expect(ws.priorities.ideas).toEqual([]);
 	});
 });

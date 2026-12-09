@@ -21,8 +21,6 @@ export interface SkylineSettings {
 	columns: string[];
 	/** Column that marks an idea complete (sets `completed` date). Empty string disables stamping. */
 	completeColumn: string;
-	/** Columns shown in the Priorities view ideas pane. */
-	prioritiesColumns: string[];
 	/** Optional allowed-column subsets keyed by exact project folder name. */
 	projectColumnOverrides: Record<string, string[]>;
 	/** Optional allowed-column subset for Ideas directly under the root. Empty means all columns. */
@@ -52,7 +50,6 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
 	defaultView: "priorities",
 	columns: ["Inbox", "Draft", "Organised", "Archive"],
 	completeColumn: "Archive",
-	prioritiesColumns: ["Draft", "Organised"],
 	projectColumnOverrides: {},
 	unassignedColumns: [],
 	hiddenColumns: [],
@@ -112,6 +109,8 @@ export interface SkylineIdea {
 	status: string;
 	isNeedsAttention: boolean;
 	priority: Priority;
+	/** Whether this idea is explicitly sent to the Priorities view. */
+	inPriorities: boolean;
 	start: string | null;
 	due: string | null;
 	tags: string[];
@@ -189,8 +188,7 @@ export interface IdeasBoardModel {
 }
 
 export interface PrioritiesModel {
-	columns: string[];
-	rows: BoardRow[];
+	ideas: SkylineIdea[];
 	dueSoonTasks: ResolvedTask[];
 	otherTasks: ResolvedTask[];
 	doneTodayCount: number;

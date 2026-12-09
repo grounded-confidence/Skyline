@@ -55,6 +55,7 @@ export interface CreateIdeaInput {
 	groupPath: string;
 	status: string;
 	priority: Priority;
+	inPriorities?: boolean;
 	due?: string;
 	start?: string;
 	estimate?: string;
@@ -79,6 +80,7 @@ export interface CreateTaskInput {
 	status: TaskStatus;
 	ideaId: string | null;
 	priority: Priority;
+	inPriorities?: boolean;
 	due?: string;
 	notes?: string;
 }
@@ -451,6 +453,9 @@ export class VaultService {
 			if (input.priority) {
 				fm["priority"] = input.priority;
 			}
+			if (input.inPriorities) {
+				fm["in_priorities"] = true;
+			}
 			if (input.start?.trim()) {
 				fm["start"] = input.start.trim();
 			}
@@ -628,6 +633,33 @@ export class VaultService {
 		);
 	}
 
+	async setFileInPriorities(file: TFile, inPriorities: boolean): Promise<void> {
+		await this.app.fileManager.processFrontMatter(
+			file,
+			(fm: Record<string, unknown>) => {
+				if (inPriorities) {
+					fm["in_priorities"] = true;
+				} else {
+					delete fm["in_priorities"];
+				}
+			}
+		);
+		new Notice(
+			inPriorities
+				? `Added "${file.basename}" to Priorities.`
+				: `Removed "${file.basename}" from Priorities.`
+		);
+	}
+
+	async setIdeaInPriorities(idea: SkylineIdea, inPriorities: boolean): Promise<void> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
+		if (!(abstractFile instanceof TFile)) {
+			new Notice(`Could not find note "${idea.title}".`);
+			return;
+		}
+		await this.setFileInPriorities(abstractFile, inPriorities);
+	}
+
 	/**
 	 * Upgrades a synthetic `path:` idea ID to a stable `idea_...` frontmatter ID
 	 * so task links survive file moves and renames.
@@ -688,6 +720,9 @@ export class VaultService {
 			}
 			if (input.priority) {
 				fm["priority"] = input.priority;
+			}
+			if (input.inPriorities) {
+				fm["in_priorities"] = true;
 			}
 			if (input.due?.trim()) {
 				fm["due"] = input.due.trim();

@@ -1,8 +1,9 @@
-import { addIcon, Plugin, removeIcon, WorkspaceLeaf } from "obsidian";
+import { addIcon, Plugin, removeIcon, TFile, WorkspaceLeaf } from "obsidian";
 import { buildWorkspaceModel } from "./boardBuilder";
 import { VaultStructureGuideModal } from "./guideModal";
 import { SKYLINE_ICON_ID, SKYLINE_ICON_SVG } from "./icon";
 import { ProjectModal, QuickAddIdeaModal, QuickAddTaskModal } from "./modals";
+import { resolvePathHierarchy } from "./parser";
 import { normaliseProjectColumnOverrides } from "./projectColumns";
 import { SkylineSettingTab } from "./settingsTab";
 import { SkylineView, VIEW_TYPE_SKYLINE } from "./skylineView";
@@ -129,7 +130,60 @@ export default class SkylinePlugin extends Plugin {
 			},
 		});
 
+		this.addCommand({
+			id: "toggle-active-note-priorities",
+			name: "Toggle active note in Priorities",
+			checkCallback: (checking) => {
+				const file = this.app.workspace.getActiveFile();
+				if (!file || !this.isIdeaNoteFile(file)) return false;
+				if (!checking) {
+					const inPriorities = this.isFileInPriorities(file);
+					void this.vaultService.setFileInPriorities(file, !inPriorities);
+				}
+				return true;
+			},
+		});
+
+		this.registerEvent(
+			this.app.workspace.on("file-menu", (menu, abstractFile) => {
+				if (!(abstractFile instanceof TFile) || !this.isIdeaNoteFile(abstractFile)) return;
+				const inPriorities = this.isFileInPriorities(abstractFile);
+				menu.addItem((item) => {
+					item
+						.setTitle(
+							inPriorities
+								? "Remove from Skyline Priorities"
+								: "Send to Skyline Priorities"
+						)
+						.setIcon(inPriorities ? "pin-off" : "pin")
+						.onClick(() => {
+							void this.vaultService.setFileInPriorities(abstractFile, !inPriorities);
+						});
+				});
+			})
+		);
+
 		this.addSettingTab(new SkylineSettingTab(this.app, this));
+	}
+
+	private isIdeaNoteFile(file: TFile): boolean {
+		if (file.extension !== "md") return false;
+		const hierarchy = resolvePathHierarchy(
+			file.path,
+			this.settings.rootFolder,
+			this.settings.tasksFolder
+		);
+		if (!hierarchy || hierarchy.isInTasksFolder) return false;
+		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+		const rawType = typeof fm?.["type"] === "string" ? fm["type"].trim().toLowerCase() : "";
+		if (rawType === "project" || rawType === "task") return false;
+		if (fm?.["archived"] === true) return false;
+		return true;
+	}
+
+	private isFileInPriorities(file: TFile): boolean {
+		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+		return fm?.["in_priorities"] === true;
 	}
 
 	onunload(): void {
@@ -171,15 +225,6 @@ export default class SkylinePlugin extends Plugin {
 			this.settings.columns = [...DEFAULT_SETTINGS.columns];
 		} else {
 			this.settings.columns = [...this.settings.columns];
-		}
-
-		if (
-			!Array.isArray(this.settings.prioritiesColumns) ||
-			this.settings.prioritiesColumns.length === 0
-		) {
-			this.settings.prioritiesColumns = [...DEFAULT_SETTINGS.prioritiesColumns];
-		} else {
-			this.settings.prioritiesColumns = [...this.settings.prioritiesColumns];
 		}
 
 		this.settings.projectColumnOverrides = normaliseProjectColumnOverrides(

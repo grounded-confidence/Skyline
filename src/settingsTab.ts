@@ -140,7 +140,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Workflow columns")
 			.setDesc(
-				"Global stages used by projects. Use the eye to hide or show a stage in both views, and the lightbulb to include it in the Priorities view."
+				"Global stages used by projects. Use the eye to hide or show a stage on the Ideas board."
 			)
 			.setHeading();
 
@@ -148,13 +148,11 @@ export class SkylineSettingTab extends PluginSettingTab {
 
 		columns.forEach((colName, index) => {
 			const isComplete = this.plugin.settings.completeColumn === colName;
-			const isInPriorities = this.plugin.settings.prioritiesColumns.includes(colName);
 			const isHidden = this.plugin.settings.hiddenColumns.includes(colName);
 			const row = new Setting(containerEl).setName(`Stage ${index + 1}`);
 
 			const notes: string[] = [];
-			if (isHidden) notes.push("Hidden from views");
-			if (isInPriorities) notes.push(isHidden ? "Selected for Priorities" : "Shown in Priorities view");
+			if (isHidden) notes.push("Hidden from board");
 			if (isComplete) notes.push("Stamps completed date");
 			if (notes.length > 0) {
 				row.setDesc(notes.join(" · "));
@@ -186,11 +184,6 @@ export class SkylineSettingTab extends PluginSettingTab {
 						this.plugin.settings.columns[index] = nextName;
 						if (this.plugin.settings.completeColumn === colName) {
 							this.plugin.settings.completeColumn = nextName;
-						}
-						const prioIdx =
-							this.plugin.settings.prioritiesColumns.indexOf(colName);
-						if (prioIdx >= 0) {
-							this.plugin.settings.prioritiesColumns[prioIdx] = nextName;
 						}
 						const unassignedIdx = this.plugin.settings.unassignedColumns.indexOf(colName);
 						if (unassignedIdx >= 0) {
@@ -238,33 +231,6 @@ export class SkylineSettingTab extends PluginSettingTab {
 			});
 
 			row.addExtraButton((btn) => {
-				btn.setIcon("lightbulb")
-					.setTooltip(
-						isInPriorities
-							? "Shown in Priorities view (click to hide)"
-							: "Show in Priorities view"
-					)
-					.onClick(async () => {
-						const list = this.plugin.settings.prioritiesColumns;
-						const idx = list.indexOf(colName);
-						if (idx >= 0) {
-							if (list.length <= 1) {
-								new Notice("Keep at least one column in Priorities view.");
-								return;
-							}
-							list.splice(idx, 1);
-						} else {
-							// Keep Priorities columns ordered consistently with global columns
-							const updated = new Set([...list, colName]);
-							this.plugin.settings.prioritiesColumns =
-								this.plugin.settings.columns.filter((c) => updated.has(c));
-						}
-						await this.plugin.saveSettings();
-						this.redisplayPreservingScroll();
-					});
-			});
-
-			row.addExtraButton((btn) => {
 				btn.setIcon(isComplete ? "check-circle-2" : "circle")
 					.setTooltip(
 						isComplete
@@ -287,10 +253,6 @@ export class SkylineSettingTab extends PluginSettingTab {
 						const prev = columns[index - 1]!;
 						columns[index - 1] = colName;
 						columns[index] = prev;
-						const prioSet = new Set(this.plugin.settings.prioritiesColumns);
-						this.plugin.settings.prioritiesColumns = columns.filter((c) =>
-							prioSet.has(c)
-						);
 						await this.plugin.saveSettings();
 						this.redisplayPreservingScroll();
 					});
@@ -305,10 +267,6 @@ export class SkylineSettingTab extends PluginSettingTab {
 						const next = columns[index + 1]!;
 						columns[index + 1] = colName;
 						columns[index] = next;
-						const prioSet = new Set(this.plugin.settings.prioritiesColumns);
-						this.plugin.settings.prioritiesColumns = columns.filter((c) =>
-							prioSet.has(c)
-						);
 						await this.plugin.saveSettings();
 						this.redisplayPreservingScroll();
 					});
@@ -326,11 +284,6 @@ export class SkylineSettingTab extends PluginSettingTab {
 						columns.splice(index, 1);
 						if (this.plugin.settings.completeColumn === colName) {
 							this.plugin.settings.completeColumn = "";
-						}
-						this.plugin.settings.prioritiesColumns =
-							this.plugin.settings.prioritiesColumns.filter((c) => c !== colName);
-						if (this.plugin.settings.prioritiesColumns.length === 0) {
-							this.plugin.settings.prioritiesColumns = columns.slice(0, 2);
 						}
 						this.plugin.settings.unassignedColumns =
 							this.plugin.settings.unassignedColumns.filter((column) => column !== colName);

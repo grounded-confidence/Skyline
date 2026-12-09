@@ -382,11 +382,9 @@ export function buildWorkspaceModel(
 		query.length > 0
 	);
 	const priorities = buildPriorities(
-		visibleProjects,
 		visibleIdeas,
 		visibleTasks,
 		settings,
-		folders,
 		options.todayIso
 	);
 
@@ -449,30 +447,12 @@ function buildIdeasBoard(
 }
 
 function buildPriorities(
-	visibleProjects: SkylineProject[],
 	ideas: SkylineIdea[],
 	tasks: ResolvedTask[],
 	settings: SkylineSettings,
-	folders: FolderSnapshot,
 	todayIso: string
 ): PrioritiesModel {
-	const visibleColumns = getVisibleWorkflowColumns(settings);
-	let columns = settings.prioritiesColumns.filter((column) => visibleColumns.includes(column));
-	if (columns.length === 0) columns = visibleColumns.slice(0, 2);
-
-	const rows: BoardRow[] = [];
-	for (const project of visibleProjects) {
-		const row = buildRow(
-			project,
-			ideasForProject(ideas, project),
-			columns,
-			folders.projectGroups.get(project.folderName) ?? [],
-			settings
-		);
-		if (row.totalItems > 0) rows.push(row);
-	}
-	const unassignedRow = buildRow(null, ideasForProject(ideas, null), columns, [], settings);
-	if (unassignedRow.totalItems > 0) rows.push(unassignedRow);
+	const priorityIdeas = ideas.filter((idea) => idea.inPriorities).sort(compareIdeas);
 
 	const byTask = (a: ResolvedTask, b: ResolvedTask): number =>
 		comparePriorityTasks(a.task, b.task);
@@ -486,8 +466,7 @@ function buildPriorities(
 		.sort(byTask);
 
 	return {
-		columns,
-		rows,
+		ideas: priorityIdeas,
 		dueSoonTasks,
 		otherTasks,
 		doneTodayCount: tasks.filter(

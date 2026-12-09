@@ -2,11 +2,16 @@ import { describe, expect, it } from "vitest";
 import { buildWorkspaceModel, FolderSnapshot } from "../src/boardBuilder";
 import { DEFAULT_SETTINGS, RawNoteEntry, SkylineSettings } from "../src/types";
 
-function idea(path: string, id: string, status: string): RawNoteEntry {
+function idea(
+	path: string,
+	id: string,
+	status: string,
+	inPriorities = false
+): RawNoteEntry {
 	return {
 		path,
 		basename: id,
-		frontmatter: { type: "idea", id, status },
+		frontmatter: { type: "idea", id, status, ...(inPriorities ? { in_priorities: true } : {}) },
 		subtasksTotal: 0,
 		subtasksDone: 0,
 	};
@@ -38,12 +43,12 @@ describe("Board visibility settings", () => {
 			]),
 		};
 		const entries: RawNoteEntry[] = [
-			idea("Skyline/Assets/Logo.md", "asset", "Draft"),
-			idea("Skyline/Writing/Inbox note.md", "writing-inbox", "Inbox"),
-			idea("Skyline/Writing/Current draft.md", "writing-draft", "Draft"),
+			idea("Skyline/Assets/Logo.md", "asset", "Draft", true),
+			idea("Skyline/Writing/Inbox note.md", "writing-inbox", "Inbox", true),
+			idea("Skyline/Writing/Current draft.md", "writing-draft", "Draft", true),
 			idea("Skyline/Writing/Organised note.md", "writing-organised", "Organised"),
-			idea("Skyline/Loose draft.md", "loose-draft", "Draft"),
-			idea("Skyline/Loose inbox.md", "loose-inbox", "Inbox"),
+			idea("Skyline/Loose draft.md", "loose-draft", "Draft", true),
+			idea("Skyline/Loose inbox.md", "loose-inbox", "Inbox", true),
 			task("Asset task", "asset"),
 			task("Writing task", "writing-draft"),
 			task("Standalone task"),
@@ -62,8 +67,10 @@ describe("Board visibility settings", () => {
 		expect(writing.cells.get("Draft")?.totalCount).toBe(1);
 		expect(writing.cells.get("Organised")?.totalCount).toBe(1);
 
-		expect(workspace.priorities.columns).toEqual(["Draft", "Organised"]);
-		expect(workspace.priorities.rows.map((row) => row.name)).toEqual(["Writing", "Unassigned"]);
+		expect(workspace.priorities.ideas.map((item) => item.id)).toEqual([
+			"loose-draft",
+			"writing-draft",
+		]);
 		expect(workspace.tasks.map((resolved) => resolved.task.title)).toEqual([
 			"Writing task",
 			"Standalone task",

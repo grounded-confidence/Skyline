@@ -28,6 +28,7 @@ export interface QuickAddIdeaDefaults {
 	projectId?: string | null;
 	groupPath?: string;
 	status?: string;
+	inPriorities?: boolean;
 }
 
 export class QuickAddIdeaModal extends Modal {
@@ -36,6 +37,7 @@ export class QuickAddIdeaModal extends Modal {
 	private groupPath: string;
 	private selectedStatus: string;
 	private selectedPriority: Priority;
+	private inPriorities: boolean;
 	private startDate = "";
 	private dueDate = "";
 	private estimate = "";
@@ -66,6 +68,7 @@ export class QuickAddIdeaModal extends Modal {
 				? defaults.status
 				: availableColumns[0] ?? settings.columns[0] ?? "Inbox";
 		this.selectedPriority = settings.defaultPriority;
+		this.inPriorities = defaults.inPriorities ?? false;
 	}
 
 	private getSelectedProject(): SkylineProject | null {
@@ -183,6 +186,15 @@ export class QuickAddIdeaModal extends Modal {
 			});
 		});
 
+		new Setting(contentEl)
+			.setName("Show in Priorities")
+			.setDesc("Pin this note to the Priorities view.")
+			.addToggle((toggle) => {
+				toggle.setValue(this.inPriorities).onChange((val) => {
+					this.inPriorities = val;
+				});
+			});
+
 		new Setting(contentEl).setName("Start date").addText((text) => {
 			text.inputEl.type = "date";
 			text.onChange((val) => {
@@ -253,6 +265,7 @@ export class QuickAddIdeaModal extends Modal {
 				groupPath: proj ? this.groupPath : "",
 				status: this.selectedStatus,
 				priority: this.selectedPriority,
+				inPriorities: this.inPriorities,
 				start: this.startDate,
 				due: this.dueDate,
 				estimate: this.estimate,

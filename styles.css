@@ -531,86 +531,73 @@
 	color: var(--text-normal);
 }
 
-/* Priorities Right Pane: Active Ideas Grid */
-.skyline-prio-col-headers {
-	display: grid;
-	grid-template-columns: repeat(var(--skyline-prio-cols, 2), minmax(210px, 1fr));
-	gap: 18px;
-	padding-bottom: 10px;
-	border-bottom: 1px solid var(--background-modifier-border);
-	margin-bottom: 16px;
-}
-
-.skyline-prio-col-header {
-	display: flex;
-	align-items: center;
-	padding: 0 2px;
-}
-
-.skyline-prio-projects {
-	display: flex;
-	flex-direction: column;
-	gap: 20px;
-}
-
-.skyline-prio-project-block {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	padding-bottom: 18px;
-	border-bottom: 1px solid var(--background-modifier-border);
-}
-
-.skyline-prio-project-block:last-child {
-	border-bottom: none;
-}
-
-.skyline-prio-project-header {
-	display: flex;
-	align-items: baseline;
-	gap: 10px;
+/* Priorities Right Pane: Focused Priority Notes */
+.skyline-prio-ideas-header {
 	flex-wrap: wrap;
 }
 
-.skyline-prio-project-title {
-	font-size: var(--font-ui-medium);
-	font-weight: 600;
-	color: var(--text-normal);
+.skyline-prio-pane-controls {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	min-width: 0;
 }
 
-.skyline-prio-project-outcome {
-	font-size: var(--font-ui-smaller);
+.skyline-prio-add-select {
+	height: 28px;
+	max-width: 260px;
+	font-size: var(--font-ui-small);
+	padding: 0 26px 0 8px;
+}
+
+.skyline-prio-ideas-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+	gap: 14px;
+	align-items: start;
+}
+
+.skyline-prio-card-context {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 11px;
 	color: var(--text-muted);
 }
 
-.skyline-prio-project-grid {
-	display: grid;
-	grid-template-columns: repeat(var(--skyline-prio-cols, 2), minmax(210px, 1fr));
-	gap: 18px;
-	align-items: stretch;
+.skyline-prio-card-location {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-width: 0;
 }
 
-.skyline-prio-cell {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	min-height: 84px;
-	border-radius: var(--radius-m);
-	transition: outline-color 110ms ease, background-color 110ms ease;
+.skyline-prio-card-status {
+	flex-shrink: 0;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	color: var(--text-muted);
+	font-size: 10.5px;
+	font-weight: 500;
 }
 
-.skyline-empty-slot {
-	flex: 1;
-	display: flex;
+.skyline-card-pin-indicator {
+	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-height: 84px;
-	border-radius: var(--radius-m);
-	border: 1.5px dashed var(--background-modifier-border);
-	background-color: rgba(128, 128, 128, 0.03);
-	color: var(--text-faint);
-	font-size: var(--font-ui-small);
-	user-select: none;
+	width: 20px;
+	height: 20px;
+	color: var(--interactive-accent);
+	opacity: 0.85;
+}
+
+.skyline-card-pin-indicator svg {
+	width: 13px;
+	height: 13px;
 }
 
 /* ==========================================================================
@@ -620,7 +607,13 @@
 .skyline-board-scroll {
 	flex: 1;
 	overflow: auto;
-	padding: 16px 18px 28px 18px;
+	padding: 0 18px 28px 18px;
+}
+
+.skyline-board-scroll > .skyline-matrix,
+.skyline-board-scroll > .skyline-grid,
+.skyline-board-scroll > .skyline-empty-board {
+	margin-top: 16px;
 }
 
 /* Left-Column Matrix Table */
@@ -1683,13 +1676,13 @@
 		width: 145px;
 	}
 
-	.skyline-prio-col-headers {
-		display: none;
-	}
-
-	.skyline-prio-project-grid {
+	.skyline-prio-ideas-grid {
 		grid-template-columns: 1fr;
 		gap: 12px;
+	}
+
+	.skyline-prio-add-select {
+		max-width: 180px;
 	}
 
 	.skyline-board-scroll.is-focused .skyline-grid {

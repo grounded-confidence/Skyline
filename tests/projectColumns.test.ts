@@ -97,11 +97,6 @@ describe("Per-project workflow columns", () => {
 			writing.cells.get(NEEDS_ATTENTION_COLUMN)?.ungroupedItems.map((item) => item.title)
 		).toEqual(["Inbox note"]);
 		expect(unassigned.columns).toEqual(DEFAULT_SETTINGS.columns);
-
-		expect(workspace.priorities.rows.map((row) => row.name)).toEqual(["Journal", "Writing"]);
-		const journalPriorities = workspace.priorities.rows.find((row) => row.name === "Journal")!;
-		expect(journalPriorities.columns).toEqual(["Organised"]);
-		expect(journalPriorities.cells.get("Draft")).toBeUndefined();
 	});
 
 	it("supports a separate workflow subset for unassigned files", () => {
@@ -134,9 +129,5 @@ describe("Per-project workflow columns", () => {
 		expect(
 			unassigned.cells.get(NEEDS_ATTENTION_COLUMN)?.ungroupedItems.map((item) => item.title)
 		).toEqual(["Existing organised"]);
-
-		const unassignedPriorities = workspace.priorities.rows.find((row) => row.isUnassigned)!;
-		expect(unassignedPriorities.columns).toEqual(["Draft"]);
-		expect(unassignedPriorities.cells.get("Organised")).toBeUndefined();
 	});
 });

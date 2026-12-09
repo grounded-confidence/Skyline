@@ -32,6 +32,7 @@ import {
 	SkylineProject,
 	SkylineWorkspaceModel,
 	TaskStatus,
+	UNASSIGNED_LABEL,
 } from "./types";
 import { todayIsoDate } from "./vaultService";
 import type SkylinePlugin from "./main";
@@ -489,7 +490,7 @@ export class SkylineView extends ItemView {
 					this.plugin.settings,
 					workspace.activeProjects,
 					workspace.projectGroups,
-					{ status: workspace.priorities.columns[0] },
+					{ inPriorities: true },
 					() => this.render()
 				).open();
 			});
@@ -826,29 +827,114 @@ export class SkylineView extends ItemView {
 		});
 		const prio = workspace.priorities;
 
-		const header = pane.createDiv({ cls: "skyline-pane-header" });
+		const header = pane.createDiv({ cls: "skyline-pane-header skyline-prio-ideas-header" });
 		const titleGroup = header.createDiv({ cls: "skyline-pane-title-group" });
 		titleGroup.createEl("h3", { text: "Ideas", cls: "skyline-pane-title" });
+		titleGroup.createSpan({
+			text: String(prio.ideas.length),
+			cls: "skyline-count-pill",
+		});
 
-		const colsBar = pane.createDiv({ cls: "skyline-prio-col-headers" });
-		colsBar.style.setProperty("--skyline-prio-cols", String(prio.columns.length));
-		for (const col of prio.columns) {
-			const colHead = colsBar.createDiv({ cls: "skyline-prio-col-header" });
-			colHead.createSpan({ text: col, cls: "skyline-col-name" });
-			colHead.addEventListener("contextmenu", (event) => {
-				event.preventDefault();
-				event.stopPropagation();
-				this.openColumnContextMenu(event, col);
+		const controls = header.createDiv({ cls: "skyline-prio-pane-controls" });
+		const visibleProjects = (
+			this.plugin.settings.showArchivedProjects
+				? workspace.projects
+				: workspace.activeProjects
+		).filter((p) => !this.plugin.settings.hiddenProjects.includes(p.folderName));
+		const visibleProjectIds = new Set(visibleProjects.map((p) => p.id));
+		const projectById = new Map(workspace.projects.map((p) => [p.id, p]));
+
+		const availableIdeas = workspace.ideas.filter(
+			(idea) =>
+				!idea.inPriorities &&
+				(idea.projectId === null || visibleProjectIds.has(idea.projectId)) &&
+				!this.plugin.settings.hiddenColumns.includes(idea.status)
+		);
+
+		const addSelect = controls.createEl("select", {
+			cls: "dropdown skyline-prio-add-select",
+			attr: { "aria-label": "Add note to Priorities" },
+		});
+		addSelect.createEl("option", {
+			value: "",
+			text:
+				availableIdeas.length > 0
+					? "Add note to Priorities..."
+					: "All visible notes in Priorities",
+		});
+
+		if (availableIdeas.length === 0) {
+			addSelect.disabled = true;
+		} else {
+			const grouped = new Map<string, SkylineIdea[]>();
+			for (const idea of availableIdeas) {
+				const proj = idea.projectId ? projectById.get(idea.projectId) ?? null : null;
+				const groupLabel = proj ? proj.title : UNASSIGNED_LABEL;
+				const list = grouped.get(groupLabel) ?? [];
+				list.push(idea);
+				grouped.set(groupLabel, list);
+			}
+
+			const sortedGroupNames = Array.from(grouped.keys()).sort((a, b) => {
+				if (a === UNASSIGNED_LABEL) return 1;
+				if (b === UNASSIGNED_LABEL) return -1;
+				return a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+			});
+
+			const ideaByPath = new Map(availableIdeas.map((idea) => [idea.path, idea]));
+			for (const groupName of sortedGroupNames) {
+				const optgroup = addSelect.createEl("optgroup", { attr: { label: groupName } });
+				const items = (grouped.get(groupName) ?? []).sort((a, b) =>
+					a.title.localeCompare(b.title, undefined, {
+						sensitivity: "base",
+						numeric: true,
+					})
+				);
+				for (const idea of items) {
+					const prefix = idea.groupPath ? `${idea.groupPath} / ` : "";
+					optgroup.createEl("option", {
+						value: idea.path,
+						text: `${prefix}${idea.title} (${idea.status})`,
+					});
+				}
+			}
+
+			addSelect.addEventListener("change", () => {
+				const selectedPath = addSelect.value;
+				addSelect.value = "";
+				if (!selectedPath) return;
+				const selectedIdea = ideaByPath.get(selectedPath);
+				if (!selectedIdea) return;
+				void this.plugin.vaultService.setIdeaInPriorities(selectedIdea, true);
 			});
 		}
 
-		if (prio.rows.length === 0) {
+		const newBtn = controls.createEl("button", {
+			cls: "skyline-btn-subtle",
+			attr: { "aria-label": "New idea in Priorities" },
+		});
+		const plusIcon = newBtn.createSpan({ cls: "skyline-btn-icon" });
+		setIcon(plusIcon, "plus");
+		newBtn.createSpan({ text: "New", cls: "skyline-btn-label" });
+		newBtn.addEventListener("click", () => {
+			new QuickAddIdeaModal(
+				this.app,
+				this.plugin.vaultService,
+				this.plugin.settings,
+				workspace.activeProjects,
+				workspace.projectGroups,
+				{ inPriorities: true },
+				() => this.render()
+			).open();
+		});
+
+		if (prio.ideas.length === 0) {
 			const empty = pane.createDiv({ cls: "skyline-empty-board" });
 			const iconEl = empty.createDiv({ cls: "skyline-empty-icon" });
-			setIcon(iconEl, "lightbulb");
-			empty.createEl("h3", { text: "No active ideas in progress" });
+			setIcon(iconEl, "pin");
+			empty.createEl("h3", { text: "No notes in Priorities" });
 			empty.createEl("p", {
-				text: `Projects with cards in ${prio.columns.join(" or ")} appear here automatically.`,
+				text: "Choose a note from the dropdown above, or right-click any card in the Ideas view and select Send to Priorities.",
 			});
 			const btns = empty.createDiv({ cls: "skyline-empty-actions" });
 			const openIdeasBtn = btns.createEl("button", {
@@ -864,65 +950,16 @@ export class SkylineView extends ItemView {
 					this.plugin.settings,
 					workspace.activeProjects,
 					workspace.projectGroups,
-					{ status: prio.columns[0] },
+					{ inPriorities: true },
 					() => this.render()
 				).open();
 			});
 			return;
 		}
 
-		const sectionsWrap = pane.createDiv({ cls: "skyline-prio-projects" });
-		for (const row of prio.rows) {
-			const projBlock = sectionsWrap.createDiv({ cls: "skyline-prio-project-block" });
-			const projHead = projBlock.createDiv({ cls: "skyline-prio-project-header" });
-			projHead.createSpan({ text: row.name, cls: "skyline-prio-project-title" });
-			if (row.project?.outcome) {
-				projHead.createSpan({
-					text: row.project.outcome,
-					cls: "skyline-prio-project-outcome",
-				});
-			}
-			if (row.project) {
-				projHead.addEventListener("contextmenu", (event) => {
-					event.preventDefault();
-					event.stopPropagation();
-					this.openProjectContextMenu(event, row.project!);
-				});
-			}
-
-			const grid = projBlock.createDiv({ cls: "skyline-prio-project-grid" });
-			grid.style.setProperty("--skyline-prio-cols", String(prio.columns.length));
-
-			for (const col of prio.columns) {
-				const cell = row.cells.get(col);
-				const colWrap = grid.createDiv({ cls: "skyline-prio-cell" });
-				if (!cell) {
-					colWrap.addClass("is-restricted");
-					colWrap.createDiv({
-						text: "Not used by this project",
-						cls: "skyline-restricted-cell-label",
-					});
-					continue;
-				}
-				this.attachDropTarget(colWrap, {
-					targetStatus: col,
-					targetProject: row.project,
-					explicitGroupPath: undefined,
-				});
-
-				if (cell.totalCount === 0) {
-					const emptySlot = colWrap.createDiv({ cls: "skyline-empty-slot" });
-					emptySlot.createSpan({ text: "Empty" });
-				} else {
-					this.renderCellContents(
-						colWrap,
-						row,
-						cell,
-						workspace,
-						renderGen
-					);
-				}
-			}
+		const grid = pane.createDiv({ cls: "skyline-prio-ideas-grid" });
+		for (const idea of prio.ideas) {
+			this.renderIdeaCard(grid, idea, workspace, renderGen, { isPrioritiesView: true });
 		}
 	}
 
@@ -1653,17 +1690,20 @@ export class SkylineView extends ItemView {
 		parent: HTMLElement,
 		idea: SkylineIdea,
 		workspace: SkylineWorkspaceModel,
-		renderGen: number
+		renderGen: number,
+		options?: { isPrioritiesView?: boolean }
 	): void {
+		const isPrioritiesView = options?.isPrioritiesView ?? false;
 		const shouldShowContent =
 			this.plugin.settings.showNoteContent || this.expandedCardPaths.has(idea.path);
+		const isDraggable = !Platform.isMobile && !isPrioritiesView;
 
 		const cardEl = parent.createDiv({
 			cls: `skyline-card ${idea.priority ? `priority-${idea.priority}` : ""}`,
-			attr: { draggable: Platform.isMobile ? "false" : "true" },
+			attr: { draggable: isDraggable ? "true" : "false" },
 		});
 
-		if (!Platform.isMobile) {
+		if (isDraggable) {
 			cardEl.addEventListener("dragstart", (e: DragEvent) => {
 				e.stopPropagation();
 				this.draggedIdea = idea;
@@ -1691,6 +1731,29 @@ export class SkylineView extends ItemView {
 		});
 
 		const cardActions = topRow.createDiv({ cls: "skyline-card-actions" });
+
+		if (!isPrioritiesView && idea.inPriorities) {
+			const pinBadge = cardActions.createSpan({
+				cls: "skyline-card-pin-indicator",
+				attr: { "aria-label": "In Priorities", title: "In Priorities" },
+			});
+			setIcon(pinBadge, "pin");
+		}
+
+		if (isPrioritiesView) {
+			const removeBtn = cardActions.createEl("button", {
+				cls: "clickable-icon skyline-card-menu-btn",
+				attr: {
+					"aria-label": "Remove from Priorities",
+					title: "Remove from Priorities",
+				},
+			});
+			setIcon(removeBtn, "x");
+			removeBtn.addEventListener("click", (e) => {
+				e.stopPropagation();
+				void this.plugin.vaultService.setIdeaInPriorities(idea, false);
+			});
+		}
 
 		if (!this.plugin.settings.showNoteContent) {
 			const isExpanded = this.expandedCardPaths.has(idea.path);
@@ -1746,6 +1809,25 @@ export class SkylineView extends ItemView {
 				linktext: idea.path,
 			});
 		});
+
+		if (isPrioritiesView) {
+			const project = idea.projectId
+				? workspace.projects.find((p) => p.id === idea.projectId) ?? null
+				: null;
+			const locationParts: string[] = [project ? project.title : UNASSIGNED_LABEL];
+			if (idea.groupPath) {
+				locationParts.push(idea.groupPath);
+			}
+			const contextRow = cardEl.createDiv({ cls: "skyline-prio-card-context" });
+			contextRow.createSpan({
+				text: locationParts.join(" / "),
+				cls: "skyline-prio-card-location",
+			});
+			contextRow.createSpan({
+				text: idea.status,
+				cls: "skyline-prio-card-status",
+			});
+		}
 
 		const hasProperties =
 			idea.isNeedsAttention ||
@@ -2047,6 +2129,21 @@ export class SkylineView extends ItemView {
 		workspace: SkylineWorkspaceModel
 	): void {
 		const menu = new Menu();
+		menu.addItem((mi) => {
+			mi.setTitle(
+				idea.inPriorities ? "Remove from Priorities" : "Send to Priorities"
+			)
+				.setIcon(idea.inPriorities ? "pin-off" : "pin")
+				.onClick(() => {
+					void this.plugin.vaultService.setIdeaInPriorities(
+						idea,
+						!idea.inPriorities
+					);
+				});
+		});
+
+		menu.addSeparator();
+
 		const currentProject = idea.projectId
 			? workspace.projects.find((p) => p.id === idea.projectId) ?? null
 			: null;
