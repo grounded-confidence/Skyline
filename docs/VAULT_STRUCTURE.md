@@ -332,7 +332,8 @@ Open time for a suitable idea.
 | `timezone` | No | IANA name such as `Europe/London`, `America/New_York`, or `UTC`. Omit to use the configured default timezone. |
 | `repeat_days` | One-off: omit; recurring: yes | Any of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`. YAML list or comma-separated string. |
 | `skipped_dates` | No | Source-local occurrence dates to skip, useful for calendar exceptions. |
-| `idea_id` | Required for `idea` mode | Exact ID of the linked Idea. Omit for other modes. |
+| `idea_id` | Required for `idea` mode; optional for other modes | Exact ID of the linked Idea. Only `mode: idea` enables Idea focus filtering; other modes treat it as a quick-access attachment. |
+| `note` | No | Optional attached vault note (wikilink such as `[[Trips/Herat 2026]]` or vault path). |
 | `included_projects` | `projects` mode only | Project IDs to include; use literal `unassigned` for root-level Ideas. |
 | `excluded_projects` | `projects` mode only | Project IDs to exclude; `unassigned` is also accepted. |
 
@@ -340,7 +341,7 @@ Import rules:
 
 - Times are local to the TimeBox's `timezone`, not UTC timestamps. For UTC source events, use `timezone: UTC` or convert them deliberately.
 - Project Hours must have at least one included or excluded Project to be useful. Includes restrict focus to those Projects; excludes allow everything else. Do not put the same ID in both lists.
-- `idea_id` belongs only to `idea` mode. Project rule lists belong only to `projects` mode. Event and Play have no required relationship.
+- `idea_id` is required for `idea` mode and optional as an attachment on `event`, `play`, and `projects` modes. `note` is an optional vault note link on any mode. Project rule lists belong only to `projects` mode.
 - `skipped_dates` uses the occurrence's date in the TimeBox timezone. This matters for overnight events.
 - Weekly recurrence is supported directly. For monthly/yearly rules, recurrence counts/end dates, or complex calendar exceptions, ask before approximating or splitting the series. Do not silently discard them.
 

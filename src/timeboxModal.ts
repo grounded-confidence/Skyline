@@ -1,4 +1,4 @@
-import { App, Modal, Notice, Setting } from "obsidian";
+import { App, FuzzySuggestModal, Modal, Notice, setIcon, Setting, TFile } from "obsidian";
 import { renderColourPickerControl } from "./colourPicker";
 import { applySkylineTheme } from "./themes";
 import {
@@ -43,6 +43,56 @@ export interface TimeboxModalDefaults {
 	endTime?: string;
 	timezone?: string;
 	ideaId?: string | null;
+	notePath?: string | null;
+}
+
+type AttachmentChoice =
+	| { kind: "idea"; idea: SkylineIdea; label: string }
+	| { kind: "note"; file: TFile; label: string };
+
+class AttachmentSuggestModal extends FuzzySuggestModal<AttachmentChoice> {
+	private readonly items: AttachmentChoice[];
+
+	constructor(
+		app: App,
+		ideas: SkylineIdea[],
+		projects: SkylineProject[],
+		private readonly onSelect: (choice: AttachmentChoice) => void
+	) {
+		super(app);
+		this.setPlaceholder("Search ideas or vault notes...");
+
+		const projectById = new Map(projects.map((p) => [p.id, p]));
+		const ideaPaths = new Set<string>();
+		const ideaChoices: AttachmentChoice[] = [...ideas]
+			.sort((a, b) => a.title.localeCompare(b.title))
+			.map((idea) => {
+				ideaPaths.add(idea.path);
+				const proj = idea.projectId ? projectById.get(idea.projectId) : null;
+				const label = proj ? `Idea: ${proj.title} / ${idea.title}` : `Idea: ${idea.title}`;
+				return { kind: "idea", idea, label };
+			});
+
+		const noteChoices: AttachmentChoice[] = app.vault
+			.getMarkdownFiles()
+			.filter((file) => !ideaPaths.has(file.path))
+			.sort((a, b) => a.path.localeCompare(b.path))
+			.map((file) => ({ kind: "note", file, label: file.path }));
+
+		this.items = [...ideaChoices, ...noteChoices];
+	}
+
+	getItems(): AttachmentChoice[] {
+		return this.items;
+	}
+
+	getItemText(item: AttachmentChoice): string {
+		return item.label;
+	}
+
+	onChooseItem(item: AttachmentChoice): void {
+		this.onSelect(item);
+	}
 }
 
 export class TimeboxModal extends Modal {
@@ -57,6 +107,7 @@ export class TimeboxModal extends Modal {
 	private timezone: string;
 	private repeatDays: Set<WeekdayKey>;
 	private ideaId: string;
+	private notePath: string;
 	private projectRules: Map<string, ProjectHourRuleState>;
 	private notes = "";
 
@@ -89,6 +140,7 @@ export class TimeboxModal extends Modal {
 		this.endTime = existing?.endTime ?? defaults.endTime ?? "10:00";
 		this.repeatDays = new Set<WeekdayKey>(existing?.repeatDays ?? []);
 		this.ideaId = existing?.ideaId ?? defaults.ideaId ?? "";
+		this.notePath = existing?.notePath ?? defaults.notePath ?? "";
 
 		this.projectRules = new Map<string, ProjectHourRuleState>();
 		if (existing) {
@@ -138,6 +190,47 @@ export class TimeboxModal extends Modal {
 		contentEl.createEl("h2", {
 			text: isEdit ? "Edit time-box" : "New time-box",
 		});
+
+		if (isEdit && this.defaults.existing) {
+			const existing = this.defaults.existing;
+			const linkedIdea = existing.ideaId
+				? this.ideas.find((i) => i.id === existing.ideaId) ?? null
+				: null;
+			const linkedNote = existing.notePath?.trim() ?? "";
+			if (linkedIdea || linkedNote) {
+				const quickBar = contentEl.createDiv({ cls: "skyline-tb-quick-links" });
+				if (linkedIdea) {
+					const ideaBtn = quickBar.createEl("button", {
+						cls: "skyline-btn-subtle skyline-tb-quick-link-btn",
+						attr: { type: "button", title: `Open ${linkedIdea.path}` },
+					});
+					const iconEl = ideaBtn.createSpan({ cls: "skyline-btn-icon" });
+					setIcon(iconEl, "external-link");
+					ideaBtn.createSpan({ text: `Open idea: ${linkedIdea.title}` });
+					ideaBtn.addEventListener("click", () => {
+						this.close();
+						void this.vaultService.openItem(linkedIdea.path);
+					});
+				}
+				if (linkedNote) {
+					const noteName = linkedNote
+						.replace(/\.md$/i, "")
+						.split("/")
+						.pop() ?? linkedNote;
+					const noteBtn = quickBar.createEl("button", {
+						cls: "skyline-btn-subtle skyline-tb-quick-link-btn",
+						attr: { type: "button", title: `Open ${linkedNote}` },
+					});
+					const iconEl = noteBtn.createSpan({ cls: "skyline-btn-icon" });
+					setIcon(iconEl, "file-text");
+					noteBtn.createSpan({ text: `Open note: ${noteName}` });
+					noteBtn.addEventListener("click", () => {
+						this.close();
+						void this.vaultService.openLinkedNote(linkedNote, existing.path);
+					});
+				}
+			}
+		}
 
 		// Mode switcher
 		const modeWrap = contentEl.createDiv({ cls: "skyline-tb-mode-bar" });
@@ -359,34 +452,115 @@ export class TimeboxModal extends Modal {
 		});
 	}
 
+	private renderIdeaFocusSetting(container: HTMLElement): void {
+		const projectById = new Map(this.projects.map((p) => [p.id, p]));
+		const selectedIdea = this.ideaId
+			? this.ideas.find((i) => i.id === this.ideaId) ?? null
+			: null;
+
+		const setting = new Setting(container)
+			.setName("Idea")
+			.setDesc(
+				"One idea per time-box. While active, Priorities focuses on this idea and all its linked tasks."
+			)
+			.addDropdown((dd) => {
+				dd.addOption("", "Select an idea...");
+				const sortedIdeas = [...this.ideas].sort((a, b) =>
+					a.title.localeCompare(b.title)
+				);
+				for (const idea of sortedIdeas) {
+					const proj = idea.projectId ? projectById.get(idea.projectId) : null;
+					const label = proj ? `${proj.title} / ${idea.title}` : idea.title;
+					dd.addOption(idea.id, label);
+				}
+				dd.setValue(this.ideaId);
+				dd.onChange((val) => {
+					this.ideaId = val;
+					this.syncAutoTitle();
+					this.renderModeSection();
+				});
+			});
+
+		if (selectedIdea) {
+			setting.addButton((btn) => {
+				btn.setButtonText("Open").onClick(() => {
+					this.close();
+					void this.vaultService.openItem(selectedIdea.path);
+				});
+			});
+		}
+	}
+
+	private renderUnifiedAttachmentSetting(container: HTMLElement): void {
+		const projectById = new Map(this.projects.map((p) => [p.id, p]));
+		const selectedIdea = this.ideaId
+			? this.ideas.find((i) => i.id === this.ideaId) ?? null
+			: null;
+		const cleanNote = this.notePath.trim();
+		const hasAttachment = Boolean(selectedIdea || cleanNote);
+
+		let desc = "Attach a Skyline idea or any Markdown note from your vault.";
+		if (selectedIdea) {
+			const proj = selectedIdea.projectId ? projectById.get(selectedIdea.projectId) : null;
+			desc = proj
+				? `Idea: ${proj.title} / ${selectedIdea.title}`
+				: `Idea: ${selectedIdea.title}`;
+		} else if (cleanNote) {
+			desc = cleanNote;
+		}
+
+		const setting = new Setting(container)
+			.setName("Attached idea / note (optional)")
+			.setDesc(desc)
+			.addButton((btn) => {
+				btn.setButtonText(hasAttachment ? "Change" : "Choose").onClick(() => {
+					new AttachmentSuggestModal(
+						this.app,
+						this.ideas,
+						this.projects,
+						(choice) => {
+							if (choice.kind === "idea") {
+								this.ideaId = choice.idea.id;
+								this.notePath = "";
+							} else {
+								this.notePath = choice.file.path;
+								this.ideaId = "";
+							}
+							this.renderModeSection();
+						}
+					).open();
+				});
+			});
+
+		if (hasAttachment) {
+			setting.addButton((btn) => {
+				btn.setButtonText("Open").onClick(() => {
+					const sourcePath = this.defaults.existing?.path ?? "";
+					this.close();
+					if (selectedIdea) {
+						void this.vaultService.openItem(selectedIdea.path);
+					} else {
+						void this.vaultService.openLinkedNote(cleanNote, sourcePath);
+					}
+				});
+			});
+			setting.addButton((btn) => {
+				btn.setButtonText("Clear").onClick(() => {
+					this.ideaId = "";
+					this.notePath = "";
+					this.renderModeSection();
+				});
+			});
+		}
+	}
+
 	private renderModeSection(): void {
 		const container = this.modeSectionEl;
 		if (!container) return;
 		container.empty();
 
 		if (this.mode === "idea") {
-			const projectById = new Map(this.projects.map((p) => [p.id, p]));
-			new Setting(container)
-				.setName("Idea")
-				.setDesc(
-					"One idea per time-box. While active, Priorities focuses on this idea and all its linked tasks."
-				)
-				.addDropdown((dd) => {
-					dd.addOption("", "Select an idea...");
-					const sortedIdeas = [...this.ideas].sort((a, b) =>
-						a.title.localeCompare(b.title)
-					);
-					for (const idea of sortedIdeas) {
-						const proj = idea.projectId ? projectById.get(idea.projectId) : null;
-						const label = proj ? `${proj.title} / ${idea.title}` : idea.title;
-						dd.addOption(idea.id, label);
-					}
-					dd.setValue(this.ideaId);
-					dd.onChange((val) => {
-						this.ideaId = val;
-						this.syncAutoTitle();
-					});
-				});
+			this.renderIdeaFocusSetting(container);
 			return;
 		}
 
@@ -439,14 +613,16 @@ export class TimeboxModal extends Modal {
 					segBtns.push(btn);
 				}
 			}
+			this.renderUnifiedAttachmentSetting(container);
 			return;
 		}
 
 		if (this.mode === "event") {
 			container.createEl("p", {
-				text: "A general calendar event with no linked idea, project rules, or Play picker.",
+				text: "A general calendar event. Optionally attach an idea or vault note for quick reference.",
 				cls: "skyline-tb-rules-desc",
 			});
+			this.renderUnifiedAttachmentSetting(container);
 			return;
 		}
 
@@ -455,6 +631,7 @@ export class TimeboxModal extends Modal {
 			text: "Leave this free-time slot open now. Click Pick idea on the Calendar when you are ready, and Skyline will help you choose an eligible idea. For recurring Play blocks, picking an idea assigns it only to that single day.",
 			cls: "skyline-tb-rules-desc",
 		});
+		this.renderUnifiedAttachmentSetting(container);
 	}
 
 	private async handleSkipOccurrence(
@@ -537,7 +714,8 @@ export class TimeboxModal extends Modal {
 					endTime: this.endTime,
 					timezone: this.timezone,
 					repeatDays,
-					ideaId: this.mode === "idea" ? this.ideaId : null,
+					ideaId: this.ideaId || null,
+					notePath: this.notePath.trim() || null,
 					includedProjects,
 					excludedProjects,
 				});
@@ -553,7 +731,8 @@ export class TimeboxModal extends Modal {
 					endTime: this.endTime,
 					timezone: this.timezone,
 					repeatDays,
-					ideaId: this.mode === "idea" ? this.ideaId : null,
+					ideaId: this.ideaId || null,
+					notePath: this.notePath.trim() || null,
 					includedProjects,
 					excludedProjects,
 					notes: this.notes,

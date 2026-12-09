@@ -6,6 +6,7 @@ import {
 	shiftCalendarAnchor,
 } from "./calendarRanges";
 import { applySkylineColourStyle, skylineColourClass } from "./colours";
+import { buildMonthWeekLayout, MonthWeekSpan } from "./monthLayout";
 import { buildCalendarSegments } from "./timeboxEngine";
 import {
 	formatMinutesToHHMM,
@@ -83,6 +84,7 @@ export interface CalendarRenderCallbacks {
 	onOpenEditModal: (timebox: SkylineTimebox, occurrenceDateIso: string) => void;
 	onOpenPlayPicker: (occurrence: TimeboxOccurrence) => void;
 	onOpenIdeaNote: (ideaPath: string) => void;
+	onOpenLinkedNote: (notePath: string, sourcePath?: string) => void;
 }
 
 function parseIsoParts(dateIso: string): { year: number; month: number; day: number; dow: number } {
@@ -364,6 +366,44 @@ export function renderCalendarView(params: {
 	return scrollEl;
 }
 
+function noteDisplayName(notePath: string): string {
+	const cleaned = notePath.replace(/\.md$/i, "");
+	const slashIdx = cleaned.lastIndexOf("/");
+	return slashIdx >= 0 ? cleaned.slice(slashIdx + 1) : cleaned;
+}
+
+interface ResolvedTimeboxAttachment {
+	kind: "idea" | "note";
+	label: string;
+	open: (callbacks: CalendarRenderCallbacks) => void;
+}
+
+function resolveTimeboxAttachments(
+	timebox: SkylineTimebox,
+	ideaById: Map<string, SkylineIdea>
+): ResolvedTimeboxAttachment[] {
+	const items: ResolvedTimeboxAttachment[] = [];
+	if (timebox.ideaId) {
+		const idea = ideaById.get(timebox.ideaId);
+		if (idea) {
+			items.push({
+				kind: "idea",
+				label: idea.title,
+				open: (callbacks) => callbacks.onOpenIdeaNote(idea.path),
+			});
+		}
+	}
+	if (timebox.notePath) {
+		const target = timebox.notePath;
+		items.push({
+			kind: "note",
+			label: noteDisplayName(target),
+			open: (callbacks) => callbacks.onOpenLinkedNote(target, timebox.path),
+		});
+	}
+	return items;
+}
+
 function segmentDisplayTitle(
 	segment: CalendarSegment,
 	ideaById: Map<string, SkylineIdea>
@@ -375,33 +415,108 @@ function segmentDisplayTitle(
 	return timebox.title;
 }
 
-function renderCompactCalendarEvent(params: {
+function formatCompactSpanTimes(span: MonthWeekSpan): {
+	startLabel: string | null;
+	endLabel: string | null;
+} {
+	if (span.continuesFromPreviousWeek && span.continuesToNextWeek) {
+		return { startLabel: "All day", endLabel: null };
+	}
+	if (span.continuesFromPreviousWeek) {
+		const endText = `-> ${formatMinutesToHHMM(span.lastSegment.endMinutes)}`;
+		return span.colSpan === 1
+			? { startLabel: endText, endLabel: null }
+			: { startLabel: null, endLabel: endText };
+	}
+	if (span.isMultiDay && !span.continuesToNextWeek) {
+		if (span.firstSegment.startMinutes === 0 && span.lastSegment.endMinutes === 1440) {
+			return { startLabel: "All day", endLabel: null };
+		}
+		return {
+			startLabel: formatMinutesToHHMM(span.firstSegment.startMinutes),
+			endLabel: `-> ${formatMinutesToHHMM(span.lastSegment.endMinutes)}`,
+		};
+	}
+	return {
+		startLabel: formatMinutesToHHMM(span.firstSegment.startMinutes),
+		endLabel: null,
+	};
+}
+
+function renderCompactCalendarSpan(params: {
 	parent: HTMLElement;
-	segment: CalendarSegment;
+	span: MonthWeekSpan;
 	ideaById: Map<string, SkylineIdea>;
 	callbacks: CalendarRenderCallbacks;
 }): void {
-	const { parent, segment, ideaById, callbacks } = params;
-	const timebox = segment.occurrence.timebox;
-	const title = segmentDisplayTitle(segment, ideaById);
-	const time = segment.continuesFromPreviousDay
-		? segment.continuesToNextDay
-			? "All day"
-			: `-> ${formatMinutesToHHMM(segment.endMinutes)}`
-		: formatMinutesToHHMM(segment.startMinutes);
-	const eventEl = parent.createEl("button", {
+	const { parent, span, ideaById, callbacks } = params;
+	const timebox = span.occurrence.timebox;
+	const title = segmentDisplayTitle(span.firstSegment, ideaById);
+	const attachments = resolveTimeboxAttachments(timebox, ideaById);
+	const primaryAttachment = attachments[0] ?? null;
+	const { startLabel, endLabel } = formatCompactSpanTimes(span);
+	const tooltipPrefix = [startLabel, endLabel].filter(Boolean).join(" ");
+	const baseTooltip = tooltipPrefix ? `${tooltipPrefix} ${title}` : title;
+	const tooltip =
+		attachments.length > 0
+			? `${baseTooltip} (Open: ${attachments.map((a) => a.label).join(", ")})`
+			: baseTooltip;
+
+	const eventEl = parent.createDiv({
 		cls: `skyline-cal-compact-event is-mode-${timebox.mode} ${skylineColourClass(timebox.colour)} ${
-			segment.continuesFromPreviousDay ? "is-continues-prev" : ""
-		} ${segment.continuesToNextDay ? "is-continues-next" : ""}`,
-		attr: { title: `${time} ${title}` },
+			span.isMultiDay ? "is-multiday" : ""
+		} ${span.continuesFromPreviousWeek ? "is-continues-prev" : ""} ${
+			span.continuesToNextWeek ? "is-continues-next" : ""
+		}`,
+		attr: { title: tooltip, role: "button", tabindex: "0" },
 	});
 	applySkylineColourStyle(eventEl, timebox.colour);
-	eventEl.createSpan({ text: time, cls: "skyline-cal-compact-event-time" });
+	eventEl.style.gridColumn = `${span.startCol + 1} / span ${span.colSpan}`;
+	eventEl.style.gridRow = String(span.lane + 2);
+
+	if (startLabel) {
+		eventEl.createSpan({ text: startLabel, cls: "skyline-cal-compact-event-time" });
+	}
 	eventEl.createSpan({ text: title, cls: "skyline-cal-compact-event-title" });
+	for (const att of attachments) {
+		const showLabel = span.colSpan >= 2 && att.label !== title;
+		const linkBtn = eventEl.createEl("button", {
+			cls: `skyline-cal-compact-event-link ${showLabel ? "has-label" : ""}`,
+			attr: {
+				type: "button",
+				title: `Open ${att.label}`,
+				"aria-label": `Open ${att.label}`,
+			},
+		});
+		const iconSpan = linkBtn.createSpan({ cls: "skyline-cal-compact-event-link-icon" });
+		setIcon(iconSpan, "external-link");
+		if (showLabel) {
+			linkBtn.createSpan({ text: att.label, cls: "skyline-cal-compact-event-link-label" });
+		}
+		linkBtn.addEventListener("click", (event) => {
+			event.preventDefault();
+			event.stopPropagation();
+			att.open(callbacks);
+		});
+	}
+	if (endLabel) {
+		eventEl.createSpan({ text: endLabel, cls: "skyline-cal-compact-event-time is-end" });
+	}
 	eventEl.addEventListener("click", (event) => {
 		event.preventDefault();
 		event.stopPropagation();
-		callbacks.onOpenEditModal(timebox, segment.occurrence.sourceDateIso);
+		if ((event.ctrlKey || event.metaKey) && primaryAttachment) {
+			primaryAttachment.open(callbacks);
+			return;
+		}
+		callbacks.onOpenEditModal(timebox, span.occurrence.sourceDateIso);
+	});
+	eventEl.addEventListener("keydown", (event) => {
+		if (event.key === "Enter" || event.key === " ") {
+			event.preventDefault();
+			event.stopPropagation();
+			callbacks.onOpenEditModal(timebox, span.occurrence.sourceDateIso);
+		}
 	});
 }
 
@@ -423,35 +538,61 @@ function renderMonthOverview(params: {
 
 	const monthStart = getMonthStartIso(anchorDateIso);
 	const grid = scrollEl.createDiv({ cls: "skyline-cal-month-grid" });
-	for (const dateIso of dates) {
-		const day = parseIsoParts(dateIso);
-		const isOutside = getMonthStartIso(dateIso) !== monthStart;
-		const dayEl = grid.createDiv({
-			cls: `skyline-cal-month-day ${isOutside ? "is-outside" : ""} ${
-				dateIso === todayIso ? "is-today" : ""
-			}`,
-		});
-		const dayNumber = dayEl.createEl("button", {
-			text: String(day.day),
-			cls: "skyline-cal-month-day-number",
-			attr: { "aria-label": `Open ${dateIso} in Day view` },
-		});
-		dayNumber.addEventListener("click", (event) => {
-			event.stopPropagation();
-			callbacks.onOpenDay(dateIso);
-		});
-		dayEl.addEventListener("click", () => callbacks.onOpenDay(dateIso));
 
-		const eventsEl = dayEl.createDiv({ cls: "skyline-cal-month-day-events" });
-		const segments = segmentsByDay.get(dateIso) ?? [];
-		for (const segment of segments.slice(0, 3)) {
-			renderCompactCalendarEvent({ parent: eventsEl, segment, ideaById, callbacks });
+	for (let weekOffset = 0; weekOffset < dates.length; weekOffset += 7) {
+		const weekDates = dates.slice(weekOffset, weekOffset + 7);
+		const weekEl = grid.createDiv({ cls: "skyline-cal-month-week" });
+		const bgEl = weekEl.createDiv({ cls: "skyline-cal-month-week-bg" });
+		const contentEl = weekEl.createDiv({ cls: "skyline-cal-month-week-content" });
+
+		for (let col = 0; col < weekDates.length; col++) {
+			const dateIso = weekDates[col]!;
+			const day = parseIsoParts(dateIso);
+			const isOutside = getMonthStartIso(dateIso) !== monthStart;
+			const isToday = dateIso === todayIso;
+
+			const dayEl = bgEl.createDiv({
+				cls: `skyline-cal-month-day ${isOutside ? "is-outside" : ""} ${
+					isToday ? "is-today" : ""
+				}`,
+			});
+			dayEl.addEventListener("click", () => callbacks.onOpenDay(dateIso));
+
+			const dayHeader = contentEl.createDiv({
+				cls: `skyline-cal-month-day-header ${isOutside ? "is-outside" : ""} ${
+					isToday ? "is-today" : ""
+				}`,
+			});
+			dayHeader.style.gridColumn = String(col + 1);
+			dayHeader.style.gridRow = "1";
+
+			const dayNumber = dayHeader.createEl("button", {
+				text: String(day.day),
+				cls: "skyline-cal-month-day-number",
+				attr: { "aria-label": `Open ${dateIso} in Day view` },
+			});
+			dayNumber.addEventListener("click", (event) => {
+				event.stopPropagation();
+				callbacks.onOpenDay(dateIso);
+			});
 		}
-		if (segments.length > 3) {
-			const moreBtn = eventsEl.createEl("button", {
-				text: `+${segments.length - 3} more`,
+
+		const layout = buildMonthWeekLayout(weekDates, segmentsByDay);
+		for (const span of layout.visibleSpans) {
+			renderCompactCalendarSpan({ parent: contentEl, span, ideaById, callbacks });
+		}
+
+		const overflowRow = layout.usedLaneCount + 2;
+		for (let col = 0; col < weekDates.length; col++) {
+			const hiddenCount = layout.overflowByDay[col] ?? 0;
+			if (hiddenCount <= 0) continue;
+			const dateIso = weekDates[col]!;
+			const moreBtn = contentEl.createEl("button", {
+				text: `+${hiddenCount} more`,
 				cls: "skyline-cal-month-more",
 			});
+			moreBtn.style.gridColumn = String(col + 1);
+			moreBtn.style.gridRow = String(overflowRow);
 			moreBtn.addEventListener("click", (event) => {
 				event.stopPropagation();
 				callbacks.onOpenDay(dateIso);
@@ -563,10 +704,29 @@ function renderCalendarSegment(params: {
 							segment.endMinutes
 						)}`;
 
+	const attachments = resolveTimeboxAttachments(tb, ideaById);
+	const primaryAttachment = attachments[0] ?? null;
+
 	const topRow = block.createDiv({ cls: "skyline-cal-event-top" });
 	topRow.createSpan({ text: timeStr, cls: "skyline-cal-event-time" });
+	const topActions = topRow.createDiv({ cls: "skyline-cal-event-top-actions" });
+	if (primaryAttachment) {
+		const openBtn = topActions.createEl("button", {
+			cls: "skyline-cal-event-open-btn",
+			attr: {
+				type: "button",
+				title: `Open ${primaryAttachment.label}`,
+				"aria-label": `Open ${primaryAttachment.label}`,
+			},
+		});
+		setIcon(openBtn, "external-link");
+		openBtn.addEventListener("click", (evt) => {
+			evt.stopPropagation();
+			primaryAttachment.open(callbacks);
+		});
+	}
 	if (tb.repeatDays.length > 0) {
-		const repIcon = topRow.createSpan({
+		const repIcon = topActions.createSpan({
 			cls: "skyline-cal-event-repeat",
 			attr: { title: `Repeats: ${tb.repeatDays.join(", ")}` },
 		});
@@ -602,7 +762,15 @@ function renderCalendarSegment(params: {
 			}
 		}
 	} else if (tb.mode === "projects") {
-		block.createDiv({ text: tb.title, cls: "skyline-cal-event-title" });
+		const titleEl = block.createDiv({ text: tb.title, cls: "skyline-cal-event-title" });
+		if (primaryAttachment) {
+			titleEl.addEventListener("click", (evt) => {
+				if (evt.ctrlKey || evt.metaKey) {
+					evt.stopPropagation();
+					primaryAttachment.open(callbacks);
+				}
+			});
+		}
 		if (heightPx >= 42) {
 			block.createDiv({
 				text: summariseProjectRules(tb, projectById),
@@ -610,10 +778,26 @@ function renderCalendarSegment(params: {
 			});
 		}
 	} else if (tb.mode === "event") {
-		block.createDiv({ text: tb.title, cls: "skyline-cal-event-title" });
+		const titleEl = block.createDiv({ text: tb.title, cls: "skyline-cal-event-title" });
+		if (primaryAttachment) {
+			titleEl.addEventListener("click", (evt) => {
+				if (evt.ctrlKey || evt.metaKey) {
+					evt.stopPropagation();
+					primaryAttachment.open(callbacks);
+				}
+			});
+		}
 	} else {
 		// Play mode
-		block.createDiv({ text: tb.title, cls: "skyline-cal-event-title" });
+		const titleEl = block.createDiv({ text: tb.title, cls: "skyline-cal-event-title" });
+		if (primaryAttachment) {
+			titleEl.addEventListener("click", (evt) => {
+				if (evt.ctrlKey || evt.metaKey) {
+					evt.stopPropagation();
+					primaryAttachment.open(callbacks);
+				}
+			});
+		}
 		if (heightPx >= 44) {
 			const playBtn = block.createEl("button", {
 				text: "Pick idea",
@@ -623,6 +807,27 @@ function renderCalendarSegment(params: {
 			playBtn.addEventListener("click", (evt) => {
 				evt.stopPropagation();
 				callbacks.onOpenPlayPicker(occurrence);
+			});
+		}
+	}
+
+	const chipAttachments =
+		tb.mode === "idea"
+			? attachments.filter((a) => a.kind === "note")
+			: attachments;
+	if (chipAttachments.length > 0 && heightPx >= 42) {
+		const linksRow = block.createDiv({ cls: "skyline-cal-event-links" });
+		for (const att of chipAttachments) {
+			const linkBtn = linksRow.createEl("button", {
+				cls: "skyline-cal-event-link",
+				attr: { type: "button", title: `Open ${att.label}` },
+			});
+			const iconEl = linkBtn.createSpan({ cls: "skyline-cal-event-link-icon" });
+			setIcon(iconEl, "file-text");
+			linkBtn.createSpan({ text: att.label, cls: "skyline-cal-event-link-label" });
+			linkBtn.addEventListener("click", (evt) => {
+				evt.stopPropagation();
+				att.open(callbacks);
 			});
 		}
 	}

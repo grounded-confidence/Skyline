@@ -278,8 +278,10 @@ export interface SkylineTimebox {
 	repeatDays: WeekdayKey[];
 	/** Occurrence dates (`YYYY-MM-DD` in block timezone) skipped for a recurring block. */
 	skippedDates: string[];
-	/** Linked Idea ID when `mode === "idea"`. */
+	/** Linked Idea ID (required for `idea` mode; optional attachment for other modes). */
 	ideaId: string | null;
+	/** Optional attached vault note path or wikilink target (`note` frontmatter). */
+	notePath: string | null;
 	/** Project IDs (or `"unassigned"`) marked Included when `mode === "projects"`. */
 	includedProjects: string[];
 	/** Project IDs (or `"unassigned"`) marked Excluded when `mode === "projects"`. */

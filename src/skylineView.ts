@@ -296,6 +296,9 @@ export class SkylineView extends ItemView {
 					onOpenIdeaNote: (ideaPath) => {
 						void this.plugin.vaultService.openItem(ideaPath);
 					},
+					onOpenLinkedNote: (notePath, sourcePath) => {
+						void this.plugin.vaultService.openLinkedNote(notePath, sourcePath);
+					},
 				},
 			});
 

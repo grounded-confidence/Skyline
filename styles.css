@@ -2021,6 +2021,38 @@
 	font-variant-numeric: tabular-nums;
 }
 
+.skyline-cal-event-top-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	flex-shrink: 0;
+}
+
+.skyline-cal-event-open-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	padding: 0;
+	border: none;
+	border-radius: 3px;
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.skyline-cal-event-open-btn:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.skyline-cal-event-open-btn svg {
+	width: 11px;
+	height: 11px;
+}
+
 .skyline-cal-event-repeat svg {
 	width: 11px;
 	height: 11px;
@@ -2072,10 +2104,18 @@
 }
 
 .skyline-cal-month-weekdays,
-.skyline-cal-month-grid {
+.skyline-cal-month-week-bg,
+.skyline-cal-month-week-content {
 	display: grid;
 	grid-template-columns: repeat(7, minmax(108px, 1fr));
 	min-width: 756px;
+}
+
+.skyline-cal-month-grid {
+	display: flex;
+	flex-direction: column;
+	min-width: 756px;
+	border-top: 1px solid var(--background-modifier-border);
 }
 
 .skyline-cal-month-weekdays {
@@ -2095,22 +2135,47 @@
 	text-align: center;
 }
 
-.skyline-cal-month-day {
+.skyline-cal-month-week {
+	position: relative;
 	min-height: 126px;
-	padding: 5px;
+}
+
+.skyline-cal-month-week-bg {
+	position: absolute;
+	inset: 0;
+}
+
+.skyline-cal-month-day {
 	border-right: 1px solid var(--background-modifier-border);
 	border-bottom: 1px solid var(--background-modifier-border);
 	background: var(--background-primary);
 	cursor: pointer;
-	overflow: hidden;
 }
 
-.skyline-cal-month-day:nth-child(7n + 1) {
+.skyline-cal-month-day:first-child {
 	border-left: 1px solid var(--background-modifier-border);
 }
 
 .skyline-cal-month-day.is-outside {
 	background: var(--background-secondary);
+	opacity: 0.55;
+}
+
+.skyline-cal-month-week-content {
+	position: relative;
+	z-index: 1;
+	grid-auto-rows: auto;
+	align-content: start;
+	row-gap: 3px;
+	padding: 5px 0 6px;
+	pointer-events: none;
+}
+
+.skyline-cal-month-day-header {
+	padding: 0 5px 2px;
+}
+
+.skyline-cal-month-day-header.is-outside {
 	opacity: 0.55;
 }
 
@@ -2127,48 +2192,69 @@
 	box-shadow: none;
 	color: var(--text-muted);
 	font-size: 11px;
+	pointer-events: auto;
 }
 
-.skyline-cal-month-day.is-today .skyline-cal-month-day-number {
+.skyline-cal-month-day-header.is-today .skyline-cal-month-day-number {
 	background: var(--interactive-accent);
 	color: var(--text-on-accent);
-}
-
-.skyline-cal-month-day-events {
-	display: flex;
-	flex-direction: column;
-	gap: 3px;
-	margin-top: 3px;
 }
 
 .skyline-cal-compact-event {
 	display: flex;
 	align-items: center;
+	justify-content: flex-start;
 	gap: 4px;
-	width: 100%;
+	width: auto;
+	min-width: 0;
 	height: auto;
 	min-height: 20px;
-	padding: 2px 4px;
-	border-radius: 3px;
+	margin: 0 4px;
+	padding: 2px 6px;
+	border-radius: 4px;
+	box-sizing: border-box;
 	box-shadow: none;
 	font-size: 9px;
 	line-height: 1.25;
 	text-align: left;
 	cursor: pointer;
 	overflow: hidden;
+	pointer-events: auto;
+}
+
+.skyline-cal-compact-event.is-continues-prev {
+	margin-left: 0;
+	border-left-width: 0;
+	border-top-left-radius: 0;
+	border-bottom-left-radius: 0;
+}
+
+.skyline-cal-compact-event.is-continues-next {
+	margin-right: 0;
+	border-right-width: 0;
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
 }
 
 .skyline-cal-compact-event.is-mode-idea {
 	border: 1px solid hsla(var(--interactive-accent-hsl), 0.35);
 	border-left: 2px solid var(--interactive-accent);
-	background: hsla(var(--interactive-accent-hsl), 0.12);
+	background-color: var(--background-primary);
+	background-image: linear-gradient(
+		hsla(var(--interactive-accent-hsl), 0.14),
+		hsla(var(--interactive-accent-hsl), 0.14)
+	);
 	color: var(--text-normal);
 }
 
 .skyline-cal-compact-event.is-mode-event {
 	border: 1px solid hsla(var(--color-purple-rgb, 130, 80, 200), 0.35);
 	border-left: 2px solid var(--color-purple);
-	background: hsla(var(--color-purple-rgb, 130, 80, 200), 0.1);
+	background-color: var(--background-primary);
+	background-image: linear-gradient(
+		hsla(var(--color-purple-rgb, 130, 80, 200), 0.12),
+		hsla(var(--color-purple-rgb, 130, 80, 200), 0.12)
+	);
 	color: var(--text-normal);
 }
 
@@ -2181,14 +2267,37 @@
 
 .skyline-cal-compact-event.is-mode-play {
 	border: 1px dashed var(--color-green);
-	background: hsla(var(--color-green-rgb, 46, 160, 67), 0.1);
+	background-color: var(--background-primary);
+	background-image: linear-gradient(
+		hsla(var(--color-green-rgb, 46, 160, 67), 0.12),
+		hsla(var(--color-green-rgb, 46, 160, 67), 0.12)
+	);
 	color: var(--text-normal);
+}
+
+.skyline-cal-compact-event.is-continues-prev.is-mode-idea,
+.skyline-cal-compact-event.is-continues-prev.is-mode-event,
+.skyline-cal-compact-event.is-continues-prev.is-mode-projects,
+.skyline-cal-compact-event.is-continues-prev.is-mode-play {
+	border-left: none;
+}
+
+.skyline-cal-compact-event.is-continues-next.is-mode-idea,
+.skyline-cal-compact-event.is-continues-next.is-mode-event,
+.skyline-cal-compact-event.is-continues-next.is-mode-projects,
+.skyline-cal-compact-event.is-continues-next.is-mode-play {
+	border-right: none;
 }
 
 .skyline-cal-compact-event-time {
 	flex-shrink: 0;
 	font-variant-numeric: tabular-nums;
 	color: var(--text-faint);
+}
+
+.skyline-cal-compact-event-time.is-end {
+	margin-left: auto;
+	padding-left: 6px;
 }
 
 .skyline-cal-compact-event-title {
@@ -2199,15 +2308,118 @@
 	font-weight: 500;
 }
 
-.skyline-cal-month-more {
-	align-self: flex-start;
+.skyline-cal-compact-event-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	flex-shrink: 0;
+	max-width: 160px;
+	height: 15px;
+	padding: 0 4px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 3px;
+	background: var(--background-primary);
+	box-shadow: none;
+	color: var(--text-muted);
+	font-size: 9px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.skyline-cal-compact-event-link:hover {
+	border-color: var(--interactive-accent);
+	color: var(--text-normal);
+}
+
+.skyline-cal-compact-event-link-icon {
+	display: inline-flex;
+	align-items: center;
+	flex-shrink: 0;
+}
+
+.skyline-cal-compact-event-link-icon svg {
+	width: 9px;
+	height: 9px;
+}
+
+.skyline-cal-compact-event-link-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.skyline-cal-event-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 3px;
+	margin-top: 3px;
+}
+
+.skyline-cal-event-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
 	height: auto;
+	padding: 1px 5px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 4px;
+	background: var(--background-primary);
+	box-shadow: none;
+	color: var(--text-muted);
+	font-size: 10px;
+	line-height: 1.3;
+	cursor: pointer;
+}
+
+.skyline-cal-event-link:hover {
+	color: var(--text-normal);
+	border-color: var(--interactive-accent);
+}
+
+.skyline-cal-event-link-icon {
+	display: inline-flex;
+	align-items: center;
+	flex-shrink: 0;
+}
+
+.skyline-cal-event-link-icon svg {
+	width: 11px;
+	height: 11px;
+}
+
+.skyline-cal-event-link-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.skyline-tb-quick-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+
+.skyline-tb-quick-link-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.skyline-cal-month-more {
+	justify-self: start;
+	height: auto;
+	margin: 0 5px;
 	padding: 1px 4px;
 	border: none;
 	background: transparent;
 	box-shadow: none;
 	color: var(--text-muted);
 	font-size: 9px;
+	pointer-events: auto;
 }
 
 .skyline-cal-year-grid {
@@ -2636,9 +2848,14 @@
 	.skyline-cal-month-weekdays {
 		top: -8px;
 	}
-	.skyline-cal-month-day {
+	.skyline-cal-month-week {
 		min-height: 104px;
-		padding: 3px;
+	}
+	.skyline-cal-month-week-content {
+		padding: 3px 0 4px;
+	}
+	.skyline-cal-month-day-header {
+		padding: 0 3px 2px;
 	}
 	.skyline-cal-compact-event-time {
 		display: none;
@@ -2672,9 +2889,29 @@
 .skyline-card.skyline-has-colour,
 .skyline-task-card.skyline-has-colour,
 .skyline-cal-event.skyline-has-colour,
-.skyline-cal-compact-event.skyline-has-colour,
 .skyline-mobile-project-card.skyline-has-colour {
 	background-color: rgba(var(--skyline-item-colour-rgb), 0.08);
+}
+
+.skyline-cal-compact-event.skyline-has-colour {
+	background-color: var(--background-primary);
+	background-image: linear-gradient(
+		rgba(var(--skyline-item-colour-rgb), 0.12),
+		rgba(var(--skyline-item-colour-rgb), 0.12)
+	);
+}
+
+.skyline-cal-compact-event.skyline-has-colour.is-continues-prev {
+	border-left: none;
+}
+
+.skyline-cal-compact-event.skyline-colour-custom {
+	background-color: var(--background-primary);
+	background-image: linear-gradient(var(--skyline-item-tint), var(--skyline-item-tint));
+}
+
+.skyline-cal-compact-event.skyline-colour-custom.is-continues-prev {
+	border-left: none;
 }
 
 

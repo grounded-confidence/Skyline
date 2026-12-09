@@ -422,6 +422,30 @@ function normaliseWeekdays(raw: unknown): WeekdayKey[] {
 	return out;
 }
 
+/**
+ * Extracts a clean vault note link target from frontmatter (`[[Path/Note|Alias]]`,
+ * `Path/Note.md`, or a 1-element list containing one).
+ */
+export function normaliseNoteLink(raw: unknown): string | null {
+	const value = Array.isArray(raw) ? raw[0] : raw;
+	if (typeof value !== "string") return null;
+	let cleaned = value.trim();
+	if (!cleaned) return null;
+	if (cleaned.startsWith("[[") && cleaned.endsWith("]]")) {
+		cleaned = cleaned.slice(2, -2).trim();
+	}
+	const pipeIdx = cleaned.indexOf("|");
+	if (pipeIdx !== -1) {
+		cleaned = cleaned.slice(0, pipeIdx).trim();
+	}
+	const hashIdx = cleaned.indexOf("#");
+	if (hashIdx !== -1) {
+		cleaned = cleaned.slice(0, hashIdx).trim();
+	}
+	cleaned = cleaned.replace(/\\/g, "/").replace(/^\/+/, "").trim();
+	return cleaned || null;
+}
+
 function normaliseTimeboxMode(raw: unknown, hasIdeaId: boolean): TimeboxMode {
 	if (typeof raw === "string") {
 		const cleaned = raw.trim().toLowerCase();
@@ -470,6 +494,7 @@ export function parseTimeboxNote(
 	if (repeatDays.length === 0 && !date) return null;
 
 	const ideaId = optionalId(fm["idea_id"]);
+	const notePath = normaliseNoteLink(fm["note"]);
 	const mode = normaliseTimeboxMode(fm["mode"], Boolean(ideaId));
 
 	return {
@@ -486,6 +511,7 @@ export function parseTimeboxNote(
 		repeatDays,
 		skippedDates: normaliseStringList(fm["skipped_dates"]),
 		ideaId,
+		notePath,
 		includedProjects: normaliseStringList(fm["included_projects"]),
 		excludedProjects: normaliseStringList(fm["excluded_projects"]),
 	};

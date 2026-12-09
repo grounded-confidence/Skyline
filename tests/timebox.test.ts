@@ -73,8 +73,71 @@ describe("Timeboxes folder and parser", () => {
 		expect(event?.mode).toBe("event");
 		expect(event?.title).toBe("Dentist");
 		expect(event?.ideaId).toBeNull();
+		expect(event?.notePath).toBeNull();
 		expect(event?.includedProjects).toEqual([]);
 		expect(event?.excludedProjects).toEqual([]);
+	});
+
+	it("parses optional idea_id and note attachments on Event and Play time-boxes without enabling Idea focus", () => {
+		const eventEntry: RawNoteEntry = {
+			path: "Skyline/Timeboxes/Herat Trip.md",
+			basename: "Herat Trip",
+			frontmatter: {
+				type: "timebox",
+				id: "tb_herat",
+				mode: "event",
+				date: "2026-12-10",
+				start_time: "09:00",
+				end_time: "17:00",
+				timezone: "UTC",
+				idea_id: "idea_trip_plan",
+				note: "[[Trips/Herat 2026|Itinerary]]",
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+		const playEntry: RawNoteEntry = {
+			path: "Skyline/Timeboxes/Open Play.md",
+			basename: "Open Play",
+			frontmatter: {
+				type: "timebox",
+				id: "tb_play_note",
+				mode: "play",
+				date: "2026-12-10",
+				start_time: "18:00",
+				end_time: "20:00",
+				timezone: "UTC",
+				idea_id: "idea_side_quest",
+				note: "Reference/Reading List.md",
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+
+		const eventTb = parseTimeboxNote(eventEntry, BASE_SETTINGS);
+		const playTb = parseTimeboxNote(playEntry, BASE_SETTINGS);
+		expect(eventTb?.mode).toBe("event");
+		expect(eventTb?.ideaId).toBe("idea_trip_plan");
+		expect(eventTb?.notePath).toBe("Trips/Herat 2026");
+
+		expect(playTb?.mode).toBe("play");
+		expect(playTb?.ideaId).toBe("idea_side_quest");
+		expect(playTb?.notePath).toBe("Reference/Reading List.md");
+
+		const activeDuringEvent = evaluateActiveTimeboxState(
+			[eventTb!],
+			zonedWallTimeToUtcMs("2026-12-10", 10 * 60, "UTC"),
+			"UTC"
+		);
+		expect(activeDuringEvent.activeIdeaIds).toEqual([]);
+
+		const activeDuringPlay = evaluateActiveTimeboxState(
+			[playTb!],
+			zonedWallTimeToUtcMs("2026-12-10", 19 * 60, "UTC"),
+			"UTC"
+		);
+		expect(activeDuringPlay.activeIdeaIds).toEqual([]);
+		expect(activeDuringPlay.activePlayOccurrences).toHaveLength(1);
 	});
 });
 
@@ -95,6 +158,7 @@ describe("Calendar timezone projection and recurrence", () => {
 			repeatDays: [],
 			skippedDates: [],
 			ideaId: null,
+			notePath: null,
 			includedProjects: [],
 			excludedProjects: [],
 		};
@@ -134,6 +198,7 @@ describe("Calendar timezone projection and recurrence", () => {
 			repeatDays: ["sat"],
 			skippedDates: ["2026-12-12"],
 			ideaId: null,
+			notePath: null,
 			includedProjects: [],
 			excludedProjects: [],
 		};
@@ -217,6 +282,7 @@ describe("Calendar timezone projection and recurrence", () => {
 			repeatDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
 			skippedDates: [],
 			ideaId: null,
+			notePath: null,
 			includedProjects: [],
 			excludedProjects: [],
 		};
@@ -427,6 +493,7 @@ describe("Live Project Hours and Idea Focus filtering", () => {
 				repeatDays: [],
 				skippedDates: [],
 				ideaId: null,
+				notePath: null,
 				includedProjects: [],
 				excludedProjects: [],
 			},

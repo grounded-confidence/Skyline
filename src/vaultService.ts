@@ -112,6 +112,7 @@ export interface CreateTimeboxInput {
 	timezone: string;
 	repeatDays?: WeekdayKey[];
 	ideaId?: string | null;
+	notePath?: string | null;
 	includedProjects?: string[];
 	excludedProjects?: string[];
 	notes?: string;
@@ -129,6 +130,7 @@ export interface UpdateTimeboxInput {
 	repeatDays?: WeekdayKey[];
 	skippedDates?: string[];
 	ideaId?: string | null;
+	notePath?: string | null;
 	includedProjects?: string[];
 	excludedProjects?: string[];
 }
@@ -970,8 +972,8 @@ export class VaultService {
 			suffix++;
 		}
 
-		const resolvedIdeaId =
-			input.mode === "idea" && input.ideaId ? await this.ensureIdeaId(input.ideaId) : null;
+		const resolvedIdeaId = input.ideaId ? await this.ensureIdeaId(input.ideaId) : null;
+		const formattedNoteLink = this.formatFrontmatterNoteLink(input.notePath);
 		const initialBody = input.notes?.trim() ? `\n${input.notes.trim()}\n` : "\n";
 		const file = await this.app.vault.create(candidatePath, initialBody);
 		const tbId = generateEntityId("tb");
@@ -995,8 +997,11 @@ export class VaultService {
 			if (input.repeatDays && input.repeatDays.length > 0) {
 				fm["repeat_days"] = input.repeatDays;
 			}
-			if (input.mode === "idea" && resolvedIdeaId) {
+			if (resolvedIdeaId) {
 				fm["idea_id"] = resolvedIdeaId;
+			}
+			if (formattedNoteLink) {
+				fm["note"] = formattedNoteLink;
 			}
 			if (input.mode === "projects") {
 				if (input.includedProjects && input.includedProjects.length > 0) {
@@ -1098,15 +1103,17 @@ export class VaultService {
 					}
 				}
 
-				if (nextMode === "idea") {
-					if (resolvedIdeaId !== undefined) {
-						if (resolvedIdeaId) fm["idea_id"] = resolvedIdeaId;
-						else delete fm["idea_id"];
-					}
-					delete fm["included_projects"];
-					delete fm["excluded_projects"];
-				} else if (nextMode === "projects") {
-					delete fm["idea_id"];
+				if (resolvedIdeaId !== undefined) {
+					if (resolvedIdeaId) fm["idea_id"] = resolvedIdeaId;
+					else delete fm["idea_id"];
+				}
+				if (updates.notePath !== undefined) {
+					const formatted = this.formatFrontmatterNoteLink(updates.notePath);
+					if (formatted) fm["note"] = formatted;
+					else delete fm["note"];
+				}
+
+				if (nextMode === "projects") {
 					if (updates.includedProjects !== undefined) {
 						if (updates.includedProjects.length > 0) {
 							fm["included_projects"] = updates.includedProjects;
@@ -1122,7 +1129,6 @@ export class VaultService {
 						}
 					}
 				} else {
-					delete fm["idea_id"];
 					delete fm["included_projects"];
 					delete fm["excluded_projects"];
 				}
@@ -1178,6 +1184,36 @@ export class VaultService {
 			ideaId: resolvedIdeaId,
 		});
 		new Notice(`Assigned "${idea.title}" for ${sourceDateIso}.`);
+	}
+
+	private formatFrontmatterNoteLink(raw: string | null | undefined): string | null {
+		if (!raw) return null;
+		let cleaned = raw.trim();
+		if (!cleaned) return null;
+		if (cleaned.startsWith("[[") && cleaned.endsWith("]]")) {
+			cleaned = cleaned.slice(2, -2).trim();
+		}
+		if (!cleaned) return null;
+		cleaned = cleaned.replace(/\.md$/i, "");
+		return `[[${cleaned}]]`;
+	}
+
+	async openLinkedNote(notePath: string, sourcePath = "", newTab = false): Promise<void> {
+		const trimmed = notePath.trim();
+		if (!trimmed) return;
+		const direct =
+			this.app.vault.getAbstractFileByPath(trimmed) ??
+			this.app.vault.getAbstractFileByPath(trimmed.endsWith(".md") ? trimmed : `${trimmed}.md`);
+		const resolved =
+			direct instanceof TFile
+				? direct
+				: this.app.metadataCache.getFirstLinkpathDest(trimmed, sourcePath);
+		if (!(resolved instanceof TFile)) {
+			new Notice(`Note "${trimmed}" not found.`);
+			return;
+		}
+		const leaf = this.app.workspace.getLeaf(newTab ? "tab" : false);
+		await leaf.openFile(resolved);
 	}
 
 	async openItem(path: string, newTab = false): Promise<void> {
