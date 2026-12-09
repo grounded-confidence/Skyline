@@ -465,6 +465,8 @@ export function parseTimeboxNote(
 
 	const repeatDays = normaliseWeekdays(fm["repeat_days"]);
 	const date = normalizeDateValue(fm["date"]);
+	const rawEndDate = normalizeDateValue(fm["end_date"]);
+	const endDate = rawEndDate && date && rawEndDate >= date ? rawEndDate : null;
 	if (repeatDays.length === 0 && !date) return null;
 
 	const ideaId = optionalId(fm["idea_id"]);
@@ -477,6 +479,7 @@ export function parseTimeboxNote(
 		mode,
 		colour: normaliseSkylineColour(fm["colour"] ?? fm["color"]),
 		date,
+		endDate,
 		startTime,
 		endTime,
 		timezone: normalizeStringField(fm["timezone"]) ?? "",

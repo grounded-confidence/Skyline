@@ -13,7 +13,9 @@ Skyline is built around three engineering principles:
 ```text
 src/
 ├── id.ts             # Mobile-safe short prefixed ID generator (proj_, idea_, task_, tb_)
-├── types.ts          # Domain interfaces (Project, Idea, Task, TimeBox), view models, and settings schema
+├── types.ts          # Domain interfaces (Project, Idea, Task, TimeBox), theme & settings schema
+├── colours.ts        # Preset + custom hex colour normalisation, swatch picker, and CustomColourModal
+├── themes.ts         # Material 3 theme presets (2 light, 2 dark) and custom theme colour variable resolver
 ├── timezone.ts       # Pure IANA timezone conversion and midnight-splitting utilities (Intl.DateTimeFormat)
 ├── timeboxEngine.ts  # Recurrence expansion, overlap layout, live Project Hours / Idea Focus filter, Play Picker ranking
 ├── parser.ts         # Path hierarchy resolver and frontmatter parsers for Project, Idea, Task, and TimeBox notes

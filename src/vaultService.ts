@@ -106,6 +106,7 @@ export interface CreateTimeboxInput {
 	mode: TimeboxMode;
 	colour?: SkylineColour;
 	date: string | null;
+	endDate?: string | null;
 	startTime: string;
 	endTime: string;
 	timezone: string;
@@ -121,6 +122,7 @@ export interface UpdateTimeboxInput {
 	mode?: TimeboxMode;
 	colour?: SkylineColour;
 	date?: string | null;
+	endDate?: string | null;
 	startTime?: string;
 	endTime?: string;
 	timezone?: string;
@@ -711,6 +713,35 @@ export class VaultService {
 		});
 	}
 
+	/**
+	 * Safely moves a project folder and its contents to the system trash.
+	 * Guards against deleting the vault root, Skyline root, Tasks, or Timeboxes folders.
+	 */
+	async deleteProject(project: SkylineProject): Promise<void> {
+		const normalizedPath = normalizePath(project.folderPath);
+		const rootNormalized = normalizeFolderPath(this.getSettings().rootFolder);
+		const tasksPath = normalizePath(this.buildTasksFolderPath()).toLowerCase();
+		const timeboxesPath = normalizePath(this.buildTimeboxesFolderPath()).toLowerCase();
+
+		if (
+			!normalizedPath ||
+			normalizedPath === "/" ||
+			normalizedPath === rootNormalized ||
+			normalizedPath.toLowerCase() === tasksPath ||
+			normalizedPath.toLowerCase() === timeboxesPath
+		) {
+			throw new Error(`Cannot delete reserved folder "${project.folderPath}".`);
+		}
+
+		const abstractFolder = this.app.vault.getAbstractFileByPath(normalizedPath);
+		if (!(abstractFolder instanceof TFolder)) {
+			throw new Error(`Project folder "${project.folderPath}" was not found.`);
+		}
+
+		await this.app.vault.trash(abstractFolder, true);
+		new Notice(`Deleted project "${project.title}" (moved to trash).`);
+	}
+
 	async setIdeaPriority(idea: SkylineIdea, priority: Priority): Promise<void> {
 		const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
 		if (!(abstractFile instanceof TFile)) return;
@@ -953,6 +984,9 @@ export class VaultService {
 			if (input.date?.trim()) {
 				fm["date"] = input.date.trim();
 			}
+			if (input.endDate?.trim() && input.date?.trim() && input.endDate.trim() > input.date.trim()) {
+				fm["end_date"] = input.endDate.trim();
+			}
 			fm["start_time"] = input.startTime;
 			fm["end_time"] = input.endTime;
 			if (input.timezone.trim()) {
@@ -1024,6 +1058,20 @@ export class VaultService {
 						fm["date"] = updates.date.trim();
 					} else {
 						delete fm["date"];
+					}
+				}
+				if (updates.endDate !== undefined) {
+					const effectiveStart =
+						typeof fm["date"] === "string" ? fm["date"].trim() : timebox.date ?? "";
+					if (
+						updates.endDate &&
+						updates.endDate.trim() &&
+						effectiveStart &&
+						updates.endDate.trim() > effectiveStart
+					) {
+						fm["end_date"] = updates.endDate.trim();
+					} else {
+						delete fm["end_date"];
 					}
 				}
 				if (updates.startTime !== undefined) fm["start_time"] = updates.startTime;

@@ -1,13 +1,26 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import { normaliseHexColour } from "./colours";
 import type SkylinePlugin from "./main";
+import { DeleteProjectModal } from "./modals";
 import { normalizeFolderPath } from "./parser";
 import {
 	getProjectWorkflowColumns,
 	getVisibleWorkflowColumns,
 	normaliseProjectColumnOverrides,
 } from "./projectColumns";
-import { ActiveViewMode, NEEDS_ATTENTION_COLUMN, Priority } from "./types";
+import {
+	hasCustomThemeOverrides,
+	SKYLINE_THEME_PALETTES,
+} from "./themes";
 import { getAvailableTimezones, getSystemTimezone } from "./timezone";
+import {
+	ActiveViewMode,
+	DEFAULT_CUSTOM_THEME_COLOURS,
+	NEEDS_ATTENTION_COLUMN,
+	Priority,
+	SkylineCustomThemeColours,
+	SkylineThemePreset,
+} from "./types";
 import { sanitizeSegment } from "./vaultService";
 
 export class SkylineSettingTab extends PluginSettingTab {
@@ -23,69 +36,164 @@ export class SkylineSettingTab extends PluginSettingTab {
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
+		containerEl.addClass("skyline-settings-root");
 
-		new Setting(containerEl)
-			.setName("Vault structure and migration guide")
-			.setDesc("Open the offline guide or copy its agent-ready instructions for migrating an existing vault.")
-			.addButton((button) => {
-				button.setButtonText("Open guide").onClick(() => {
-					this.plugin.openVaultStructureGuide();
-				});
+		this.renderThemeSection(containerEl);
+		this.renderWorkspaceSection(containerEl);
+		this.renderWorkflowSection(containerEl);
+		this.renderProjectsSection(containerEl);
+	}
+
+	private renderThemeSection(parent: HTMLElement): void {
+		const card = parent.createDiv({ cls: "skyline-settings-card" });
+		new Setting(card)
+			.setName("Appearance and theme")
+			.setDesc("Choose a Material-inspired light or dark palette for Skyline, or match Obsidian.")
+			.setHeading();
+
+		const grid = card.createDiv({ cls: "skyline-theme-grid" });
+
+		const makePresetCard = (params: {
+			id: SkylineThemePreset;
+			name: string;
+			badge: string;
+			surface: string;
+			container: string;
+			accent: string;
+			text: string;
+		}): void => {
+			const isSelected = this.plugin.settings.themePreset === params.id;
+			const btn = grid.createEl("button", {
+				cls: `skyline-theme-card ${isSelected ? "is-selected" : ""}`,
+				attr: { type: "button", "aria-pressed": isSelected ? "true" : "false" },
 			});
 
-		new Setting(containerEl)
-			.setName("Root folder")
-			.setDesc(
-				"Folder containing your project folders and Tasks folder (for example, Skyline). Leave empty to use the vault root."
-			)
-			.addText((text) =>
-				text
-					.setPlaceholder("Skyline")
-					.setValue(this.plugin.settings.rootFolder)
-					.onChange(async (value) => {
-						this.plugin.settings.rootFolder = normalizeFolderPath(value);
-						this.plugin.settings.hasCompletedSetup = true;
-						await this.plugin.saveSettings();
-					})
-			);
+			const preview = btn.createDiv({ cls: "skyline-theme-preview" });
+			if (params.surface) preview.style.backgroundColor = params.surface;
+			const bar = preview.createDiv({ cls: "skyline-theme-preview-bar" });
+			if (params.container) bar.style.backgroundColor = params.container;
+			const dot = bar.createSpan({ cls: "skyline-theme-preview-dot" });
+			if (params.accent) dot.style.backgroundColor = params.accent;
+			const line = preview.createDiv({ cls: "skyline-theme-preview-line" });
+			if (params.text) line.style.backgroundColor = params.text;
 
-		new Setting(containerEl)
-			.setName("Tasks folder")
-			.setDesc(
-				"Subfolder inside the root folder that stores Task notes (never shown as a project row)."
-			)
-			.addText((text) =>
-				text
-					.setPlaceholder("Tasks")
-					.setValue(this.plugin.settings.tasksFolder)
-					.onChange(async (value) => {
-						this.plugin.settings.tasksFolder = sanitizeSegment(value) || "Tasks";
-						await this.plugin.saveSettings();
-					})
-			);
+			const meta = btn.createDiv({ cls: "skyline-theme-card-meta" });
+			meta.createSpan({ text: params.name, cls: "skyline-theme-card-name" });
+			meta.createSpan({ text: params.badge, cls: "skyline-theme-card-badge" });
 
-		new Setting(containerEl)
-			.setName("Timeboxes folder")
-			.setDesc(
-				"Subfolder inside the root folder that stores Calendar time-box notes (never shown as a project row)."
-			)
-			.addText((text) =>
-				text
-					.setPlaceholder("Timeboxes")
-					.setValue(this.plugin.settings.timeboxesFolder)
+			btn.addEventListener("click", () => {
+				void (async () => {
+					this.plugin.settings.themePreset = params.id;
+					await this.plugin.saveSettings();
+					this.redisplayPreservingScroll();
+				})();
+			});
+		};
+
+		makePresetCard({
+			id: "auto",
+			name: "Obsidian",
+			badge: "Auto",
+			surface: "",
+			container: "",
+			accent: "",
+			text: "",
+		});
+
+		for (const palette of SKYLINE_THEME_PALETTES) {
+			makePresetCard({
+				id: palette.id,
+				name: palette.name,
+				badge: palette.mode === "light" ? "Light" : "Dark",
+				surface: palette.surface,
+				container: palette.surfaceContainer,
+				accent: palette.accent,
+				text: palette.text,
+			});
+		}
+
+		// Collapsible custom theme colour overrides
+		const hasCustom = hasCustomThemeOverrides(this.plugin.settings.customThemeColours);
+		const details = card.createEl("details", { cls: "skyline-settings-details" });
+		if (hasCustom) details.open = true;
+		const summary = details.createEl("summary", { cls: "skyline-settings-summary" });
+		summary.setText(
+			hasCustom ? "Custom theme colours (active)" : "Custom theme colours (optional)"
+		);
+
+		const customBody = details.createDiv({ cls: "skyline-settings-details-body" });
+		const fields: Array<{
+			key: keyof SkylineCustomThemeColours;
+			label: string;
+			fallback: string;
+		}> = [
+			{ key: "surface", label: "Background surface", fallback: "#12151c" },
+			{ key: "surfaceContainer", label: "Panel / card surface", fallback: "#1a1f2b" },
+			{ key: "accent", label: "Primary accent", fallback: "#2563eb" },
+			{ key: "text", label: "Primary text", fallback: "#e6eaf2" },
+			{ key: "border", label: "Outline / border", fallback: "#2c3447" },
+		];
+
+		for (const field of fields) {
+			const currentVal = this.plugin.settings.customThemeColours[field.key];
+			const row = new Setting(customBody).setName(field.label);
+			row.addColorPicker((picker) => {
+				picker.setValue(currentVal || field.fallback).onChange(async (val) => {
+					this.plugin.settings.customThemeColours[field.key] = normaliseHexColour(val);
+					await this.plugin.saveSettings();
+				});
+			});
+			if (currentVal) {
+				row.addExtraButton((btn) => {
+					btn.setIcon("rotate-ccw")
+						.setTooltip("Use theme default")
+						.onClick(async () => {
+							this.plugin.settings.customThemeColours[field.key] = "";
+							await this.plugin.saveSettings();
+							this.redisplayPreservingScroll();
+						});
+				});
+			}
+		}
+
+		if (hasCustom) {
+			new Setting(customBody).addButton((btn) => {
+				btn.setButtonText("Reset all custom colours").onClick(async () => {
+					this.plugin.settings.customThemeColours = { ...DEFAULT_CUSTOM_THEME_COLOURS };
+					await this.plugin.saveSettings();
+					this.redisplayPreservingScroll();
+				});
+			});
+		}
+	}
+
+	private renderWorkspaceSection(parent: HTMLElement): void {
+		const card = parent.createDiv({ cls: "skyline-settings-card" });
+		new Setting(card)
+			.setName("Workspace and calendar")
+			.setDesc("Core defaults for Priorities, Ideas, and Calendar views.")
+			.setHeading();
+
+		new Setting(card)
+			.setName("Default view")
+			.setDesc("View opened by default when launching Skyline.")
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOption("priorities", "Priorities view")
+					.addOption("ideas", "Ideas view")
+					.addOption("calendar", "Calendar view")
+					.setValue(this.plugin.settings.defaultView)
 					.onChange(async (value) => {
-						this.plugin.settings.timeboxesFolder = sanitizeSegment(value) || "Timeboxes";
+						this.plugin.settings.defaultView = value as ActiveViewMode;
 						await this.plugin.saveSettings();
 					})
 			);
 
 		const systemTz = getSystemTimezone();
 		const timezones = getAvailableTimezones([this.plugin.settings.defaultTimezone]);
-		new Setting(containerEl)
+		new Setting(card)
 			.setName("Default timezone")
-			.setDesc(
-				"Timezone used to display the Calendar view. Events scheduled in another timezone are automatically converted to this timezone."
-			)
+			.setDesc("Calendar view timezone. Events in other timezones convert automatically.")
 			.addDropdown((dropdown) => {
 				dropdown.addOption("", `System default (${systemTz})`);
 				for (const tz of timezones) {
@@ -98,68 +206,8 @@ export class SkylineSettingTab extends PluginSettingTab {
 				});
 			});
 
-		new Setting(containerEl)
-			.setName("Default view")
-			.setDesc("View opened by default when launching Skyline.")
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOption("priorities", "Priorities (Page 1)")
-					.addOption("ideas", "Ideas (Page 2)")
-					.addOption("calendar", "Calendar view (Page 3)")
-					.setValue(this.plugin.settings.defaultView)
-					.onChange(async (value) => {
-						this.plugin.settings.defaultView = value as ActiveViewMode;
-						await this.plugin.saveSettings();
-					})
-			);
-
-		new Setting(containerEl)
-			.setName("Due soon window (days)")
-			.setDesc(
-				"Tasks due within this many days (plus overdue, high priority, and in-progress tasks) appear under Due Soon in Priorities."
-			)
-			.addText((text) => {
-				text.inputEl.type = "number";
-				text.inputEl.min = "0";
-				text.setValue(String(this.plugin.settings.dueSoonDays));
-				text.onChange(async (value) => {
-					const parsed = Number.parseInt(value, 10);
-					if (!Number.isNaN(parsed) && parsed >= 0) {
-						this.plugin.settings.dueSoonDays = parsed;
-						await this.plugin.saveSettings();
-					}
-				});
-			});
-
-		new Setting(containerEl)
-			.setName("Show archived projects")
-			.setDesc("Display projects marked as archived on the Ideas matrix.")
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.showArchivedProjects)
-					.onChange(async (value) => {
-						this.plugin.settings.showArchivedProjects = value;
-						await this.plugin.saveSettings();
-					})
-			);
-
-		new Setting(containerEl)
-			.setName("Show note content on cards")
-			.setDesc(
-				"Display the Markdown body of each idea note on cards (can also be toggled directly from the Skyline toolbar)."
-			)
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.showNoteContent)
-					.onChange(async (value) => {
-						this.plugin.settings.showNoteContent = value;
-						await this.plugin.saveSettings();
-					})
-			);
-
-		new Setting(containerEl)
+		new Setting(card)
 			.setName("Default priority")
-			.setDesc("Priority pre-selected when adding new ideas or tasks.")
 			.addDropdown((dropdown) =>
 				dropdown
 					.addOption("", "None")
@@ -173,11 +221,102 @@ export class SkylineSettingTab extends PluginSettingTab {
 					})
 			);
 
-		new Setting(containerEl)
-			.setName("Workflow columns")
-			.setDesc(
-				"Global stages used by projects. Use the eye to hide or show a stage on the Ideas board."
-			)
+		new Setting(card)
+			.setName("Due soon window (days)")
+			.addText((text) => {
+				text.inputEl.type = "number";
+				text.inputEl.min = "0";
+				text.setValue(String(this.plugin.settings.dueSoonDays));
+				text.onChange(async (value) => {
+					const parsed = Number.parseInt(value, 10);
+					if (!Number.isNaN(parsed) && parsed >= 0) {
+						this.plugin.settings.dueSoonDays = parsed;
+						await this.plugin.saveSettings();
+					}
+				});
+			});
+
+		new Setting(card)
+			.setName("Show note content on cards")
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.showNoteContent)
+					.onChange(async (value) => {
+						this.plugin.settings.showNoteContent = value;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(card)
+			.setName("Show archived projects")
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.showArchivedProjects)
+					.onChange(async (value) => {
+						this.plugin.settings.showArchivedProjects = value;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		// Collapsible advanced vault folders & migration guide
+		const folderDetails = card.createEl("details", { cls: "skyline-settings-details" });
+		folderDetails
+			.createEl("summary", { cls: "skyline-settings-summary" })
+			.setText("Vault folders and migration guide");
+		const folderBody = folderDetails.createDiv({ cls: "skyline-settings-details-body" });
+
+		new Setting(folderBody)
+			.setName("Root folder")
+			.setDesc("Folder containing your projects, Tasks, and Timeboxes. Empty uses vault root.")
+			.addText((text) =>
+				text
+					.setPlaceholder("Skyline")
+					.setValue(this.plugin.settings.rootFolder)
+					.onChange(async (value) => {
+						this.plugin.settings.rootFolder = normalizeFolderPath(value);
+						this.plugin.settings.hasCompletedSetup = true;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(folderBody)
+			.setName("Tasks folder")
+			.addText((text) =>
+				text
+					.setPlaceholder("Tasks")
+					.setValue(this.plugin.settings.tasksFolder)
+					.onChange(async (value) => {
+						this.plugin.settings.tasksFolder = sanitizeSegment(value) || "Tasks";
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(folderBody)
+			.setName("Timeboxes folder")
+			.addText((text) =>
+				text
+					.setPlaceholder("Timeboxes")
+					.setValue(this.plugin.settings.timeboxesFolder)
+					.onChange(async (value) => {
+						this.plugin.settings.timeboxesFolder = sanitizeSegment(value) || "Timeboxes";
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(folderBody)
+			.setName("Vault structure and migration guide")
+			.addButton((button) => {
+				button.setButtonText("Open guide").onClick(() => {
+					this.plugin.openVaultStructureGuide();
+				});
+			});
+	}
+
+	private renderWorkflowSection(parent: HTMLElement): void {
+		const card = parent.createDiv({ cls: "skyline-settings-card" });
+		new Setting(card)
+			.setName("Workflow stages")
+			.setDesc("Global stages for Ideas. Use the eye to hide or show a stage.")
 			.setHeading();
 
 		const columns = this.plugin.settings.columns;
@@ -185,14 +324,12 @@ export class SkylineSettingTab extends PluginSettingTab {
 		columns.forEach((colName, index) => {
 			const isComplete = this.plugin.settings.completeColumn === colName;
 			const isHidden = this.plugin.settings.hiddenColumns.includes(colName);
-			const row = new Setting(containerEl).setName(`Stage ${index + 1}`);
+			const row = new Setting(card).setName(`Stage ${index + 1}`);
 
 			const notes: string[] = [];
-			if (isHidden) notes.push("Hidden from board");
+			if (isHidden) notes.push("Hidden");
 			if (isComplete) notes.push("Stamps completed date");
-			if (notes.length > 0) {
-				row.setDesc(notes.join(" · "));
-			}
+			if (notes.length > 0) row.setDesc(notes.join(" · "));
 
 			row.addText((text) => {
 				text.setValue(colName);
@@ -249,7 +386,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 
 			row.addExtraButton((btn) => {
 				btn.setIcon(isHidden ? "eye-off" : "eye")
-					.setTooltip(isHidden ? "Show column in both views" : "Hide column from both views")
+					.setTooltip(isHidden ? "Show stage" : "Hide stage")
 					.onClick(async () => {
 						if (isHidden) {
 							this.plugin.settings.hiddenColumns =
@@ -269,9 +406,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 			row.addExtraButton((btn) => {
 				btn.setIcon(isComplete ? "check-circle-2" : "circle")
 					.setTooltip(
-						isComplete
-							? "Complete column (click to unset)"
-							: "Mark as complete column"
+						isComplete ? "Complete stage (click to unset)" : "Mark as complete stage"
 					)
 					.onClick(async () => {
 						this.plugin.settings.completeColumn = isComplete ? "" : colName;
@@ -282,7 +417,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 
 			row.addExtraButton((btn) => {
 				btn.setIcon("arrow-up")
-					.setTooltip("Move left")
+					.setTooltip("Move up")
 					.setDisabled(index === 0)
 					.onClick(async () => {
 						if (index === 0) return;
@@ -296,7 +431,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 
 			row.addExtraButton((btn) => {
 				btn.setIcon("arrow-down")
-					.setTooltip("Move right")
+					.setTooltip("Move down")
 					.setDisabled(index === columns.length - 1)
 					.onClick(async () => {
 						if (index >= columns.length - 1) return;
@@ -310,7 +445,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 
 			row.addExtraButton((btn) => {
 				btn.setIcon("trash-2")
-					.setTooltip("Remove column")
+					.setTooltip("Remove stage")
 					.setDisabled(columns.length <= 1)
 					.onClick(async () => {
 						if (columns.length <= 1) {
@@ -347,8 +482,8 @@ export class SkylineSettingTab extends PluginSettingTab {
 			});
 		});
 
-		new Setting(containerEl)
-			.setName("Add column")
+		new Setting(card)
+			.setName("Add stage")
 			.addText((text) => {
 				text.setPlaceholder("New stage name");
 				text.setValue(this.newColumnDraft);
@@ -380,28 +515,32 @@ export class SkylineSettingTab extends PluginSettingTab {
 						this.redisplayPreservingScroll();
 					})
 			);
+	}
 
-		new Setting(containerEl)
-			.setName("Project visibility & workflow columns")
-			.setDesc(
-				"Use the eye to hide or show a project in both views. Optionally restrict projects and Unassigned files to column subsets; enabled columns are highlighted and every row keeps at least one."
-			)
+	private renderProjectsSection(parent: HTMLElement): void {
+		const card = parent.createDiv({ cls: "skyline-settings-card" });
+		new Setting(card)
+			.setName("Projects and visibility")
+			.setDesc("Toggle project visibility or restrict individual projects to specific stages.")
 			.setHeading();
 
+		const columns = this.plugin.settings.columns;
 		const snapshot = this.plugin.vaultService.collectSnapshot();
 		const projectNames = [...snapshot.folders.projectNames].sort((a, b) =>
 			a.localeCompare(b, undefined, { sensitivity: "base", numeric: true })
 		);
+
 		if (projectNames.length === 0) {
-			new Setting(containerEl)
+			new Setting(card)
 				.setName("No project folders yet")
-				.setDesc("Create a project folder under the Skyline root to configure its columns here.");
+				.setDesc("Create a project folder under the Skyline root to configure it here.");
 		}
 
 		const columnTargets: { label: string; folderName: string | null }[] = [
 			{ label: "Unassigned files", folderName: null },
 			...projectNames.map((projectName) => ({ label: projectName, folderName: projectName })),
 		];
+
 		for (const target of columnTargets) {
 			const { label, folderName } = target;
 			const allowedColumns = getProjectWorkflowColumns(this.plugin.settings, folderName);
@@ -416,10 +555,10 @@ export class SkylineSettingTab extends PluginSettingTab {
 				folderName !== null && this.plugin.settings.hiddenProjects.includes(folderName);
 			const columnSummary = hasOverride
 				? `Allowed: ${allowedColumns.join(", ")}`
-				: "All workflow columns";
-			const projectSetting = new Setting(containerEl)
+				: "All workflow stages";
+			const projectSetting = new Setting(card)
 				.setName(label)
-				.setDesc(isHidden ? `Hidden from views · ${columnSummary}` : columnSummary);
+				.setDesc(isHidden ? `Hidden · ${columnSummary}` : columnSummary);
 			projectSetting.settingEl.addClass("skyline-project-columns-setting");
 
 			for (const column of columns) {
@@ -460,7 +599,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 				projectSetting.addExtraButton((button) => {
 					button
 						.setIcon("rotate-ccw")
-						.setTooltip("Use all workflow columns")
+						.setTooltip("Use all stages")
 						.onClick(async () => {
 							if (folderName === null) {
 								this.plugin.settings.unassignedColumns = [];
@@ -477,7 +616,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 				projectSetting.addExtraButton((button) => {
 					button
 						.setIcon(isHidden ? "eye-off" : "eye")
-						.setTooltip(isHidden ? "Show project in both views" : "Hide project from both views")
+						.setTooltip(isHidden ? "Show project" : "Hide project")
 						.onClick(async () => {
 							if (isHidden) {
 								this.plugin.settings.hiddenProjects =
@@ -489,28 +628,55 @@ export class SkylineSettingTab extends PluginSettingTab {
 							this.redisplayPreservingScroll();
 						});
 				});
+
+				projectSetting.addExtraButton((button) => {
+					button
+						.setIcon("trash-2")
+						.setTooltip(`Delete project "${label}"`)
+						.onClick(() => {
+							const folderPath = this.plugin.vaultService.buildFolderPath(folderName);
+							new DeleteProjectModal(
+								this.app,
+								{
+									id: `folder:${folderName}`,
+									title: label,
+									folderName,
+									folderPath,
+									path: "",
+									outcome: "",
+									status: "active",
+									colour: "",
+									isImplicit: true,
+								},
+								async () => {
+									await this.plugin.vaultService.deleteProject({
+										id: `folder:${folderName}`,
+										title: label,
+										folderName,
+										folderPath,
+										path: "",
+										outcome: "",
+										status: "active",
+										colour: "",
+										isImplicit: true,
+									});
+									this.plugin.settings.hiddenProjects =
+										this.plugin.settings.hiddenProjects.filter((n) => n !== folderName);
+									delete this.plugin.settings.projectColumnOverrides[folderName];
+									await this.plugin.saveSettings();
+									this.redisplayPreservingScroll();
+								}
+							).open();
+						});
+				});
 			}
 		}
 	}
 
 	private redisplayPreservingScroll(): void {
-		const scrollPositions: { element: HTMLElement; top: number; left: number }[] = [];
-		let element: HTMLElement | null = this.containerEl;
-		while (element) {
-			if (element.scrollTop !== 0 || element.scrollLeft !== 0) {
-				scrollPositions.push({
-					element,
-					top: element.scrollTop,
-					left: element.scrollLeft,
-				});
-			}
-			element = element.parentElement;
-		}
-
+		const scrollContainer = this.containerEl.closest(".vertical-tab-content") ?? this.containerEl;
+		const scrollTop = scrollContainer.scrollTop;
 		this.display();
-		for (const position of scrollPositions) {
-			position.element.scrollTop = position.top;
-			position.element.scrollLeft = position.left;
-		}
+		scrollContainer.scrollTop = scrollTop;
 	}
 }

@@ -88,6 +88,7 @@ describe("Calendar timezone projection and recurrence", () => {
 			mode: "play",
 			colour: "",
 			date: "2026-12-10",
+			endDate: null,
 			startTime: "04:00",
 			endTime: "06:00",
 			timezone: "Europe/London",
@@ -126,6 +127,7 @@ describe("Calendar timezone projection and recurrence", () => {
 			mode: "play",
 			colour: "",
 			date: "2026-12-01",
+			endDate: null,
 			startTime: "10:00",
 			endTime: "12:00",
 			timezone: "America/New_York",
@@ -148,6 +150,58 @@ describe("Calendar timezone projection and recurrence", () => {
 		expect(occs.map((o) => o.sourceDateIso)).toEqual(["2026-12-19"]);
 	});
 
+	it("expands multiday time-blocks across start, middle, and end days", () => {
+		const multidayEntry: RawNoteEntry = {
+			path: "Skyline/Timeboxes/Design Sprint.md",
+			basename: "Design Sprint",
+			frontmatter: {
+				type: "timebox",
+				id: "tb_sprint",
+				mode: "event",
+				colour: "#2563eb",
+				date: "2026-12-10",
+				end_date: "2026-12-12",
+				start_time: "09:00",
+				end_time: "17:00",
+				timezone: "America/New_York",
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+
+		const parsed = parseTimeboxNote(multidayEntry, BASE_SETTINGS);
+		expect(parsed?.endDate).toBe("2026-12-12");
+		expect(parsed?.colour).toBe("#2563eb");
+
+		const segments = buildCalendarSegments(
+			[parsed!],
+			["2026-12-10", "2026-12-11", "2026-12-12"],
+			"America/New_York"
+		);
+
+		const day1 = segments.get("2026-12-10") ?? [];
+		const day2 = segments.get("2026-12-11") ?? [];
+		const day3 = segments.get("2026-12-12") ?? [];
+
+		expect(day1).toHaveLength(1);
+		expect(day1[0]!.startMinutes).toBe(9 * 60);
+		expect(day1[0]!.endMinutes).toBe(24 * 60);
+		expect(day1[0]!.continuesFromPreviousDay).toBe(false);
+		expect(day1[0]!.continuesToNextDay).toBe(true);
+
+		expect(day2).toHaveLength(1);
+		expect(day2[0]!.startMinutes).toBe(0);
+		expect(day2[0]!.endMinutes).toBe(24 * 60);
+		expect(day2[0]!.continuesFromPreviousDay).toBe(true);
+		expect(day2[0]!.continuesToNextDay).toBe(true);
+
+		expect(day3).toHaveLength(1);
+		expect(day3[0]!.startMinutes).toBe(0);
+		expect(day3[0]!.endMinutes).toBe(17 * 60);
+		expect(day3[0]!.continuesFromPreviousDay).toBe(true);
+		expect(day3[0]!.continuesToNextDay).toBe(false);
+	});
+
 	it("expands recurring blocks across a full year for the Year view", () => {
 		const daily: SkylineTimebox = {
 			id: "tb_daily",
@@ -156,6 +210,7 @@ describe("Calendar timezone projection and recurrence", () => {
 			mode: "idea",
 			colour: "",
 			date: "2026-01-01",
+			endDate: null,
 			startTime: "10:00",
 			endTime: "11:00",
 			timezone: "UTC",
@@ -365,6 +420,7 @@ describe("Live Project Hours and Idea Focus filtering", () => {
 				mode: "play" as const,
 				colour: "" as const,
 				date: "2026-12-09",
+				endDate: null,
 				startTime: "19:00",
 				endTime: "20:30",
 				timezone: "America/New_York",

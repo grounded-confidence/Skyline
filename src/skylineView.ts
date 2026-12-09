@@ -9,10 +9,18 @@ import {
 	setIcon,
 } from "obsidian";
 import { addDaysIso, buildWorkspaceModel, groupCollapseKey } from "./boardBuilder";
-import { SKYLINE_COLOUR_OPTIONS, skylineColourClass } from "./colours";
+import { CustomColourModal } from "./colourPicker";
+import {
+	applySkylineColourStyle,
+	isCustomHexColour,
+	SKYLINE_COLOUR_OPTIONS,
+	skylineColourClass,
+} from "./colours";
+import { applySkylineTheme } from "./themes";
 import { CALENDAR_HOUR_HEIGHT_PX, renderCalendarView } from "./calendarRenderer";
 import { SKYLINE_ICON_ID } from "./icon";
 import {
+	DeleteProjectModal,
 	EditTaskModal,
 	MoveIdeaModal,
 	ProjectModal,
@@ -165,6 +173,8 @@ export class SkylineView extends ItemView {
 	render(): void {
 		const container = this.rootContainerEl;
 		if (!container) return;
+
+		applySkylineTheme(container, this.plugin.settings);
 
 		this.renderGeneration++;
 		const currentGen = this.renderGeneration;
@@ -918,6 +928,7 @@ export class SkylineView extends ItemView {
 		const card = parent.createDiv({
 			cls: `skyline-task-card ${isDone ? "is-done" : ""} ${isInProgress ? "is-in-progress" : ""} ${skylineColourClass(task.colour)}`,
 		});
+		applySkylineColourStyle(card, task.colour);
 
 		const circleBtn = card.createEl("button", {
 			cls: `skyline-task-circle is-${task.status}`,
@@ -1241,6 +1252,7 @@ export class SkylineView extends ItemView {
 			const rowCard = scroll.createDiv({
 				cls: `skyline-mobile-project-card ${row.project ? skylineColourClass(row.project.colour) : ""}`,
 			});
+			if (row.project) applySkylineColourStyle(rowCard, row.project.colour);
 			const top = rowCard.createDiv({ cls: "skyline-mobile-project-top" });
 			const titleWrap = top.createDiv({ cls: "skyline-mobile-project-title-wrap" });
 			const iconSpan = titleWrap.createSpan({ cls: "skyline-row-icon" });
@@ -1434,6 +1446,7 @@ export class SkylineView extends ItemView {
 		const projCell = matrixRow.createDiv({
 			cls: `skyline-matrix-project-cell ${row.project ? skylineColourClass(row.project.colour) : ""}`,
 		});
+		if (row.project) applySkylineColourStyle(projCell, row.project.colour);
 
 		const topBar = projCell.createDiv({ cls: "skyline-matrix-project-top" });
 		const titleBtn = topBar.createDiv({ cls: "skyline-row-header-left" });
@@ -1937,6 +1950,7 @@ export class SkylineView extends ItemView {
 			cls: `skyline-card ${idea.priority ? `priority-${idea.priority}` : ""} ${skylineColourClass(idea.colour)}`,
 			attr: { draggable: isDraggable ? "true" : "false" },
 		});
+		applySkylineColourStyle(cardEl, idea.colour);
 
 		if (isDraggable) {
 			cardEl.addEventListener("dragstart", (e: DragEvent) => {
@@ -2502,6 +2516,15 @@ export class SkylineView extends ItemView {
 					});
 			});
 		}
+		menu.addItem((mi) => {
+			mi.setTitle("Colour: Custom...")
+				.setIcon(isCustomHexColour(idea.colour) ? "check" : "pipette")
+				.onClick(() => {
+					new CustomColourModal(this.app, `Colour for "${idea.title}"`, idea.colour, (c) => {
+						void this.plugin.vaultService.setIdeaColour(idea, c);
+					}).open();
+				});
+		});
 
 		menu.addSeparator();
 
@@ -2601,6 +2624,15 @@ export class SkylineView extends ItemView {
 					});
 			});
 		}
+		menu.addItem((mi) => {
+			mi.setTitle("Colour: Custom...")
+				.setIcon(isCustomHexColour(task.colour) ? "check" : "pipette")
+				.onClick(() => {
+					new CustomColourModal(this.app, `Colour for "${task.title}"`, task.colour, (c) => {
+						void this.plugin.vaultService.setTaskColour(task, c);
+					}).open();
+				});
+		});
 
 		menu.addSeparator();
 
@@ -2660,7 +2692,8 @@ export class SkylineView extends ItemView {
 						this.app,
 						this.plugin.vaultService,
 						project,
-						() => this.render()
+						() => this.render(),
+						(proj) => this.confirmDeleteProject(proj)
 					).open();
 				});
 		});
@@ -2693,6 +2726,20 @@ export class SkylineView extends ItemView {
 					});
 			});
 		}
+		menu.addItem((mi) => {
+			mi.setTitle("Colour: Custom...")
+				.setIcon(isCustomHexColour(project.colour) ? "check" : "pipette")
+				.onClick(() => {
+					new CustomColourModal(
+						this.app,
+						`Colour for "${project.title}"`,
+						project.colour,
+						(c) => {
+							void this.plugin.vaultService.setProjectColour(project, c);
+						}
+					).open();
+				});
+		});
 
 		menu.addSeparator();
 		menu.addItem((mi) => {
@@ -2709,7 +2756,36 @@ export class SkylineView extends ItemView {
 				});
 		});
 
+		menu.addItem((mi) => {
+			mi.setTitle(`Delete project "${project.title}"...`)
+				.setIcon("trash-2")
+				.onClick(() => {
+					this.confirmDeleteProject(project);
+				});
+		});
+
 		menu.showAtMouseEvent(event);
+	}
+
+	private confirmDeleteProject(project: SkylineProject): void {
+		new DeleteProjectModal(this.app, project, async () => {
+			await this.plugin.vaultService.deleteProject(project);
+			const rowKey = `project:${project.id}`;
+			this.plugin.settings.hiddenProjects = this.plugin.settings.hiddenProjects.filter(
+				(name) => name !== project.folderName
+			);
+			delete this.plugin.settings.projectColumnOverrides[project.folderName];
+			this.plugin.settings.collapsedRows = this.plugin.settings.collapsedRows.filter(
+				(key) => key !== rowKey
+			);
+			this.plugin.settings.collapsedGroups = this.plugin.settings.collapsedGroups.filter(
+				(key) => !key.startsWith(`${rowKey}::`)
+			);
+			if (this.focusedRowKey === rowKey) {
+				this.focusedRowKey = null;
+			}
+			await this.plugin.saveSettings();
+		}).open();
 	}
 
 	private openGroupContextMenu(

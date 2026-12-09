@@ -81,9 +81,21 @@ export function parseEstimateToMinutes(estimate: string | null | undefined): num
 	return null;
 }
 
+function diffIsoDays(startIso: string, endIso: string): number {
+	const parse = (iso: string): number | null => {
+		const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+		if (!m) return null;
+		return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+	};
+	const a = parse(startIso);
+	const b = parse(endIso);
+	if (a === null || b === null) return 0;
+	return Math.max(0, Math.round((b - a) / 86_400_000));
+}
+
 /**
  * Expands a single `SkylineTimebox` into concrete UTC occurrences overlapping `[windowStartUtcMs, windowEndUtcMs]`.
- * Padding by +-2 days handles any timezone offset difference between source and view timezones.
+ * Supports single-day, overnight, and multiday (`endDate > date`) spans.
  */
 export function expandTimeboxOccurrences(
 	timebox: SkylineTimebox,
@@ -95,8 +107,12 @@ export function expandTimeboxOccurrences(
 	const endMins = parseTimeToMinutes(timebox.endTime);
 	if (startMins === null || endMins === null) return [];
 
-	const durationMinutes = endMins > startMins ? endMins - startMins : 1440 - startMins + endMins;
-	if (durationMinutes <= 0) return [];
+	const explicitSpanDays =
+		timebox.date && timebox.endDate && timebox.endDate > timebox.date
+			? diffIsoDays(timebox.date, timebox.endDate)
+			: 0;
+	const spanDays = explicitSpanDays > 0 ? explicitSpanDays : endMins > startMins ? 0 : 1;
+	if (spanDays === 0 && endMins <= startMins) return [];
 
 	const sourceTz = resolveEffectiveTimezone(timebox.timezone || defaultTimezone);
 	const skipped = new Set(timebox.skippedDates);
@@ -105,10 +121,8 @@ export function expandTimeboxOccurrences(
 	const emitIfOverlaps = (sourceDateIso: string): void => {
 		if (skipped.has(sourceDateIso)) return;
 		const startUtcMs = zonedWallTimeToUtcMs(sourceDateIso, startMins, sourceTz);
-		const endUtcMs =
-			endMins > startMins
-				? zonedWallTimeToUtcMs(sourceDateIso, endMins, sourceTz)
-				: zonedWallTimeToUtcMs(shiftIsoDate(sourceDateIso, 1), endMins, sourceTz);
+		const endDateIso = spanDays > 0 ? shiftIsoDate(sourceDateIso, spanDays) : sourceDateIso;
+		const endUtcMs = zonedWallTimeToUtcMs(endDateIso, endMins, sourceTz);
 
 		if (endUtcMs <= startUtcMs) return;
 		if (endUtcMs > windowStartUtcMs && startUtcMs < windowEndUtcMs) {
@@ -130,7 +144,11 @@ export function expandTimeboxOccurrences(
 		return results;
 	}
 
-	const startSourceDate = shiftIsoDate(getZonedParts(windowStartUtcMs, sourceTz).dateIso, -2);
+	const lookbackDays = spanDays + 2;
+	const startSourceDate = shiftIsoDate(
+		getZonedParts(windowStartUtcMs, sourceTz).dateIso,
+		-lookbackDays
+	);
 	const endSourceDate = shiftIsoDate(getZonedParts(windowEndUtcMs, sourceTz).dateIso, 2);
 	const repeatSet = new Set(timebox.repeatDays);
 

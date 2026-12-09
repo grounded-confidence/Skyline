@@ -5,7 +5,7 @@ import {
 	getYearOverviewDates,
 	shiftCalendarAnchor,
 } from "./calendarRanges";
-import { skylineColourClass } from "./colours";
+import { applySkylineColourStyle, skylineColourClass } from "./colours";
 import { buildCalendarSegments } from "./timeboxEngine";
 import {
 	formatMinutesToHHMM,
@@ -384,11 +384,18 @@ function renderCompactCalendarEvent(params: {
 	const { parent, segment, ideaById, callbacks } = params;
 	const timebox = segment.occurrence.timebox;
 	const title = segmentDisplayTitle(segment, ideaById);
-	const time = formatMinutesToHHMM(segment.startMinutes);
+	const time = segment.continuesFromPreviousDay
+		? segment.continuesToNextDay
+			? "All day"
+			: `-> ${formatMinutesToHHMM(segment.endMinutes)}`
+		: formatMinutesToHHMM(segment.startMinutes);
 	const eventEl = parent.createEl("button", {
-		cls: `skyline-cal-compact-event is-mode-${timebox.mode} ${skylineColourClass(timebox.colour)}`,
+		cls: `skyline-cal-compact-event is-mode-${timebox.mode} ${skylineColourClass(timebox.colour)} ${
+			segment.continuesFromPreviousDay ? "is-continues-prev" : ""
+		} ${segment.continuesToNextDay ? "is-continues-next" : ""}`,
 		attr: { title: `${time} ${title}` },
 	});
+	applySkylineColourStyle(eventEl, timebox.colour);
 	eventEl.createSpan({ text: time, cls: "skyline-cal-compact-event-time" });
 	eventEl.createSpan({ text: title, cls: "skyline-cal-compact-event-title" });
 	eventEl.addEventListener("click", (event) => {
@@ -530,8 +537,11 @@ function renderCalendarSegment(params: {
 	const block = parent.createDiv({
 		cls: `skyline-cal-event is-mode-${tb.mode} ${skylineColourClass(tb.colour)} ${
 			segment.isConvertedTimezone ? "is-converted-tz" : ""
+		} ${segment.continuesFromPreviousDay ? "is-continues-prev" : ""} ${
+			segment.continuesToNextDay ? "is-continues-next" : ""
 		}`,
 	});
+	applySkylineColourStyle(block, tb.colour);
 	block.style.top = `${topPx}px`;
 	block.style.height = `${heightPx}px`;
 	block.style.left = `calc(${leftPct}% + 2px)`;
@@ -542,9 +552,16 @@ function renderCalendarSegment(params: {
 		callbacks.onOpenEditModal(tb, occurrence.sourceDateIso);
 	});
 
-	const timeStr = `${formatMinutesToHHMM(segment.startMinutes)} - ${formatMinutesToHHMM(
-		segment.endMinutes
-	)}`;
+	const timeStr =
+		segment.continuesFromPreviousDay && segment.continuesToNextDay
+			? "All day (multiday)"
+			: segment.continuesFromPreviousDay
+				? `-> ${formatMinutesToHHMM(segment.endMinutes)}`
+				: segment.continuesToNextDay
+					? `${formatMinutesToHHMM(segment.startMinutes)} ->`
+					: `${formatMinutesToHHMM(segment.startMinutes)} - ${formatMinutesToHHMM(
+							segment.endMinutes
+						)}`;
 
 	const topRow = block.createDiv({ cls: "skyline-cal-event-top" });
 	topRow.createSpan({ text: timeStr, cls: "skyline-cal-event-time" });

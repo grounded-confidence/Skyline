@@ -1,5 +1,6 @@
 import { App, Modal, Notice, Setting } from "obsidian";
-import { SKYLINE_COLOUR_OPTIONS } from "./colours";
+import { renderColourPickerControl } from "./colourPicker";
+import { applySkylineTheme } from "./themes";
 import {
 	ProjectHourRuleState,
 	SkylineColour,
@@ -37,6 +38,7 @@ export interface TimeboxModalDefaults {
 	occurrenceDateIso?: string;
 	mode?: TimeboxMode;
 	date?: string;
+	endDate?: string;
 	startTime?: string;
 	endTime?: string;
 	timezone?: string;
@@ -49,6 +51,7 @@ export class TimeboxModal extends Modal {
 	private title: string;
 	private userEditedTitle: boolean;
 	private date: string;
+	private endDate: string;
 	private startTime: string;
 	private endTime: string;
 	private timezone: string;
@@ -81,6 +84,7 @@ export class TimeboxModal extends Modal {
 			existing?.date ??
 			defaults.date ??
 			todayIsoInTimezone(this.timezone);
+		this.endDate = existing?.endDate ?? defaults.endDate ?? this.date;
 		this.startTime = existing?.startTime ?? defaults.startTime ?? "09:00";
 		this.endTime = existing?.endTime ?? defaults.endTime ?? "10:00";
 		this.repeatDays = new Set<WeekdayKey>(existing?.repeatDays ?? []);
@@ -127,7 +131,8 @@ export class TimeboxModal extends Modal {
 	onOpen(): void {
 		const { contentEl } = this;
 		contentEl.empty();
-		this.modalEl.addClass("skyline-timebox-modal");
+		this.modalEl.addClass("skyline-timebox-modal", "skyline-themed-modal");
+		applySkylineTheme(this.modalEl, this.settings);
 
 		const isEdit = Boolean(this.defaults.existing);
 		contentEl.createEl("h2", {
@@ -171,25 +176,38 @@ export class TimeboxModal extends Modal {
 				});
 		});
 
-		new Setting(contentEl).setName("Colour").addDropdown((dropdown) => {
-			for (const option of SKYLINE_COLOUR_OPTIONS) dropdown.addOption(option.value, option.label);
-			dropdown.setValue(this.colour);
-			dropdown.onChange((val) => {
-				this.colour = val as SkylineColour;
-			});
+		const colourSetting = new Setting(contentEl).setName("Colour");
+		renderColourPickerControl(colourSetting.controlEl, this.colour, (val) => {
+			this.colour = val;
 		});
 
-		// Date & Time row
-		const timingGrid = contentEl.createDiv({ cls: "skyline-tb-timing-grid" });
+		// Date & Time row (supports single-day and multiday time-boxes)
+		const timingGrid = contentEl.createDiv({ cls: "skyline-tb-timing-grid is-multiday" });
 
 		const dateField = timingGrid.createDiv({ cls: "skyline-tb-field" });
-		dateField.createEl("label", { text: "Date" });
+		dateField.createEl("label", { text: "Start date" });
 		const dateInput = dateField.createEl("input", {
 			type: "date",
 			value: this.date,
 		});
+
+		const endDateField = timingGrid.createDiv({ cls: "skyline-tb-field" });
+		endDateField.createEl("label", { text: "End date" });
+		const endDateInput = endDateField.createEl("input", {
+			type: "date",
+			value: this.endDate || this.date,
+		});
+
 		dateInput.addEventListener("change", () => {
+			const prevDate = this.date;
 			this.date = dateInput.value;
+			if (!this.endDate || this.endDate === prevDate || this.endDate < this.date) {
+				this.endDate = this.date;
+				endDateInput.value = this.endDate;
+			}
+		});
+		endDateInput.addEventListener("change", () => {
+			this.endDate = endDateInput.value;
 		});
 
 		const startField = timingGrid.createDiv({ cls: "skyline-tb-field" });
@@ -470,11 +488,19 @@ export class TimeboxModal extends Modal {
 			new Notice("Please enter valid start and end times (HH:mm).");
 			return;
 		}
-		if (startMins === endMins) {
-			new Notice("Start and end times cannot be the same.");
+		const cleanDate = this.date.trim();
+		const cleanEndDate = this.endDate.trim();
+		const isMultiday = Boolean(cleanDate && cleanEndDate && cleanEndDate > cleanDate);
+
+		if (cleanDate && cleanEndDate && cleanEndDate < cleanDate) {
+			new Notice("End date cannot be earlier than start date.");
 			return;
 		}
-		if (this.repeatDays.size === 0 && !this.date.trim()) {
+		if (!isMultiday && startMins === endMins) {
+			new Notice("Start and end times cannot be the same on a single day.");
+			return;
+		}
+		if (this.repeatDays.size === 0 && !cleanDate) {
 			new Notice("Please choose a date or select recurring weekdays.");
 			return;
 		}
@@ -505,7 +531,8 @@ export class TimeboxModal extends Modal {
 					title: cleanTitle,
 					mode: this.mode,
 					colour: this.colour,
-					date: this.date.trim() || null,
+					date: cleanDate || null,
+					endDate: isMultiday ? cleanEndDate : null,
 					startTime: this.startTime,
 					endTime: this.endTime,
 					timezone: this.timezone,
@@ -520,7 +547,8 @@ export class TimeboxModal extends Modal {
 					title: cleanTitle,
 					mode: this.mode,
 					colour: this.colour,
-					date: this.date.trim() || null,
+					date: cleanDate || null,
+					endDate: isMultiday ? cleanEndDate : null,
 					startTime: this.startTime,
 					endTime: this.endTime,
 					timezone: this.timezone,

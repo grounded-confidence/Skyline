@@ -7,6 +7,7 @@ import { resolvePathHierarchy } from "./parser";
 import { normaliseProjectColumnOverrides } from "./projectColumns";
 import { SkylineSettingTab } from "./settingsTab";
 import { SkylineView, VIEW_TYPE_SKYLINE } from "./skylineView";
+import { normaliseCustomThemeColours, normaliseThemePreset } from "./themes";
 import { TimeboxModal } from "./timeboxModal";
 import { isValidTimezone } from "./timezone";
 import { ActiveViewMode, DEFAULT_SETTINGS, SkylineSettings } from "./types";
@@ -318,6 +319,11 @@ export default class SkylinePlugin extends Plugin {
 		) {
 			this.settings.calendarSubView = DEFAULT_SETTINGS.calendarSubView;
 		}
+
+		this.settings.themePreset = normaliseThemePreset(this.settings.themePreset);
+		this.settings.customThemeColours = normaliseCustomThemeColours(
+			this.settings.customThemeColours
+		);
 
 		if (
 			typeof this.settings.dueSoonDays !== "number" ||

@@ -1,5 +1,5 @@
 import { App, DropdownComponent, Modal, Notice, Setting } from "obsidian";
-import { SKYLINE_COLOUR_OPTIONS } from "./colours";
+import { renderColourPickerControl } from "./colourPicker";
 import { normalizeTags } from "./parser";
 import { getProjectWorkflowColumns } from "./projectColumns";
 import {
@@ -191,12 +191,9 @@ export class QuickAddIdeaModal extends Modal {
 			});
 		});
 
-		new Setting(contentEl).setName("Colour").addDropdown((dropdown) => {
-			for (const option of SKYLINE_COLOUR_OPTIONS) dropdown.addOption(option.value, option.label);
-			dropdown.setValue(this.selectedColour);
-			dropdown.onChange((val) => {
-				this.selectedColour = val as SkylineColour;
-			});
+		const colourSetting = new Setting(contentEl).setName("Colour");
+		renderColourPickerControl(colourSetting.controlEl, this.selectedColour, (val) => {
+			this.selectedColour = val;
 		});
 
 		new Setting(contentEl)
@@ -394,12 +391,9 @@ export class QuickAddTaskModal extends Modal {
 			});
 		});
 
-		new Setting(contentEl).setName("Colour").addDropdown((dropdown) => {
-			for (const option of SKYLINE_COLOUR_OPTIONS) dropdown.addOption(option.value, option.label);
-			dropdown.setValue(this.selectedColour);
-			dropdown.onChange((val) => {
-				this.selectedColour = val as SkylineColour;
-			});
+		const colourSetting = new Setting(contentEl).setName("Colour");
+		renderColourPickerControl(colourSetting.controlEl, this.selectedColour, (val) => {
+			this.selectedColour = val;
 		});
 
 		new Setting(contentEl).setName("Due date").addText((text) => {
@@ -533,12 +527,9 @@ export class EditTaskModal extends Modal {
 			});
 		});
 
-		new Setting(contentEl).setName("Colour").addDropdown((dropdown) => {
-			for (const option of SKYLINE_COLOUR_OPTIONS) dropdown.addOption(option.value, option.label);
-			dropdown.setValue(this.selectedColour);
-			dropdown.onChange((val) => {
-				this.selectedColour = val as SkylineColour;
-			});
+		const colourSetting = new Setting(contentEl).setName("Colour");
+		renderColourPickerControl(colourSetting.controlEl, this.selectedColour, (val) => {
+			this.selectedColour = val;
 		});
 
 		new Setting(contentEl).setName("Due date").addText((text) => {
@@ -588,7 +579,8 @@ export class ProjectModal extends Modal {
 		app: App,
 		private readonly vaultService: VaultService,
 		private readonly existingProject: SkylineProject | null = null,
-		private readonly onSaved?: (projectName: string) => void
+		private readonly onSaved?: (projectName: string) => void,
+		private readonly onRequestDelete?: (project: SkylineProject) => void
 	) {
 		super(app);
 		this.nameText = existingProject ? existingProject.title : "";
@@ -651,17 +643,29 @@ export class ProjectModal extends Modal {
 			});
 		});
 
-		new Setting(contentEl).setName("Colour").addDropdown((dropdown) => {
-			for (const option of SKYLINE_COLOUR_OPTIONS) dropdown.addOption(option.value, option.label);
-			dropdown.setValue(this.colourValue);
-			dropdown.onChange((val) => {
-				this.colourValue = val as SkylineColour;
-			});
+		const projColourSetting = new Setting(contentEl).setName("Colour");
+		renderColourPickerControl(projColourSetting.controlEl, this.colourValue, (val) => {
+			this.colourValue = val;
 		});
 
-		const footer = contentEl.createDiv({ cls: "skyline-modal-footer" });
-		footer.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
-		const submitBtn = footer.createEl("button", {
+		const footer = contentEl.createDiv({ cls: "skyline-modal-footer skyline-tb-footer" });
+		const leftActions = footer.createDiv({ cls: "skyline-tb-footer-left" });
+		if (isEditing && this.existingProject && this.onRequestDelete) {
+			const projectToDelete = this.existingProject;
+			const deleteBtn = leftActions.createEl("button", {
+				text: "Delete project",
+				cls: "mod-warning",
+				attr: { type: "button" },
+			});
+			deleteBtn.addEventListener("click", () => {
+				this.close();
+				this.onRequestDelete?.(projectToDelete);
+			});
+		}
+
+		const rightActions = footer.createDiv({ cls: "skyline-tb-footer-right" });
+		rightActions.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
+		const submitBtn = rightActions.createEl("button", {
 			text: isEditing ? "Save project" : "Create project",
 			cls: "mod-cta",
 		});
@@ -694,6 +698,52 @@ export class ProjectModal extends Modal {
 			const msg = err instanceof Error ? err.message : String(err);
 			new Notice(msg);
 		}
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+export class DeleteProjectModal extends Modal {
+	constructor(
+		app: App,
+		private readonly project: SkylineProject,
+		private readonly onConfirm: () => Promise<void>
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		const { contentEl } = this;
+		contentEl.empty();
+		contentEl.addClass("skyline-modal");
+
+		new Setting(contentEl).setName(`Delete project "${this.project.title}"?`).setHeading();
+		contentEl.createEl("p", {
+			text: `This will move the folder "${this.project.folderPath}" and all notes inside it to the system trash. Linked tasks in your Tasks folder will remain untouched as standalone tasks.`,
+		});
+
+		const footer = contentEl.createDiv({ cls: "skyline-modal-footer" });
+		footer
+			.createEl("button", { text: "Cancel", attr: { type: "button" } })
+			.addEventListener("click", () => this.close());
+
+		const confirmBtn = footer.createEl("button", {
+			text: "Delete project",
+			cls: "mod-warning",
+			attr: { type: "button" },
+		});
+		confirmBtn.addEventListener("click", () => {
+			void (async () => {
+				try {
+					await this.onConfirm();
+					this.close();
+				} catch (err) {
+					new Notice(err instanceof Error ? err.message : String(err));
+				}
+			})();
+		});
 	}
 
 	onClose(): void {

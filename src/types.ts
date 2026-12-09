@@ -1,6 +1,30 @@
 export type Priority = "high" | "medium" | "low" | "";
 export type ProjectStatus = "active" | "archived";
-export type SkylineColour = "" | "red" | "orange" | "yellow" | "green" | "blue" | "purple";
+export type NamedSkylineColour = "red" | "orange" | "yellow" | "green" | "blue" | "purple";
+/** Empty string, one of the named presets, or a custom `#rrggbb` hex colour. */
+export type SkylineColour = "" | NamedSkylineColour | `#${string}`;
+export type SkylineThemePreset =
+	| "auto"
+	| "light-cloud"
+	| "light-sand"
+	| "dark-slate"
+	| "dark-forest";
+
+export interface SkylineCustomThemeColours {
+	surface: string;
+	surfaceContainer: string;
+	accent: string;
+	text: string;
+	border: string;
+}
+
+export const DEFAULT_CUSTOM_THEME_COLOURS: SkylineCustomThemeColours = {
+	surface: "",
+	surfaceContainer: "",
+	accent: "",
+	text: "",
+	border: "",
+};
 export type TaskStatus = "todo" | "in-progress" | "done";
 export type ActiveViewMode = "priorities" | "ideas" | "calendar";
 export type CalendarSubView = "day" | "week" | "month" | "year";
@@ -59,6 +83,10 @@ export interface SkylineSettings {
 	showArchivedProjects: boolean;
 	/** Whether cards display rendered Markdown note content. */
 	showNoteContent: boolean;
+	/** Material-inspired Skyline theme preset (Obsidian auto, 2 light, 2 dark). */
+	themePreset: SkylineThemePreset;
+	/** Optional custom hex colour overrides applied on top of the active theme preset. */
+	customThemeColours: SkylineCustomThemeColours;
 	/** Persisted collapsed row keys. */
 	collapsedRows: string[];
 	/** Persisted collapsed group keys (`rowKey::column::groupPath`). */
@@ -83,6 +111,8 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
 	defaultPriority: "medium",
 	showArchivedProjects: false,
 	showNoteContent: false,
+	themePreset: "auto",
+	customThemeColours: { ...DEFAULT_CUSTOM_THEME_COLOURS },
 	collapsedRows: [],
 	collapsedGroups: [],
 };
@@ -234,8 +264,10 @@ export interface SkylineTimebox {
 	title: string;
 	mode: TimeboxMode;
 	colour: SkylineColour;
-	/** Anchor date (YYYY-MM-DD) in the block's own timezone. Required for one-off blocks; optional for recurring. */
+	/** Start date (YYYY-MM-DD) in the block's own timezone. Required for one-off blocks; optional for recurring. */
 	date: string | null;
+	/** Optional inclusive end date (YYYY-MM-DD) in the block's own timezone for multiday time-boxes. */
+	endDate: string | null;
 	/** Start wall-clock time (`HH:mm`, 24-hour) in the block's own timezone. */
 	startTime: string;
 	/** End wall-clock time (`HH:mm`, 24-hour) in the block's own timezone. */
