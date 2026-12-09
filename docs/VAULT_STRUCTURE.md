@@ -18,13 +18,13 @@ Check **Settings → Skyline** before migrating. The defaults are:
 | Default timezone | System timezone | Timezone used to display the Calendar view. Events in other timezones convert to this view automatically. |
 | Workflow columns | `Inbox`, `Draft`, `Organised`, `Archive` | Valid Idea statuses, in board order. |
 | Complete column | `Archive` | Entering this column stamps an Idea's `completed` date. |
-| Priorities columns | `Draft`, `Organised` | Idea columns shown in Priorities view. |
+| Priorities membership | Not pinned | Ideas appear in Priorities only when `in_priorities: true`. Any workflow status can be pinned. |
 | Project workflow columns | No overrides | Every Project and the Unassigned row uses all global columns unless given a subset. |
 | Hidden columns | None | Global Idea statuses filtered from both views. |
 | Hidden projects | None | Project folders and their linked Tasks filtered from both views. |
 | Due soon window | `7` days | Controls which dated Tasks appear under Due Soon. |
 
-The root and Tasks folder names are configurable. Replace the names in the examples below if your settings differ. An empty root folder setting means the vault root, so every non-hidden top-level folder except the Tasks folder becomes a Project.
+The root, Tasks, and Timeboxes folder names are configurable. Replace the names in the examples below if your settings differ. An empty root folder setting means the vault root, so every non-hidden top-level folder except the Tasks and Timeboxes folders becomes a Project.
 
 ### Per-project workflow subsets
 
@@ -59,14 +59,16 @@ Existing notes do not need frontmatter merely to appear in Skyline.
 1. Move each folder that should be a Project directly under `Skyline/`.
 2. Keep useful nested folders inside each Project. They become collapsible Idea groups.
 3. Move standalone actionable notes into `Skyline/Tasks/`.
-4. Move unassigned Ideas directly into `Skyline/`, not into a Project folder.
-5. Leave notes outside `Skyline/` unchanged if they should remain outside the boards.
+4. Move calendar time-box notes into `Skyline/Timeboxes/` and add the schedule fields below.
+5. Move unassigned Ideas directly into `Skyline/`, not into a Project folder.
+6. Leave notes outside `Skyline/` unchanged if they should remain outside the boards.
 
 With no frontmatter:
 
 - A regular note in a Project or group is an Idea in that Project's first allowed workflow column, normally `Inbox`.
 - A regular note directly in the root is an unassigned Idea in the Unassigned row's first allowed workflow column.
 - A regular note in `Tasks/` is a Task with `status: todo`.
+- A regular note in `Timeboxes/` is a TimeBox only when it has valid `start_time`, `end_time`, and either `date` or `repeat_days`. Explicit `type: timebox` is recommended for imports.
 
 Add the explicit frontmatter below when you want stable relationships, project outcomes, non-default statuses, priorities, or dates.
 
@@ -118,8 +120,8 @@ Only `.md` files become Skyline entities. Images, PDFs, and other attachments re
 
 Important details:
 
-- The Tasks folder name is matched case-insensitively, but use the exact configured name for clarity.
-- Keep Task notes directly in `Tasks/`. Nested Task folders do not create board groups.
+- The Tasks and Timeboxes folder names are matched case-insensitively, but use the exact configured names for clarity.
+- Keep Task and TimeBox notes directly in their reserved folders. Nested folders do not create board groups.
 - Project and group membership comes from the path. Do not create folders named after workflow statuses such as `Inbox` or `Draft` unless you intentionally want them to be groups.
 - Filenames supply note titles. A separate `title` frontmatter property is not used.
 - Use one Project note at most per Project folder. Skyline creates `<Project>.md`, or `_project.md` if that filename is already occupied.
@@ -173,6 +175,7 @@ id: idea_launch_short_01
 project_id: proj_content_01
 status: Organised
 priority: high
+in_priorities: true
 start: 2026-12-10
 due: 2026-12-20
 tags: [video, launch]
@@ -186,11 +189,12 @@ estimate: 3h
 
 | Field | Required | Values and behaviour |
 |---|---|---|
-| `type` | No | Use `idea` for explicitness. Do not use `project` or `task` on an Idea. |
+| `type` | No | Use `idea` for explicitness. Do not use `project`, `task`, or `timebox` on an Idea. |
 | `id` | Recommended; needed for linked Tasks | A unique stable string. Skyline generates IDs beginning with `idea_`. |
 | `project_id` | No | The parent Project's `id`. Omit or remove it for an unassigned Idea. |
 | `status` | No | One configured workflow column allowed for this Project. Missing status defaults to the Project's first allowed column. Matching is case-sensitive. |
 | `priority` | No | `high`, `medium`, or `low`. |
+| `in_priorities` | No | Boolean `true` pins the Idea to Priorities. Omit it or set `false` to leave it unpinned. |
 | `start` | No | Prefer `YYYY-MM-DD`. |
 | `due` | No | Prefer `YYYY-MM-DD`. |
 | `tags` | No | YAML list, comma-separated string, or space-separated string. Inline `#tags` are also read. |
@@ -242,12 +246,89 @@ Book the venue and confirm the recording time.
 
 **Never add `project_id` or `project` to a Task.** Its Project is derived through `idea_id` and the linked Idea. This allows every linked Task to follow an Idea automatically when that Idea changes Project.
 
+### TimeBox / calendar event note
+
+Calendar events and schedules are Markdown notes in `<root>/Timeboxes/` with `type: timebox`. There is no separate `event` type. One note can create one event or a recurring series. The filename supplies the display title and the Markdown body is optional session notes. Use TimeBoxes for timed calendar events; an Idea's `start` and `due` fields remain card metadata and do not create calendar time-boxes.
+
+**Idea focus, one-off:**
+
+```yaml
+---
+type: timebox
+id: tb_launch_focus_01
+mode: idea
+idea_id: idea_launch_short_01
+date: 2026-12-12
+start_time: 09:00
+end_time: 10:30
+timezone: Europe/London
+---
+Prepare the launch recording.
+```
+
+**Project Hours, weekdays:**
+
+```yaml
+---
+type: timebox
+id: tb_content_hours_01
+mode: projects
+date: 2026-12-01
+start_time: 09:00
+end_time: 17:00
+timezone: Europe/London
+repeat_days: [mon, tue, wed, thu, fri]
+included_projects: [proj_content_01]
+---
+```
+
+**Play, recurring with one skipped occurrence:**
+
+```yaml
+---
+type: timebox
+id: tb_weekend_play_01
+mode: play
+date: 2026-12-05
+start_time: 14:00
+end_time: 16:00
+repeat_days: [sat, sun]
+skipped_dates: [2026-12-12]
+---
+Open time for a suitable idea.
+```
+
+| Field | Required | Values and behaviour |
+|---|---|---|
+| `type` | Recommended | Use `timebox` for imports. |
+| `id` | Recommended | Unique stable ID beginning with `tb_`. |
+| `mode` | Yes for imports | `idea`, `projects`, or `play`. |
+| `date` | One-off: yes; recurring: recommended | Source-local `YYYY-MM-DD`. Recurrences do not occur before this anchor date. Omit only for recurrence without a start boundary. |
+| `start_time` | Yes | Local wall time `HH:mm`, 24-hour format. |
+| `end_time` | Yes | Local wall time `HH:mm`. If not later than `start_time`, the event ends the next day. |
+| `timezone` | No | IANA name such as `Europe/London`, `America/New_York`, or `UTC`. Omit to use the configured default timezone. |
+| `repeat_days` | One-off: omit; recurring: yes | Any of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`. YAML list or comma-separated string. |
+| `skipped_dates` | No | Source-local occurrence dates to skip, useful for calendar exceptions. |
+| `idea_id` | Required for `idea` mode | Exact ID of the linked Idea. Omit for other modes. |
+| `included_projects` | `projects` mode only | Project IDs to include; use literal `unassigned` for root-level Ideas. |
+| `excluded_projects` | `projects` mode only | Project IDs to exclude; `unassigned` is also accepted. |
+
+Import rules:
+
+- Times are local to the TimeBox's `timezone`, not UTC timestamps. For UTC source events, use `timezone: UTC` or convert them deliberately.
+- Project Hours must have at least one included or excluded Project to be useful. Includes restrict focus to those Projects; excludes allow everything else. Do not put the same ID in both lists.
+- `idea_id` belongs only to `idea` mode. Project rule lists belong only to `projects` mode. Play has no required relationship.
+- `skipped_dates` uses the occurrence's date in the TimeBox timezone. This matters for overnight events.
+- Weekly recurrence is supported directly. For monthly/yearly rules, recurrence counts/end dates, or complex calendar exceptions, ask before approximating or splitting the series. Do not silently discard them.
+
 ## Relationship and consistency rules
 
 The data model is:
 
 ```text
 Project  1 ---- 0..*  Idea  1 ---- 0..*  Task
+                       Idea  1 ---- 0..*  TimeBox (mode: idea)
+Project Hours TimeBoxes reference Project IDs or "unassigned"
 ```
 
 For a fully linked migration:
@@ -255,8 +336,9 @@ For a fully linked migration:
 1. Give every Project note a unique `id`.
 2. Set each project-owned Idea's `project_id` to its Project note's `id`.
 3. Give every linked Idea a unique `id`.
-4. Set each linked Task's `idea_id` to that Idea's `id`.
-5. Keep IDs unchanged when renaming or moving notes.
+4. Set each linked Task's and Idea-focus TimeBox's `idea_id` to that Idea's `id`.
+5. Set Project Hours `included_projects` and `excluded_projects` to Project IDs, or the literal `unassigned`.
+6. Give every TimeBox a unique `tb_` ID and keep all IDs unchanged when renaming or moving notes.
 
 A valid stored `project_id` takes precedence over an Idea's folder. If the stored ID is missing or unknown, Skyline falls back to the folder. Therefore, when an agent moves an Idea to another Project, it must update `project_id` as well as the path. For an unassigned Idea, it must remove `project_id`.
 
@@ -266,74 +348,66 @@ Custom frontmatter properties are allowed. Preserve them during migration; Skyli
 
 An agent or person migrating an existing vault should follow this order:
 
-1. **Read the actual settings.** Confirm `rootFolder`, `tasksFolder`, `columns`, `completeColumn`, `projectColumnOverrides`, and `unassignedColumns`. If available, local settings are in `.obsidian/plugins/skyline/data.json`; do not otherwise edit `.obsidian/`.
+1. **Read the actual settings.** Confirm `rootFolder`, `tasksFolder`, `timeboxesFolder`, `defaultTimezone`, `columns`, `completeColumn`, `projectColumnOverrides`, and `unassignedColumns`. If available, local settings are in `.obsidian/plugins/skyline/data.json`; do not otherwise edit `.obsidian/`.
 2. **Back up the vault.** Use a full copy or a committed Git snapshot that includes the notes.
-3. **Inventory before moving.** List Markdown notes, folders, existing `type` and `id` values, statuses, links, attachments, and filename collisions.
-4. **Propose a mapping.** For each item, record its old path, new path, entity type, status, and parent IDs. Ask the user about ambiguous Project, Idea, and Task classifications instead of guessing.
+3. **Inventory before moving.** List Markdown notes, folders, existing `type` and `id` values, statuses, links, attachments, filename collisions, and supplied calendar files or event details.
+4. **Propose a mapping.** For each item, record its old path, new path, entity type, status, and parent IDs. For TimeBoxes, also record mode, local date/times, timezone, recurrence, exceptions, and linked Idea or Project rules. Ask about ambiguous classifications or schedules instead of guessing.
 5. **Map old statuses deliberately.** Use the configured Idea columns allowed for each Idea's Project and for Unassigned files, or the valid Task statuses. Do not put Idea statuses such as `Draft` on Tasks or Task statuses such as `done` on Ideas.
 6. **Preserve content.** Keep Markdown bodies, unknown frontmatter, tags, aliases, and attachment locations. Add or change only the fields required by the approved mapping.
 7. **Avoid data loss.** Never overwrite a destination file. Resolve same-name collisions explicitly. Keep existing IDs unless they collide; never reuse an ID for two entities.
 8. **Preserve links.** Prefer moving or renaming through Obsidian so it can update links. If using filesystem tools, update affected wikilinks, Markdown links, embeds, and link aliases, then verify them in Obsidian.
-9. **Create relationships after IDs exist.** Write Project and Idea IDs before writing `project_id` and `idea_id` references.
-10. **Report and verify.** Provide the final mapping and any skipped or ambiguous notes. Reload Skyline and check both Priorities and Ideas views.
+9. **Create relationships after IDs exist.** Write Project and Idea IDs before writing `project_id`, Task or Idea-focus `idea_id`, and Project Hours rule lists.
+10. **Report and verify.** Provide the final mapping and any skipped or ambiguous notes or events. Reload Skyline and check Priorities, Ideas, and Calendar, including recurring events and timezone conversion.
 
 Do not automatically migrate every vault note. Reference material, templates, daily notes, and attachment folders can remain outside the Skyline root. Do not convert Markdown checklists into Task notes unless the user asks for that extra transformation.
 
 ## Copyable prompt for a migration agent
 
-Replace the bracketed preferences if needed, then give this prompt to an agent that has access to the vault:
+Give this prompt and your notes, task lists, calendar files, or event details to an agent with vault access:
 
 ```text
-Migrate my existing Obsidian vault into Skyline's folder and file structure.
+Migrate my Obsidian notes, tasks, ideas, calendar events, and time-boxes into Skyline.
 
-First read the Skyline vault structure and migration guide at docs/VAULT_STRUCTURE.md if it is available. Treat that guide and my actual Skyline settings as the source of truth.
-
-Preferences:
-- Skyline root: Skyline (confirm this in Settings or .obsidian/plugins/skyline/data.json)
-- Tasks folder: Tasks (confirm the configured name)
-- Idea columns: Inbox, Draft, Organised, Archive (confirm the configured columns)
-- Complete Idea column: Archive
-- Project-specific column subsets: confirm projectColumnOverrides and unassignedColumns; respect every row's allowed columns
-- Do not migrate reference notes, templates, daily notes, attachments, or .obsidian unless I explicitly include them.
+Read docs/VAULT_STRUCTURE.md if available and follow it. Confirm my actual settings in .obsidian/plugins/skyline/data.json, especially rootFolder, tasksFolder, timeboxesFolder, defaultTimezone, columns, projectColumnOverrides, and unassignedColumns. Defaults are Skyline/, Tasks/, Timeboxes/, Inbox/Draft/Organised/Archive, and the system timezone.
 
 Start in dry-run mode:
-1. Back up the vault or verify that a complete restorable backup exists before any write operation.
-2. Inventory the existing folders, Markdown notes, frontmatter, statuses, internal links, and attachments.
-3. Propose a Project, Idea, Task, group, and unassigned mapping using Skyline's path rules.
-4. Show me a table of old path -> new path, entity type, status, project_id, and idea_id changes. Include collisions and ambiguous notes. Do not move or edit anything until I approve this plan.
+1. Verify that a complete restorable backup exists before writing anything.
+2. Inventory my notes and supplied ICS, CSV, or other event data. Preserve bodies, custom frontmatter, links, embeds, attachments, and existing unique IDs.
+3. Show the proposed old -> new path and entity mapping. Include each Idea's status and project_id, each Task's idea_id, and each TimeBox's mode, local date/times, timezone, recurrence, exceptions, and linked IDs. Include collisions and unsupported recurrence. Do not write until I approve; never invent missing details.
 
 After approval:
-1. Create the root, Tasks, Project, and approved group folders without overwriting anything.
-2. Move Ideas into <root>/<Project>/<optional nested groups>/, unassigned Ideas directly into <root>/, and Tasks into <root>/<Tasks>/.
-3. Preserve every note body, existing unrelated frontmatter property, tag, alias, link, embed, and attachment. Change only approved fields.
-4. Use one optional Project note per Project with type: project, a unique stable proj_ ID, outcome, and status: active or archived.
-5. Give linked Ideas unique stable idea_ IDs. Set Idea status to an exact configured column allowed for its Project and project_id to the parent Project's ID. Remove project_id from unassigned Ideas. Missing Idea statuses may default to the Project's first allowed column, or the Unassigned row's first allowed column for unassigned Ideas.
-6. Give Tasks unique stable task_ IDs. Set Task status to todo, in-progress, or done. Link a Task with idea_id containing the exact parent Idea ID. Never put project_id or project on a Task.
-7. Preserve existing unique IDs where possible. Never duplicate an ID. Do not link to a filename or path when an entity ID is required.
-8. Update both an Idea's path and project_id when its Project changes. A valid project_id overrides the folder, so stale values must not remain.
-9. Prefer Obsidian moves so internal links update automatically. If filesystem moves are necessary, update all affected wikilinks, Markdown links, embeds, and aliases without changing their visible labels unnecessarily.
-10. Never overwrite a destination note or silently discard a note. Stop and ask about collisions or unclear classifications.
-11. Do not turn ordinary Markdown checklist items into separate Task notes unless I explicitly request it.
+1. Create the root, Tasks, Timeboxes, Project, and approved group folders without overwriting files. Put Ideas in their Project/group or directly in the root, Tasks in Tasks/, and TimeBoxes in Timeboxes/.
+2. Use one optional Project note per Project with type: project, a unique proj_ ID, outcome, and status: active or archived.
+3. Give linked Ideas unique idea_ IDs and allowed statuses. Set project_id to the parent Project ID or remove it for unassigned Ideas. Set in_priorities: true only when I requested pinning. Update both path and project_id when moving an Idea.
+4. Give Tasks unique task_ IDs and status todo, in-progress, or done. Use idea_id for an optional parent Idea; never add project_id or project to a Task.
+5. Give every TimeBox type: timebox and a unique tb_ ID. Write valid start_time and end_time in HH:mm. One-off events require date in YYYY-MM-DD. Use local wall times and an IANA timezone, or omit timezone to use my default. If end_time is not later than start_time, Skyline treats it as overnight.
+6. Use mode: idea with the linked Idea's exact idea_id. Use mode: projects with included_projects and/or excluded_projects containing Project IDs or the literal unassigned. Use mode: play for open slots. Keep fields from other modes out of each note.
+7. For recurrence, use repeat_days containing only mon, tue, wed, thu, fri, sat, or sun. A recurring date is the source-local first eligible occurrence. Put skipped source-local occurrence dates in skipped_dates. Map calendar exceptions such as EXDATE carefully, including overnight events.
+8. For UTC events use timezone: UTC or convert deliberately. Do not silently drop monthly/yearly recurrence, counts, end dates, or other unsupported rules; ask me before splitting or approximating them.
+9. Prefer Obsidian moves so links update. Otherwise update affected wikilinks, Markdown links, embeds, and aliases. Never overwrite a destination, duplicate an ID, or silently discard an item. Do not convert checklists into Tasks unless I request it.
 
 Finish with:
-- A concise migration report listing moved, edited, skipped, and ambiguous notes.
-- A list of all created Project, Idea, and Task IDs and their relationships.
-- Confirmation that every project_id and idea_id resolves, every Idea status matches a configured column allowed for its Project or Unassigned row, and every Task status is valid.
-- Confirmation that no destination files were overwritten and that internal links and attachments were checked.
-- Instructions to reload Obsidian and inspect both Skyline Priorities and Ideas views.
+- A concise report of imported, moved, skipped, and ambiguous items.
+- All created proj_, idea_, task_, and tb_ IDs and their relationships.
+- Confirmation that references resolve, statuses are allowed, every TimeBox has the required schedule fields, and recurrence/timezone conversion was checked.
+- Confirmation that nothing was overwritten and links and attachments were checked.
+- Instructions to reload Obsidian and verify Priorities, Ideas, and Calendar.
 ```
 
 ## Post-migration checklist
 
 - [ ] The configured root exists and contains the intended Project folders.
-- [ ] `Tasks/` is directly below the root and is not intended as a Project.
+- [ ] `Tasks/` and `Timeboxes/` are directly below the root and are not intended as Projects.
 - [ ] Every Project-owned Idea is below the intended Project folder.
 - [ ] Every moved Idea has a correct or removed `project_id`.
-- [ ] Every linked Idea has an `id`, and each Task's `idea_id` matches it exactly.
+- [ ] Every linked Idea has an `id`, and each Task's or Idea-focus TimeBox's `idea_id` matches it exactly.
 - [ ] No Task contains `project_id` or `project`.
+- [ ] Every TimeBox has a unique `tb_` ID, valid mode and local start/end times, and a date for one-off events.
+- [ ] Recurrences use valid weekdays, exceptions use source-local skipped dates, and timezones have been checked.
+- [ ] Idea-focus links and Project Hours ID lists resolve; Play blocks have no unintended link fields.
 - [ ] Idea statuses match configured columns exactly and are allowed for their Projects or Unassigned row; any Needs attention items are intentional.
 - [ ] Task statuses use `todo`, `in-progress`, or `done`.
 - [ ] Project notes, if present, are direct children of their Project folders.
 - [ ] Note bodies, custom properties, attachments, wikilinks, Markdown links, and embeds still work.
 - [ ] Notes intended to stay outside Skyline remain outside the root.
-- [ ] Both Skyline views have been reloaded and checked.
+- [ ] Priorities, Ideas, and Calendar have been reloaded and checked, including Month and Year schedules.

@@ -12,12 +12,32 @@ describe("Bundled vault structure and migration guide", () => {
 		const prompt = extractMigrationAgentPrompt(canonicalGuide);
 
 		expect(
-			prompt.startsWith("Migrate my existing Obsidian vault into Skyline's folder and file structure.")
+			prompt.startsWith("Migrate my Obsidian notes, tasks, ideas, calendar events, and time-boxes into Skyline.")
 		).toBe(true);
 		expect(prompt).toContain("Start in dry-run mode:");
-		expect(prompt).toContain("Never put project_id or project on a Task.");
+		expect(prompt).toContain("never add project_id or project to a Task");
 		expect(prompt).toContain("Finish with:");
 		expect(prompt).not.toContain("```");
+	});
+
+	it("documents the complete Priorities and TimeBox migration schema", () => {
+		for (const field of [
+			"in_priorities",
+			"type: timebox",
+			"tb_",
+			"start_time",
+			"end_time",
+			"timezone",
+			"repeat_days",
+			"skipped_dates",
+			"included_projects",
+			"excluded_projects",
+		]) {
+			expect(canonicalGuide).toContain(field);
+		}
+		for (const mode of ["mode: idea", "mode: projects", "mode: play"]) {
+			expect(canonicalGuide).toContain(mode);
+		}
 	});
 
 	it("supports CRLF Markdown and rejects a guide without the maintained prompt", () => {

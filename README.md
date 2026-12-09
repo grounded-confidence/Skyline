@@ -81,7 +81,7 @@ You do not need to rewrite every note. Move Project folders below `Skyline/`, ac
 
 The complete guide is bundled into the installed plugin and works offline. Open **Settings → Skyline → Vault structure and migration guide**, or run `Skyline: Open vault structure and migration guide`. Use **Copy migration-agent prompt** in the guide to copy maintained instructions for an agent with access to your vault.
 
-The same source is available in the repository as the [Vault structure and migration guide](docs/VAULT_STRUCTURE.md). It covers path rules, Project, Idea, and Task frontmatter, relationships, link safety, and post-migration checks.
+The same source is available in the repository as the [Vault structure and migration guide](docs/VAULT_STRUCTURE.md). It covers path rules, Project, Idea, Task, and TimeBox frontmatter, Priorities pinning, recurring events, timezones, relationships, link safety, and post-migration checks.
 
 ---
 
