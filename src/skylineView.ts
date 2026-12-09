@@ -9,6 +9,7 @@ import {
 	setIcon,
 } from "obsidian";
 import { addDaysIso, buildWorkspaceModel, groupCollapseKey } from "./boardBuilder";
+import { SKYLINE_COLOUR_OPTIONS, skylineColourClass } from "./colours";
 import { CALENDAR_HOUR_HEIGHT_PX, renderCalendarView } from "./calendarRenderer";
 import { SKYLINE_ICON_ID } from "./icon";
 import {
@@ -34,6 +35,7 @@ import {
 	Priority,
 	ResolvedTask,
 	SkylineIdea,
+	SkylineColour,
 	SkylineProject,
 	SkylineWorkspaceModel,
 	TaskStatus,
@@ -914,7 +916,7 @@ export class SkylineView extends ItemView {
 		const isInProgress = task.status === "in-progress";
 
 		const card = parent.createDiv({
-			cls: `skyline-task-card ${isDone ? "is-done" : ""} ${isInProgress ? "is-in-progress" : ""}`,
+			cls: `skyline-task-card ${isDone ? "is-done" : ""} ${isInProgress ? "is-in-progress" : ""} ${skylineColourClass(task.colour)}`,
 		});
 
 		const circleBtn = card.createEl("button", {
@@ -1236,7 +1238,9 @@ export class SkylineView extends ItemView {
 		}
 
 		for (const row of model.rows) {
-			const rowCard = scroll.createDiv({ cls: "skyline-mobile-project-card" });
+			const rowCard = scroll.createDiv({
+				cls: `skyline-mobile-project-card ${row.project ? skylineColourClass(row.project.colour) : ""}`,
+			});
 			const top = rowCard.createDiv({ cls: "skyline-mobile-project-top" });
 			const titleWrap = top.createDiv({ cls: "skyline-mobile-project-title-wrap" });
 			const iconSpan = titleWrap.createSpan({ cls: "skyline-row-icon" });
@@ -1427,7 +1431,9 @@ export class SkylineView extends ItemView {
 		isCollapsed: boolean,
 		workspace: SkylineWorkspaceModel
 	): void {
-		const projCell = matrixRow.createDiv({ cls: "skyline-matrix-project-cell" });
+		const projCell = matrixRow.createDiv({
+			cls: `skyline-matrix-project-cell ${row.project ? skylineColourClass(row.project.colour) : ""}`,
+		});
 
 		const topBar = projCell.createDiv({ cls: "skyline-matrix-project-top" });
 		const titleBtn = topBar.createDiv({ cls: "skyline-row-header-left" });
@@ -1928,7 +1934,7 @@ export class SkylineView extends ItemView {
 		const isDraggable = !Platform.isMobile && !isPrioritiesView;
 
 		const cardEl = parent.createDiv({
-			cls: `skyline-card ${idea.priority ? `priority-${idea.priority}` : ""}`,
+			cls: `skyline-card ${idea.priority ? `priority-${idea.priority}` : ""} ${skylineColourClass(idea.colour)}`,
 			attr: { draggable: isDraggable ? "true" : "false" },
 		});
 
@@ -2487,6 +2493,17 @@ export class SkylineView extends ItemView {
 		}
 
 		menu.addSeparator();
+		for (const colour of SKYLINE_COLOUR_OPTIONS) {
+			menu.addItem((mi) => {
+				mi.setTitle(`Colour: ${colour.label}`)
+					.setIcon(idea.colour === colour.value ? "check" : "palette")
+					.onClick(() => {
+						void this.plugin.vaultService.setIdeaColour(idea, colour.value);
+					});
+			});
+		}
+
+		menu.addSeparator();
 
 		menu.addItem((mi) => {
 			mi.setTitle("Open note")
@@ -2575,6 +2592,17 @@ export class SkylineView extends ItemView {
 		}
 
 		menu.addSeparator();
+		for (const colour of SKYLINE_COLOUR_OPTIONS) {
+			menu.addItem((mi) => {
+				mi.setTitle(`Colour: ${colour.label}`)
+					.setIcon(task.colour === colour.value ? "check" : "palette")
+					.onClick(() => {
+						void this.plugin.vaultService.setTaskColour(task, colour.value);
+					});
+			});
+		}
+
+		menu.addSeparator();
 
 		menu.addItem((mi) => {
 			mi.setTitle("Open task note")
@@ -2654,6 +2682,17 @@ export class SkylineView extends ItemView {
 					this.promptCreateGroup(project.folderName, "");
 				});
 		});
+
+		menu.addSeparator();
+		for (const colour of SKYLINE_COLOUR_OPTIONS) {
+			menu.addItem((mi) => {
+				mi.setTitle(`Colour: ${colour.label}`)
+					.setIcon(project.colour === colour.value ? "check" : "palette")
+					.onClick(() => {
+						void this.plugin.vaultService.setProjectColour(project, colour.value);
+					});
+			});
+		}
 
 		menu.addSeparator();
 		menu.addItem((mi) => {

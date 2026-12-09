@@ -20,7 +20,7 @@ src/
 ├── boardBuilder.ts   # Relational task.idea.project derivation, live time-box filtering, group trees, and view models
 ├── calendarRanges.ts  # Month/year range construction and clamped calendar navigation
 ├── calendarRenderer.ts # Day/Week hourly grids plus Month/Year schedule overviews
-├── timeboxModal.ts   # Create/edit modal for Idea Focus, Project Hours, and Play time-boxes
+├── timeboxModal.ts   # Create/edit modal for Event, Idea Focus, Project Hours, and Play time-boxes
 ├── playPickerModal.ts # Play Picker ("Help me decide") modal with duration/neglected filters and shuffle
 ├── checklist.ts      # Preserves note content while updating one cached Markdown checklist line
 ├── guideModal.ts     # Offline renderer for the bundled vault guide and migration-prompt copy action

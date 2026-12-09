@@ -9,6 +9,7 @@ import {
 	ProjectStatus,
 	RawNoteEntry,
 	SkylineIdea,
+	SkylineColour,
 	SkylineProject,
 	SkylineSettings,
 	SkylineTask,
@@ -51,6 +52,7 @@ export interface CreateProjectInput {
 	title: string;
 	outcome?: string;
 	status?: ProjectStatus;
+	colour?: SkylineColour;
 }
 
 export interface CreateIdeaInput {
@@ -59,6 +61,7 @@ export interface CreateIdeaInput {
 	groupPath: string;
 	status: string;
 	priority: Priority;
+	colour?: SkylineColour;
 	inPriorities?: boolean;
 	due?: string;
 	start?: string;
@@ -84,6 +87,7 @@ export interface CreateTaskInput {
 	status: TaskStatus;
 	ideaId: string | null;
 	priority: Priority;
+	colour?: SkylineColour;
 	inPriorities?: boolean;
 	due?: string;
 	notes?: string;
@@ -93,12 +97,14 @@ export interface UpdateTaskInput {
 	status?: TaskStatus;
 	ideaId?: string | null;
 	priority?: Priority;
+	colour?: SkylineColour;
 	due?: string;
 }
 
 export interface CreateTimeboxInput {
 	title: string;
 	mode: TimeboxMode;
+	colour?: SkylineColour;
 	date: string | null;
 	startTime: string;
 	endTime: string;
@@ -113,6 +119,7 @@ export interface CreateTimeboxInput {
 export interface UpdateTimeboxInput {
 	title?: string;
 	mode?: TimeboxMode;
+	colour?: SkylineColour;
 	date?: string | null;
 	startTime?: string;
 	endTime?: string;
@@ -312,12 +319,14 @@ export class VaultService {
 		const id = generateEntityId("proj");
 		const outcome = (input.outcome ?? "").trim();
 		const status: ProjectStatus = input.status ?? "active";
+		const colour: SkylineColour = input.colour ?? "";
 
 		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
 			fm["type"] = "project";
 			fm["id"] = id;
 			fm["outcome"] = outcome;
 			fm["status"] = status;
+			if (colour) fm["colour"] = colour;
 		});
 
 		return {
@@ -328,6 +337,7 @@ export class VaultService {
 			path: file.path,
 			outcome,
 			status,
+			colour,
 			isImplicit: false,
 		};
 	}
@@ -383,7 +393,7 @@ export class VaultService {
 
 	async updateProject(
 		project: SkylineProject,
-		updates: { outcome: string; status: ProjectStatus }
+		updates: { outcome: string; status: ProjectStatus; colour?: SkylineColour }
 	): Promise<void> {
 		let targetFile: TFile | null = null;
 		if (project.path) {
@@ -403,6 +413,9 @@ export class VaultService {
 				}
 				fm["outcome"] = updates.outcome.trim();
 				fm["status"] = updates.status;
+				if (updates.colour) fm["colour"] = updates.colour;
+				else if (updates.colour !== undefined) delete fm["colour"];
+				if (updates.colour !== undefined) delete fm["color"];
 			}
 		);
 	}
@@ -502,6 +515,7 @@ export class VaultService {
 			fm["type"] = "idea";
 			fm["id"] = ideaId;
 			fm["status"] = input.status;
+			if (input.colour) fm["colour"] = input.colour;
 			if (resolvedProjectId) {
 				fm["project_id"] = resolvedProjectId;
 			}
@@ -672,6 +686,31 @@ export class VaultService {
 		return true;
 	}
 
+	async setIdeaColour(idea: SkylineIdea, colour: SkylineColour): Promise<void> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
+		if (!(abstractFile instanceof TFile)) return;
+		await this.app.fileManager.processFrontMatter(
+			abstractFile,
+			(fm: Record<string, unknown>) => {
+				if (colour) fm["colour"] = colour;
+				else delete fm["colour"];
+				delete fm["color"];
+			}
+		);
+	}
+
+	async setTaskColour(task: SkylineTask, colour: SkylineColour): Promise<void> {
+		await this.updateTask(task, { colour });
+	}
+
+	async setProjectColour(project: SkylineProject, colour: SkylineColour): Promise<void> {
+		await this.updateProject(project, {
+			outcome: project.outcome,
+			status: project.status,
+			colour,
+		});
+	}
+
 	async setIdeaPriority(idea: SkylineIdea, priority: Priority): Promise<void> {
 		const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
 		if (!(abstractFile instanceof TFile)) return;
@@ -770,6 +809,7 @@ export class VaultService {
 			fm["type"] = "task";
 			fm["id"] = taskId;
 			fm["status"] = input.status;
+			if (input.colour) fm["colour"] = input.colour;
 			if (resolvedIdeaId) {
 				fm["idea_id"] = resolvedIdeaId;
 			}
@@ -862,6 +902,11 @@ export class VaultService {
 						delete fm["priority"];
 					}
 				}
+				if (updates.colour !== undefined) {
+					if (updates.colour) fm["colour"] = updates.colour;
+					else delete fm["colour"];
+					delete fm["color"];
+				}
 				if (updates.due !== undefined) {
 					if (updates.due.trim()) {
 						fm["due"] = updates.due.trim();
@@ -904,6 +949,7 @@ export class VaultService {
 			fm["type"] = "timebox";
 			fm["id"] = tbId;
 			fm["mode"] = input.mode;
+			if (input.colour) fm["colour"] = input.colour;
 			if (input.date?.trim()) {
 				fm["date"] = input.date.trim();
 			}
@@ -967,6 +1013,11 @@ export class VaultService {
 				}
 				if (updates.mode !== undefined) {
 					fm["mode"] = updates.mode;
+				}
+				if (updates.colour !== undefined) {
+					if (updates.colour) fm["colour"] = updates.colour;
+					else delete fm["colour"];
+					delete fm["color"];
 				}
 				if (updates.date !== undefined) {
 					if (updates.date && updates.date.trim()) {

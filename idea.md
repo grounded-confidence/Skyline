@@ -47,7 +47,7 @@ Project  1 ---- 0..*  Idea  1 ---- 0..*  Task
 | Project | `id`, `title`, `outcome`, `status` | status is `active` or `archived`. Title is the folder and note name |
 | Idea | `id`, `title`, `notes`, `status`, `project_id` | `project_id` is nullable (Unassigned). `notes` is the Markdown body. `status` is a global workflow column. Optional: `priority`, `start`, `due`, `tags`, `estimate`, `completed` |
 | Task | `id`, `title`, `status`, `idea_id` | `idea_id` is nullable (standalone task). status is `todo`, `in-progress` or `done`. Optional: `priority`, `due`, `completed` |
-| TimeBox | `id`, `title`, `mode`, `date`, `start_time`, `end_time`, `timezone` | Stored in `Skyline/Timeboxes/`. `mode` is `idea`, `projects`, or `play`. Optional: `repeat_days`, `skipped_dates`, `idea_id`, `included_projects`, `excluded_projects` |
+| TimeBox | `id`, `title`, `mode`, `date`, `start_time`, `end_time`, `timezone` | Stored in `Skyline/Timeboxes/`. `mode` is `event`, `idea`, `projects`, or `play`. Optional: `repeat_days`, `skipped_dates`, `idea_id`, `included_projects`, `excluded_projects` |
 
 Rule: **a task's project is derived** (`task.idea.project`) and is never stored on the task. Changing an idea's project therefore moves its tasks with it, and a standalone task has no project.
 

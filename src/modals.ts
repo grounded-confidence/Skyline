@@ -1,9 +1,11 @@
 import { App, DropdownComponent, Modal, Notice, Setting } from "obsidian";
+import { SKYLINE_COLOUR_OPTIONS } from "./colours";
 import { normalizeTags } from "./parser";
 import { getProjectWorkflowColumns } from "./projectColumns";
 import {
 	Priority,
 	ProjectStatus,
+	SkylineColour,
 	SkylineIdea,
 	SkylineProject,
 	SkylineSettings,
@@ -29,6 +31,7 @@ export interface QuickAddIdeaDefaults {
 	groupPath?: string;
 	status?: string;
 	inPriorities?: boolean;
+	colour?: SkylineColour;
 }
 
 export class QuickAddIdeaModal extends Modal {
@@ -37,6 +40,7 @@ export class QuickAddIdeaModal extends Modal {
 	private groupPath: string;
 	private selectedStatus: string;
 	private selectedPriority: Priority;
+	private selectedColour: SkylineColour;
 	private inPriorities: boolean;
 	private startDate = "";
 	private dueDate = "";
@@ -68,6 +72,7 @@ export class QuickAddIdeaModal extends Modal {
 				? defaults.status
 				: availableColumns[0] ?? settings.columns[0] ?? "Inbox";
 		this.selectedPriority = settings.defaultPriority;
+		this.selectedColour = defaults.colour ?? "";
 		this.inPriorities = defaults.inPriorities ?? false;
 	}
 
@@ -186,6 +191,14 @@ export class QuickAddIdeaModal extends Modal {
 			});
 		});
 
+		new Setting(contentEl).setName("Colour").addDropdown((dropdown) => {
+			for (const option of SKYLINE_COLOUR_OPTIONS) dropdown.addOption(option.value, option.label);
+			dropdown.setValue(this.selectedColour);
+			dropdown.onChange((val) => {
+				this.selectedColour = val as SkylineColour;
+			});
+		});
+
 		new Setting(contentEl)
 			.setName("Show in Priorities")
 			.setDesc("Pin this note to Priorities.")
@@ -265,6 +278,7 @@ export class QuickAddIdeaModal extends Modal {
 				groupPath: proj ? this.groupPath : "",
 				status: this.selectedStatus,
 				priority: this.selectedPriority,
+				colour: this.selectedColour,
 				inPriorities: this.inPriorities,
 				start: this.startDate,
 				due: this.dueDate,
@@ -293,6 +307,7 @@ export class QuickAddIdeaModal extends Modal {
 export interface QuickAddTaskDefaults {
 	ideaId?: string | null;
 	status?: TaskStatus;
+	colour?: SkylineColour;
 }
 
 export class QuickAddTaskModal extends Modal {
@@ -300,6 +315,7 @@ export class QuickAddTaskModal extends Modal {
 	private selectedIdeaId: string | null;
 	private selectedStatus: TaskStatus;
 	private selectedPriority: Priority;
+	private selectedColour: SkylineColour;
 	private dueDate = "";
 	private notesText = "";
 
@@ -316,6 +332,7 @@ export class QuickAddTaskModal extends Modal {
 		this.selectedIdeaId = defaults.ideaId ?? null;
 		this.selectedStatus = defaults.status ?? "todo";
 		this.selectedPriority = settings.defaultPriority;
+		this.selectedColour = defaults.colour ?? "";
 	}
 
 	onOpen(): void {
@@ -377,6 +394,14 @@ export class QuickAddTaskModal extends Modal {
 			});
 		});
 
+		new Setting(contentEl).setName("Colour").addDropdown((dropdown) => {
+			for (const option of SKYLINE_COLOUR_OPTIONS) dropdown.addOption(option.value, option.label);
+			dropdown.setValue(this.selectedColour);
+			dropdown.onChange((val) => {
+				this.selectedColour = val as SkylineColour;
+			});
+		});
+
 		new Setting(contentEl).setName("Due date").addText((text) => {
 			text.inputEl.type = "date";
 			text.onChange((val) => {
@@ -417,6 +442,7 @@ export class QuickAddTaskModal extends Modal {
 				status: this.selectedStatus,
 				ideaId: this.selectedIdeaId,
 				priority: this.selectedPriority,
+				colour: this.selectedColour,
 				due: this.dueDate,
 				notes: this.notesText,
 			});
@@ -442,6 +468,7 @@ export class EditTaskModal extends Modal {
 	private selectedIdeaId: string | null;
 	private selectedStatus: TaskStatus;
 	private selectedPriority: Priority;
+	private selectedColour: SkylineColour;
 	private dueDate: string;
 
 	constructor(
@@ -456,6 +483,7 @@ export class EditTaskModal extends Modal {
 		this.selectedIdeaId = task.ideaId;
 		this.selectedStatus = task.status;
 		this.selectedPriority = task.priority;
+		this.selectedColour = task.colour;
 		this.dueDate = task.due ?? "";
 	}
 
@@ -505,6 +533,14 @@ export class EditTaskModal extends Modal {
 			});
 		});
 
+		new Setting(contentEl).setName("Colour").addDropdown((dropdown) => {
+			for (const option of SKYLINE_COLOUR_OPTIONS) dropdown.addOption(option.value, option.label);
+			dropdown.setValue(this.selectedColour);
+			dropdown.onChange((val) => {
+				this.selectedColour = val as SkylineColour;
+			});
+		});
+
 		new Setting(contentEl).setName("Due date").addText((text) => {
 			text.inputEl.type = "date";
 			text.setValue(this.dueDate);
@@ -524,6 +560,7 @@ export class EditTaskModal extends Modal {
 							status: this.selectedStatus,
 							ideaId: this.selectedIdeaId,
 							priority: this.selectedPriority,
+							colour: this.selectedColour,
 							due: this.dueDate,
 						});
 						this.close();
@@ -545,6 +582,7 @@ export class ProjectModal extends Modal {
 	private nameText: string;
 	private outcomeText: string;
 	private statusValue: ProjectStatus;
+	private colourValue: SkylineColour;
 
 	constructor(
 		app: App,
@@ -556,6 +594,7 @@ export class ProjectModal extends Modal {
 		this.nameText = existingProject ? existingProject.title : "";
 		this.outcomeText = existingProject ? existingProject.outcome : "";
 		this.statusValue = existingProject ? existingProject.status : "active";
+		this.colourValue = existingProject?.colour ?? "";
 	}
 
 	onOpen(): void {
@@ -612,6 +651,14 @@ export class ProjectModal extends Modal {
 			});
 		});
 
+		new Setting(contentEl).setName("Colour").addDropdown((dropdown) => {
+			for (const option of SKYLINE_COLOUR_OPTIONS) dropdown.addOption(option.value, option.label);
+			dropdown.setValue(this.colourValue);
+			dropdown.onChange((val) => {
+				this.colourValue = val as SkylineColour;
+			});
+		});
+
 		const footer = contentEl.createDiv({ cls: "skyline-modal-footer" });
 		footer.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
 		const submitBtn = footer.createEl("button", {
@@ -627,6 +674,7 @@ export class ProjectModal extends Modal {
 				await this.vaultService.updateProject(this.existingProject, {
 					outcome: this.outcomeText,
 					status: this.statusValue,
+					colour: this.colourValue,
 				});
 				this.close();
 				new Notice(`Updated project "${this.existingProject.title}".`);
@@ -636,6 +684,7 @@ export class ProjectModal extends Modal {
 					title: this.nameText,
 					outcome: this.outcomeText,
 					status: this.statusValue,
+					colour: this.colourValue,
 				});
 				this.close();
 				new Notice(`Created project "${created.title}".`);

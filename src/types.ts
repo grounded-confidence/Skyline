@@ -1,10 +1,11 @@
 export type Priority = "high" | "medium" | "low" | "";
 export type ProjectStatus = "active" | "archived";
+export type SkylineColour = "" | "red" | "orange" | "yellow" | "green" | "blue" | "purple";
 export type TaskStatus = "todo" | "in-progress" | "done";
 export type ActiveViewMode = "priorities" | "ideas" | "calendar";
 export type CalendarSubView = "day" | "week" | "month" | "year";
 export type EntityType = "project" | "idea" | "task" | "timebox";
-export type TimeboxMode = "idea" | "projects" | "play";
+export type TimeboxMode = "idea" | "event" | "projects" | "play";
 export type WeekdayKey = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
 export type ProjectHourRuleState = "neither" | "include" | "exclude";
 export type TimeboxFilterOverride = "auto" | "allowed" | "all";
@@ -118,6 +119,7 @@ export interface SkylineProject {
 	path: string;
 	outcome: string;
 	status: ProjectStatus;
+	colour: SkylineColour;
 	/** True when the folder has no project note yet */
 	isImplicit: boolean;
 }
@@ -135,6 +137,7 @@ export interface SkylineIdea {
 	status: string;
 	isNeedsAttention: boolean;
 	priority: Priority;
+	colour: SkylineColour;
 	/** Whether this idea is explicitly sent to the Priorities view. */
 	inPriorities: boolean;
 	start: string | null;
@@ -159,6 +162,7 @@ export interface SkylineTask {
 	status: TaskStatus;
 	ideaId: string | null;
 	priority: Priority;
+	colour: SkylineColour;
 	due: string | null;
 	completed: string | null;
 	customProperties: CustomProperty[];
@@ -229,6 +233,7 @@ export interface SkylineTimebox {
 	path: string;
 	title: string;
 	mode: TimeboxMode;
+	colour: SkylineColour;
 	/** Anchor date (YYYY-MM-DD) in the block's own timezone. Required for one-off blocks; optional for recurring. */
 	date: string | null;
 	/** Start wall-clock time (`HH:mm`, 24-hour) in the block's own timezone. */

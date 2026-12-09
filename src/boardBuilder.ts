@@ -339,6 +339,7 @@ export function buildWorkspaceModel(
 			path: "",
 			outcome: "",
 			status: "active",
+			colour: "",
 			isImplicit: true,
 		});
 	}

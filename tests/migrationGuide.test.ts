@@ -25,6 +25,7 @@ describe("Bundled vault structure and migration guide", () => {
 			"in_priorities",
 			"type: timebox",
 			"tb_",
+			"colour",
 			"start_time",
 			"end_time",
 			"timezone",
@@ -35,7 +36,7 @@ describe("Bundled vault structure and migration guide", () => {
 		]) {
 			expect(canonicalGuide).toContain(field);
 		}
-		for (const mode of ["mode: idea", "mode: projects", "mode: play"]) {
+		for (const mode of ["mode: event", "mode: idea", "mode: projects", "mode: play"]) {
 			expect(canonicalGuide).toContain(mode);
 		}
 	});

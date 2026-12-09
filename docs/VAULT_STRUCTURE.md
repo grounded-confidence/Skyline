@@ -82,6 +82,7 @@ Add the explicit frontmatter below when you want stable relationships, project o
       Book venue.md                # Task linked to an Idea
       Buy stamps.md                # Standalone Task
     Timeboxes/                     # timeboxesFolder; reserved, never a Project
+      Dentist.md                   # General Event
       Work Hours.md                # Recurring Project Hours block
       Weekend Play.md              # Recurring Play block
     Content/                       # Project row
@@ -142,6 +143,7 @@ type: project
 id: proj_content_01
 outcome: Publish a consistent weekly video series
 status: active
+colour: blue
 ---
 ```
 
@@ -151,6 +153,7 @@ status: active
 | `id` | Recommended | A unique stable string. Skyline generates IDs beginning with `proj_`. |
 | `outcome` | No | Free text displayed with the Project. |
 | `status` | No | `active` or `archived`; defaults to `active`. Archived Projects are hidden unless enabled in settings. |
+| `colour` | No | Accent colour: `red`, `orange`, `yellow`, `green`, `blue`, or `purple`. Omit for none. `color` is accepted as an alias. |
 
 The note's filename becomes its display title. Naming it after its folder, as in `Content/Content.md`, is the clearest convention.
 
@@ -175,6 +178,7 @@ id: idea_launch_short_01
 project_id: proj_content_01
 status: Organised
 priority: high
+colour: purple
 in_priorities: true
 start: 2026-12-10
 due: 2026-12-20
@@ -194,6 +198,7 @@ estimate: 3h
 | `project_id` | No | The parent Project's `id`. Omit or remove it for an unassigned Idea. |
 | `status` | No | One configured workflow column allowed for this Project. Missing status defaults to the Project's first allowed column. Matching is case-sensitive. |
 | `priority` | No | `high`, `medium`, or `low`. |
+| `colour` | No | `red`, `orange`, `yellow`, `green`, `blue`, or `purple`. Omit for none. `color` is accepted as an alias. |
 | `in_priorities` | No | Boolean `true` pins the Idea to Priorities. Omit it or set `false` to leave it unpinned. |
 | `start` | No | Prefer `YYYY-MM-DD`. |
 | `due` | No | Prefer `YYYY-MM-DD`. |
@@ -229,6 +234,7 @@ id: task_book_venue_01
 idea_id: idea_launch_short_01
 status: in-progress
 priority: high
+colour: orange
 due: 2026-12-12
 ---
 Book the venue and confirm the recording time.
@@ -241,6 +247,7 @@ Book the venue and confirm the recording time.
 | `idea_id` | No | The linked Idea's exact `id`, not its filename or path. Omit it for a standalone Task. |
 | `status` | No | `todo`, `in-progress`, or `done`; defaults to `todo`. `in progress` is also accepted. |
 | `priority` | No | `high`, `medium`, or `low`. |
+| `colour` | No | `red`, `orange`, `yellow`, `green`, `blue`, or `purple`. Omit for none. `color` is accepted as an alias. |
 | `due` | No | Prefer `YYYY-MM-DD`. |
 | `completed` | No | Normally managed by Skyline when a Task is marked done or reopened. |
 
@@ -248,7 +255,22 @@ Book the venue and confirm the recording time.
 
 ### TimeBox / calendar event note
 
-Calendar events and schedules are Markdown notes in `<root>/Timeboxes/` with `type: timebox`. There is no separate `event` type. One note can create one event or a recurring series. The filename supplies the display title and the Markdown body is optional session notes. Use TimeBoxes for timed calendar events; an Idea's `start` and `due` fields remain card metadata and do not create calendar time-boxes.
+Calendar events and schedules are Markdown notes in `<root>/Timeboxes/` with `type: timebox`. Use `mode: event` for a general event; there is no separate `type: event`. One note can create one event or a recurring series. The filename supplies the display title and the Markdown body is optional session notes. Use TimeBoxes for timed calendar events; an Idea's `start` and `due` fields remain card metadata and do not create calendar time-boxes.
+
+**General event:**
+
+```yaml
+---
+type: timebox
+id: tb_dentist_01
+mode: event
+colour: orange
+date: 2026-12-10
+start_time: 14:00
+end_time: 15:00
+timezone: Europe/London
+---
+```
 
 **Idea focus, one-off:**
 
@@ -302,7 +324,8 @@ Open time for a suitable idea.
 |---|---|---|
 | `type` | Recommended | Use `timebox` for imports. |
 | `id` | Recommended | Unique stable ID beginning with `tb_`. |
-| `mode` | Yes for imports | `idea`, `projects`, or `play`. |
+| `mode` | Yes for imports | `event`, `idea`, `projects`, or `play`. |
+| `colour` | No | `red`, `orange`, `yellow`, `green`, `blue`, or `purple`. Omit for none. `color` is accepted as an alias. |
 | `date` | One-off: yes; recurring: recommended | Source-local `YYYY-MM-DD`. Recurrences do not occur before this anchor date. Omit only for recurrence without a start boundary. |
 | `start_time` | Yes | Local wall time `HH:mm`, 24-hour format. |
 | `end_time` | Yes | Local wall time `HH:mm`. If not later than `start_time`, the event ends the next day. |
@@ -317,7 +340,7 @@ Import rules:
 
 - Times are local to the TimeBox's `timezone`, not UTC timestamps. For UTC source events, use `timezone: UTC` or convert them deliberately.
 - Project Hours must have at least one included or excluded Project to be useful. Includes restrict focus to those Projects; excludes allow everything else. Do not put the same ID in both lists.
-- `idea_id` belongs only to `idea` mode. Project rule lists belong only to `projects` mode. Play has no required relationship.
+- `idea_id` belongs only to `idea` mode. Project rule lists belong only to `projects` mode. Event and Play have no required relationship.
 - `skipped_dates` uses the occurrence's date in the TimeBox timezone. This matters for overnight events.
 - Weekly recurrence is supported directly. For monthly/yearly rules, recurrence counts/end dates, or complex calendar exceptions, ask before approximating or splitting the series. Do not silently discard them.
 
@@ -381,7 +404,7 @@ After approval:
 3. Give linked Ideas unique idea_ IDs and allowed statuses. Set project_id to the parent Project ID or remove it for unassigned Ideas. Set in_priorities: true only when I requested pinning. Update both path and project_id when moving an Idea.
 4. Give Tasks unique task_ IDs and status todo, in-progress, or done. Use idea_id for an optional parent Idea; never add project_id or project to a Task.
 5. Give every TimeBox type: timebox and a unique tb_ ID. Write valid start_time and end_time in HH:mm. One-off events require date in YYYY-MM-DD. Use local wall times and an IANA timezone, or omit timezone to use my default. If end_time is not later than start_time, Skyline treats it as overnight.
-6. Use mode: idea with the linked Idea's exact idea_id. Use mode: projects with included_projects and/or excluded_projects containing Project IDs or the literal unassigned. Use mode: play for open slots. Keep fields from other modes out of each note.
+6. Use mode: event for general events, mode: idea with the linked Idea's exact idea_id, mode: projects with included_projects and/or excluded_projects containing Project IDs or the literal unassigned, and mode: play for open slots. Keep fields from other modes out of each note.
 7. For recurrence, use repeat_days containing only mon, tue, wed, thu, fri, sat, or sun. A recurring date is the source-local first eligible occurrence. Put skipped source-local occurrence dates in skipped_dates. Map calendar exceptions such as EXDATE carefully, including overnight events.
 8. For UTC events use timezone: UTC or convert deliberately. Do not silently drop monthly/yearly recurrence, counts, end dates, or other unsupported rules; ask me before splitting or approximating them.
 9. Prefer Obsidian moves so links update. Otherwise update affected wikilinks, Markdown links, embeds, and aliases. Never overwrite a destination, duplicate an ID, or silently discard an item. Do not convert checklists into Tasks unless I request it.
@@ -404,7 +427,7 @@ Finish with:
 - [ ] No Task contains `project_id` or `project`.
 - [ ] Every TimeBox has a unique `tb_` ID, valid mode and local start/end times, and a date for one-off events.
 - [ ] Recurrences use valid weekdays, exceptions use source-local skipped dates, and timezones have been checked.
-- [ ] Idea-focus links and Project Hours ID lists resolve; Play blocks have no unintended link fields.
+- [ ] Idea-focus links and Project Hours ID lists resolve; Event and Play blocks have no unintended link fields.
 - [ ] Idea statuses match configured columns exactly and are allowed for their Projects or Unassigned row; any Needs attention items are intentional.
 - [ ] Task statuses use `todo`, `in-progress`, or `done`.
 - [ ] Project notes, if present, are direct children of their Project folders.

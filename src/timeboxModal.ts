@@ -1,6 +1,8 @@
 import { App, Modal, Notice, Setting } from "obsidian";
+import { SKYLINE_COLOUR_OPTIONS } from "./colours";
 import {
 	ProjectHourRuleState,
+	SkylineColour,
 	SkylineIdea,
 	SkylineProject,
 	SkylineSettings,
@@ -43,6 +45,7 @@ export interface TimeboxModalDefaults {
 
 export class TimeboxModal extends Modal {
 	private mode: TimeboxMode;
+	private colour: SkylineColour;
 	private title: string;
 	private userEditedTitle: boolean;
 	private date: string;
@@ -72,6 +75,7 @@ export class TimeboxModal extends Modal {
 		const defaultTz = resolveEffectiveTimezone(settings.defaultTimezone);
 
 		this.mode = existing?.mode ?? defaults.mode ?? "idea";
+		this.colour = existing?.colour ?? "";
 		this.timezone = existing?.timezone || defaults.timezone || defaultTz;
 		this.date =
 			existing?.date ??
@@ -103,6 +107,9 @@ export class TimeboxModal extends Modal {
 			const idea = this.ideas.find((i) => i.id === this.ideaId);
 			return idea ? idea.title : "Focus session";
 		}
+		if (this.mode === "event") {
+			return "Event";
+		}
 		if (this.mode === "projects") {
 			return "Project hours";
 		}
@@ -131,6 +138,7 @@ export class TimeboxModal extends Modal {
 		const modeWrap = contentEl.createDiv({ cls: "skyline-tb-mode-bar" });
 		const modes: Array<{ key: TimeboxMode; label: string }> = [
 			{ key: "idea", label: "Idea focus" },
+			{ key: "event", label: "Event" },
 			{ key: "projects", label: "Project hours" },
 			{ key: "play", label: "Play" },
 		];
@@ -161,6 +169,14 @@ export class TimeboxModal extends Modal {
 					this.title = val;
 					this.userEditedTitle = val.trim().length > 0;
 				});
+		});
+
+		new Setting(contentEl).setName("Colour").addDropdown((dropdown) => {
+			for (const option of SKYLINE_COLOUR_OPTIONS) dropdown.addOption(option.value, option.label);
+			dropdown.setValue(this.colour);
+			dropdown.onChange((val) => {
+				this.colour = val as SkylineColour;
+			});
 		});
 
 		// Date & Time row
@@ -408,6 +424,14 @@ export class TimeboxModal extends Modal {
 			return;
 		}
 
+		if (this.mode === "event") {
+			container.createEl("p", {
+				text: "A general calendar event with no linked idea, project rules, or Play picker.",
+				cls: "skyline-tb-rules-desc",
+			});
+			return;
+		}
+
 		// Play mode
 		container.createEl("p", {
 			text: "Leave this free-time slot open now. Click Pick idea on the Calendar when you are ready, and Skyline will help you choose an eligible idea. For recurring Play blocks, picking an idea assigns it only to that single day.",
@@ -480,6 +504,7 @@ export class TimeboxModal extends Modal {
 				await this.vaultService.updateTimebox(this.defaults.existing, {
 					title: cleanTitle,
 					mode: this.mode,
+					colour: this.colour,
 					date: this.date.trim() || null,
 					startTime: this.startTime,
 					endTime: this.endTime,
@@ -494,6 +519,7 @@ export class TimeboxModal extends Modal {
 				await this.vaultService.createTimebox({
 					title: cleanTitle,
 					mode: this.mode,
+					colour: this.colour,
 					date: this.date.trim() || null,
 					startTime: this.startTime,
 					endTime: this.endTime,

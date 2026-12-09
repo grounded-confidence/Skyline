@@ -118,6 +118,7 @@ describe("Entity frontmatter parsing (Project, Idea, Task)", () => {
 			path: "Skyline/Content/Content.md",
 			outcome: "Weekly series published",
 			status: "active",
+			colour: "",
 			isImplicit: false,
 		});
 

@@ -13,6 +13,7 @@ import {
 	WEEKDAY_KEYS,
 	WeekdayKey,
 } from "./types";
+import { normaliseSkylineColour } from "./colours";
 import { getProjectWorkflowColumns } from "./projectColumns";
 import { normaliseHHMM } from "./timezone";
 
@@ -24,6 +25,8 @@ const RESERVED_FRONTMATTER_KEYS = new Set([
 	"outcome",
 	"status",
 	"priority",
+	"colour",
+	"color",
 	"in_priorities",
 	"start",
 	"due",
@@ -292,6 +295,7 @@ export function parseProjectNote(
 		path: entry.path,
 		outcome: normalizeStringField(fm["outcome"]) ?? "",
 		status: normalizeProjectStatus(fm["status"]),
+		colour: normaliseSkylineColour(fm["colour"] ?? fm["color"]),
 		isImplicit: false,
 	};
 }
@@ -338,6 +342,7 @@ export function parseIdeaNote(entry: RawNoteEntry, settings: ParseSettings): Sky
 		status,
 		isNeedsAttention: !settings.columns.includes(status),
 		priority: normalizePriority(fm["priority"]),
+		colour: normaliseSkylineColour(fm["colour"] ?? fm["color"]),
 		inPriorities: fm["in_priorities"] === true,
 		start: normalizeDateValue(fm["start"]),
 		due: normalizeDateValue(fm["due"]),
@@ -380,6 +385,7 @@ export function parseTaskNote(entry: RawNoteEntry, settings: ParseSettings): Sky
 		status: normalizeTaskStatus(fm["status"]),
 		ideaId: optionalId(fm["idea_id"]),
 		priority: normalizePriority(fm["priority"]),
+		colour: normaliseSkylineColour(fm["colour"] ?? fm["color"]),
 		due: normalizeDateValue(fm["due"]),
 		completed: normalizeDateValue(fm["completed"]),
 		customProperties: extractCustomProperties(fm),
@@ -419,7 +425,12 @@ function normaliseWeekdays(raw: unknown): WeekdayKey[] {
 function normaliseTimeboxMode(raw: unknown, hasIdeaId: boolean): TimeboxMode {
 	if (typeof raw === "string") {
 		const cleaned = raw.trim().toLowerCase();
-		if (cleaned === "idea" || cleaned === "projects" || cleaned === "play") {
+		if (
+			cleaned === "idea" ||
+			cleaned === "event" ||
+			cleaned === "projects" ||
+			cleaned === "play"
+		) {
 			return cleaned;
 		}
 	}
@@ -464,6 +475,7 @@ export function parseTimeboxNote(
 		path: entry.path,
 		title: entry.basename,
 		mode,
+		colour: normaliseSkylineColour(fm["colour"] ?? fm["color"]),
 		date,
 		startTime,
 		endTime,

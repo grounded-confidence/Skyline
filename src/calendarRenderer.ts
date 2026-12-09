@@ -5,6 +5,7 @@ import {
 	getYearOverviewDates,
 	shiftCalendarAnchor,
 } from "./calendarRanges";
+import { skylineColourClass } from "./colours";
 import { buildCalendarSegments } from "./timeboxEngine";
 import {
 	formatMinutesToHHMM,
@@ -385,7 +386,7 @@ function renderCompactCalendarEvent(params: {
 	const title = segmentDisplayTitle(segment, ideaById);
 	const time = formatMinutesToHHMM(segment.startMinutes);
 	const eventEl = parent.createEl("button", {
-		cls: `skyline-cal-compact-event is-mode-${timebox.mode}`,
+		cls: `skyline-cal-compact-event is-mode-${timebox.mode} ${skylineColourClass(timebox.colour)}`,
 		attr: { title: `${time} ${title}` },
 	});
 	eventEl.createSpan({ text: time, cls: "skyline-cal-compact-event-time" });
@@ -527,7 +528,7 @@ function renderCalendarSegment(params: {
 	const leftPct = segment.columnIndex * widthPct;
 
 	const block = parent.createDiv({
-		cls: `skyline-cal-event is-mode-${tb.mode} ${
+		cls: `skyline-cal-event is-mode-${tb.mode} ${skylineColourClass(tb.colour)} ${
 			segment.isConvertedTimezone ? "is-converted-tz" : ""
 		}`,
 	});
@@ -591,6 +592,8 @@ function renderCalendarSegment(params: {
 				cls: "skyline-cal-event-meta",
 			});
 		}
+	} else if (tb.mode === "event") {
+		block.createDiv({ text: tb.title, cls: "skyline-cal-event-title" });
 	} else {
 		// Play mode
 		block.createDiv({ text: tb.title, cls: "skyline-cal-event-title" });

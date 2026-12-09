@@ -4,6 +4,7 @@ import { parseIdeaNote, parseTimeboxNote, resolvePathHierarchy } from "../src/pa
 import {
 	buildCalendarSegments,
 	buildPlayCandidates,
+	evaluateActiveTimeboxState,
 	expandTimeboxOccurrences,
 	parseEstimateToMinutes,
 } from "../src/timeboxEngine";
@@ -52,6 +53,29 @@ describe("Timeboxes folder and parser", () => {
 		expect(tb?.repeatDays).toEqual(["mon", "tue", "wed", "thu", "fri"]);
 		expect(tb?.includedProjects).toEqual(["proj_work"]);
 	});
+
+	it("parses a general Event without an Idea or Project relationship", () => {
+		const entry: RawNoteEntry = {
+			path: "Skyline/Timeboxes/Dentist.md",
+			basename: "Dentist",
+			frontmatter: {
+				type: "timebox",
+				id: "tb_dentist",
+				mode: "event",
+				date: "2026-12-10",
+				start_time: "14:00",
+				end_time: "15:00",
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+		const event = parseTimeboxNote(entry, BASE_SETTINGS);
+		expect(event?.mode).toBe("event");
+		expect(event?.title).toBe("Dentist");
+		expect(event?.ideaId).toBeNull();
+		expect(event?.includedProjects).toEqual([]);
+		expect(event?.excludedProjects).toEqual([]);
+	});
 });
 
 describe("Calendar timezone projection and recurrence", () => {
@@ -62,6 +86,7 @@ describe("Calendar timezone projection and recurrence", () => {
 			path: "Skyline/Timeboxes/London Call.md",
 			title: "London Call",
 			mode: "play",
+			colour: "",
 			date: "2026-12-10",
 			startTime: "04:00",
 			endTime: "06:00",
@@ -99,6 +124,7 @@ describe("Calendar timezone projection and recurrence", () => {
 			path: "Skyline/Timeboxes/Weekend Play.md",
 			title: "Weekend Play",
 			mode: "play",
+			colour: "",
 			date: "2026-12-01",
 			startTime: "10:00",
 			endTime: "12:00",
@@ -128,6 +154,7 @@ describe("Calendar timezone projection and recurrence", () => {
 			path: "Skyline/Timeboxes/Daily.md",
 			title: "Daily focus",
 			mode: "idea",
+			colour: "",
 			date: "2026-01-01",
 			startTime: "10:00",
 			endTime: "11:00",
@@ -336,6 +363,7 @@ describe("Live Project Hours and Idea Focus filtering", () => {
 				path: "Skyline/Timeboxes/Evening Play.md",
 				title: "Evening Play",
 				mode: "play" as const,
+				colour: "" as const,
 				date: "2026-12-09",
 				startTime: "19:00",
 				endTime: "20:30",
