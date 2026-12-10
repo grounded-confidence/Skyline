@@ -314,7 +314,6 @@ export class QuickAddTaskModal extends Modal {
 	private selectedPriority: Priority;
 	private selectedColour: SkylineColour;
 	private dueDate = "";
-	private notesText = "";
 
 	constructor(
 		app: App,
@@ -403,18 +402,6 @@ export class QuickAddTaskModal extends Modal {
 			});
 		});
 
-		new Setting(contentEl)
-			.setName("Notes")
-			.setDesc("Optional Markdown notes body.")
-			.addTextArea((area) => {
-				area.setPlaceholder("Additional details...");
-				area.inputEl.rows = 3;
-				area.inputEl.addClass("skyline-textarea-full");
-				area.onChange((val) => {
-					this.notesText = val;
-				});
-			});
-
 		const footer = contentEl.createDiv({ cls: "skyline-modal-footer" });
 		footer.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
 		footer
@@ -438,7 +425,6 @@ export class QuickAddTaskModal extends Modal {
 				priority: this.selectedPriority,
 				colour: this.selectedColour,
 				due: this.dueDate,
-				notes: this.notesText,
 			});
 			this.close();
 			this.onCreated?.();

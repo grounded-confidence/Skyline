@@ -425,6 +425,20 @@ export class SkylineView extends ItemView {
 				text: String(focusedRow?.totalItems ?? 0),
 				cls: "skyline-count-pill",
 			});
+			if (focusedRow?.project) {
+				const openHubBtn = left.createEl("button", {
+					cls: "clickable-icon skyline-row-action-btn",
+					attr: {
+						"aria-label": `Open ${focusedRow.name} project note`,
+						title: "Open project note",
+					},
+				});
+				setIcon(openHubBtn, "file-text");
+				openHubBtn.addEventListener("click", (e) => {
+					e.stopPropagation();
+					void this.openProjectHubNote(focusedRow.project!, e.ctrlKey || e.metaKey);
+				});
+			}
 		} else {
 			left.createSpan({ text: "Skyline", cls: "skyline-toolbar-title" });
 			const countVal =
@@ -1263,6 +1277,20 @@ export class SkylineView extends ItemView {
 			titleWrap.createSpan({ text: row.name, cls: "skyline-mobile-project-name" });
 
 			const rightWrap = top.createDiv({ cls: "skyline-mobile-project-right" });
+			if (row.project) {
+				const openHubBtn = rightWrap.createEl("button", {
+					cls: "clickable-icon skyline-row-action-btn",
+					attr: {
+						"aria-label": `Open ${row.name} project note`,
+						title: "Open project note",
+					},
+				});
+				setIcon(openHubBtn, "file-text");
+				openHubBtn.addEventListener("click", (event) => {
+					event.stopPropagation();
+					void this.openProjectHubNote(row.project!, event.ctrlKey || event.metaKey);
+				});
+			}
 			rightWrap.createSpan({ text: String(row.totalItems), cls: "skyline-count-pill" });
 			const chevron = rightWrap.createSpan({ cls: "skyline-btn-icon" });
 			setIcon(chevron, "chevron-right");
@@ -1483,6 +1511,19 @@ export class SkylineView extends ItemView {
 		const actions = projCell.createDiv({ cls: "skyline-matrix-project-actions" });
 
 		if (row.project !== null) {
+			const openHubBtn = actions.createEl("button", {
+				cls: "clickable-icon skyline-row-action-btn",
+				attr: {
+					"aria-label": `Open ${row.name} project note`,
+					title: "Open project note",
+				},
+			});
+			setIcon(openHubBtn, "file-text");
+			openHubBtn.addEventListener("click", (e) => {
+				e.stopPropagation();
+				void this.openProjectHubNote(row.project!, e.ctrlKey || e.metaKey);
+			});
+
 			const newGroupBtn = actions.createEl("button", {
 				cls: "clickable-icon skyline-row-action-btn",
 				attr: {
@@ -2681,6 +2722,22 @@ export class SkylineView extends ItemView {
 		menu.showAtMouseEvent(event);
 	}
 
+	private async openProjectHubNote(
+		project: SkylineProject,
+		newTab = false
+	): Promise<void> {
+		if (project.path) {
+			await this.plugin.vaultService.openItem(project.path, newTab);
+			return;
+		}
+		try {
+			const ensured = await this.plugin.vaultService.ensureProjectNote(project.folderName);
+			await this.plugin.vaultService.openItem(ensured.file.path, newTab);
+		} catch (err) {
+			new Notice(err instanceof Error ? err.message : String(err));
+		}
+	}
+
 	private openProjectContextMenu(
 		event: MouseEvent,
 		project: SkylineProject
@@ -2701,15 +2758,13 @@ export class SkylineView extends ItemView {
 				});
 		});
 
-		if (project.path) {
-			menu.addItem((mi) => {
-				mi.setTitle("Open project note")
-					.setIcon("file-text")
-					.onClick(() => {
-						void this.plugin.vaultService.openItem(project.path, false);
-					});
-			});
-		}
+		menu.addItem((mi) => {
+			mi.setTitle("Open project note")
+				.setIcon("file-text")
+				.onClick(() => {
+					void this.openProjectHubNote(project, false);
+				});
+		});
 
 		menu.addItem((mi) => {
 			mi.setTitle("New group folder...")
