@@ -2837,35 +2837,147 @@
 		grid-template-columns: 1fr;
 	}
 	.skyline-cal-header {
-		padding: 8px 12px;
+		padding: 6px 8px;
+		gap: 6px;
+	}
+	.skyline-cal-nav {
+		gap: 4px;
+		min-width: 0;
+		flex: 1 1 auto;
+	}
+	.skyline-cal-range-title {
+		margin-left: 4px;
+		font-size: var(--font-ui-small);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.skyline-cal-controls {
+		width: 100%;
+		justify-content: flex-start;
+		gap: 6px;
+	}
+	.skyline-cal-controls .skyline-segment-btn {
+		padding: 4px 8px;
+		font-size: 11px;
 	}
 	.skyline-cal-tz-badge {
 		display: none;
 	}
-	.skyline-cal-overview-scroll {
-		padding: 8px 8px 18px;
+	.skyline-cal-scroll {
+		overflow-x: hidden;
 	}
-	.skyline-cal-month-weekdays {
-		top: -8px;
+	.skyline-cal-days-header.is-week,
+	.skyline-cal-grid.is-week {
+		grid-template-columns: 36px repeat(7, minmax(0, 1fr));
+		min-width: 0;
+		width: 100%;
 	}
-	.skyline-cal-month-week {
-		min-height: 104px;
+	.skyline-cal-days-header.is-day,
+	.skyline-cal-grid.is-day {
+		grid-template-columns: 36px minmax(0, 1fr);
+		min-width: 0;
+		width: 100%;
 	}
-	.skyline-cal-month-week-content {
-		padding: 3px 0 4px;
+	.skyline-cal-day-head {
+		flex-direction: column;
+		gap: 1px;
+		padding: 4px 1px;
+		font-size: 10px;
 	}
-	.skyline-cal-month-day-header {
-		padding: 0 3px 2px;
+	.skyline-cal-day-num {
+		min-width: 20px;
+		height: 20px;
+		padding: 0 3px;
+		font-size: 11px;
 	}
-	.skyline-cal-compact-event-time {
+	.skyline-cal-hour-label {
+		padding: 0 4px 0 0;
+		font-size: 9px;
+	}
+	.skyline-cal-grid.is-week .skyline-cal-event {
+		padding: 2px 3px;
+		font-size: 10px;
+		gap: 1px;
+	}
+	.skyline-cal-grid.is-week .skyline-cal-event-top {
+		font-size: 8px;
+		gap: 2px;
+	}
+	.skyline-cal-grid.is-week .skyline-cal-event-meta,
+	.skyline-cal-grid.is-week .skyline-cal-event-tz,
+	.skyline-cal-grid.is-week .skyline-cal-event-links {
 		display: none;
 	}
+	.skyline-cal-overview-scroll {
+		padding: 6px 4px 16px;
+	}
+	.skyline-cal-month-weekdays,
+	.skyline-cal-month-week-bg,
+	.skyline-cal-month-week-content {
+		grid-template-columns: repeat(7, minmax(0, 1fr));
+		min-width: 0;
+		width: 100%;
+	}
+	.skyline-cal-month-grid {
+		min-width: 0;
+		width: 100%;
+	}
+	.skyline-cal-month-weekdays {
+		top: -6px;
+	}
+	.skyline-cal-month-weekday {
+		padding: 4px 2px;
+		font-size: 10px;
+	}
+	.skyline-cal-month-week {
+		min-height: 76px;
+	}
+	.skyline-cal-month-week-content {
+		padding: 2px 0 4px;
+		row-gap: 2px;
+	}
+	.skyline-cal-month-day-header {
+		padding: 0 2px 1px;
+	}
+	.skyline-cal-month-day-number {
+		width: 20px;
+		height: 20px;
+		font-size: 10px;
+	}
+	.skyline-cal-compact-event {
+		margin: 0 1px;
+		padding: 1px 3px;
+		min-height: 16px;
+		gap: 2px;
+		font-size: 8px;
+		border-radius: 3px;
+	}
+	.skyline-cal-compact-event.is-continues-prev {
+		margin-left: 0;
+	}
+	.skyline-cal-compact-event.is-continues-next {
+		margin-right: 0;
+	}
+	.skyline-cal-compact-event-time,
+	.skyline-cal-compact-event-link-label {
+		display: none;
+	}
+	.skyline-cal-compact-event-link {
+		height: 12px;
+		padding: 0 2px;
+	}
+	.skyline-cal-month-more {
+		margin: 0 2px;
+		padding: 0 2px;
+		font-size: 8px;
+	}
 	.skyline-cal-year-grid {
-		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-		gap: 9px;
+		grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+		gap: 8px;
 	}
 	.skyline-cal-year-month {
-		padding: 7px;
+		padding: 6px;
 	}
 }
 

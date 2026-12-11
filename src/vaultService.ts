@@ -397,8 +397,13 @@ export class VaultService {
 
 	async updateProject(
 		project: SkylineProject,
-		updates: { outcome: string; status: ProjectStatus; colour?: SkylineColour }
-	): Promise<void> {
+		updates: {
+			title?: string;
+			outcome: string;
+			status: ProjectStatus;
+			colour?: SkylineColour;
+		}
+	): Promise<{ title: string; folderName: string; renamedFromFolder?: string }> {
 		let targetFile: TFile | null = null;
 		if (project.path) {
 			const existing = this.app.vault.getAbstractFileByPath(project.path);
@@ -408,6 +413,35 @@ export class VaultService {
 			const ensured = await this.ensureProjectNote(project.folderName);
 			targetFile = ensured.file;
 		}
+
+		const nextName =
+			updates.title !== undefined ? sanitizeSegment(updates.title) : project.folderName;
+		if (!nextName) {
+			throw new Error("Please enter a valid project name.");
+		}
+
+		const isFolderRename = nextName !== project.folderName;
+		if (isFolderRename) {
+			const tasksName = sanitizeSegment(
+				this.getSettings().tasksFolder || "Tasks"
+			).toLowerCase();
+			if (nextName.toLowerCase() === tasksName) {
+				throw new Error(`"${nextName}" is reserved for the Tasks folder.`);
+			}
+			const timeboxesName = sanitizeSegment(
+				this.getSettings().timeboxesFolder || "Timeboxes"
+			).toLowerCase();
+			if (nextName.toLowerCase() === timeboxesName) {
+				throw new Error(`"${nextName}" is reserved for the Timeboxes folder.`);
+			}
+
+			const destFolderPath = normalizePath(this.buildFolderPath(nextName));
+			const isCaseOnlyRename = nextName.toLowerCase() === project.folderName.toLowerCase();
+			if (!isCaseOnlyRename && this.app.vault.getAbstractFileByPath(destFolderPath)) {
+				throw new Error(`Project "${nextName}" already exists.`);
+			}
+		}
+
 		await this.app.fileManager.processFrontMatter(
 			targetFile,
 			(fm: Record<string, unknown>) => {
@@ -422,6 +456,35 @@ export class VaultService {
 				if (updates.colour !== undefined) delete fm["color"];
 			}
 		);
+
+		let finalFolderName = project.folderName;
+		if (isFolderRename) {
+			const oldFolderPath = normalizePath(this.buildFolderPath(project.folderName));
+			const destFolderPath = normalizePath(this.buildFolderPath(nextName));
+			const folderObj = this.app.vault.getAbstractFileByPath(oldFolderPath);
+			if (folderObj instanceof TFolder) {
+				await this.app.fileManager.renameFile(folderObj, destFolderPath);
+				finalFolderName = nextName;
+			}
+		}
+
+		const finalFolderPath = normalizePath(this.buildFolderPath(finalFolderName));
+		const destNotePath = normalizePath(`${finalFolderPath}/${nextName}.md`);
+		if (targetFile.basename !== nextName) {
+			const existingAtDest = this.app.vault.getAbstractFileByPath(destNotePath);
+			const isCaseOnlyNoteRename =
+				targetFile.path.toLowerCase() === destNotePath.toLowerCase();
+			if (!existingAtDest || isCaseOnlyNoteRename) {
+				await this.app.fileManager.renameFile(targetFile, destNotePath);
+			}
+		}
+
+		return {
+			title: targetFile.basename,
+			folderName: finalFolderName,
+			renamedFromFolder:
+				finalFolderName !== project.folderName ? project.folderName : undefined,
+		};
 	}
 
 	async createGroup(projectFolderName: string, rawGroupPath: string): Promise<string> {

@@ -245,21 +245,6 @@ export function renderCalendarView(params: {
 		});
 	}
 
-	const addBtn = rightControls.createEl("button", {
-		cls: "skyline-btn-primary skyline-cal-add-btn",
-	});
-	const addIcon = addBtn.createSpan({ cls: "skyline-btn-icon" });
-	setIcon(addIcon, "plus");
-	addBtn.createSpan({ text: "New time-box" });
-	addBtn.addEventListener("click", () => {
-		const startHour = Math.min(22, Math.max(8, nowParts.hour));
-		callbacks.onOpenCreateModal({
-			date: anchorDateIso,
-			startTime: formatMinutesToHHMM(startHour * 60),
-			endTime: formatMinutesToHHMM((startHour + 1) * 60),
-		});
-	});
-
 	const ideaById = new Map<string, SkylineIdea>(workspace.allIdeas.map((idea) => [idea.id, idea]));
 	const projectById = new Map<string, SkylineProject>(workspace.projects.map((project) => [project.id, project]));
 

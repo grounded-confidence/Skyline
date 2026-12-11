@@ -628,75 +628,109 @@ export class SkylineView extends ItemView {
 				? model.rows.find((r) => r.key === this.focusedRowKey)?.projectId
 				: undefined;
 
-		if (this.activeView === "priorities") {
-			const newIdeaBtn = right.createEl("button", {
-				cls: "skyline-btn-subtle",
-				attr: { "aria-label": "New idea" },
-			});
-			const plusIdeaIcon = newIdeaBtn.createSpan({ cls: "skyline-btn-icon" });
-			setIcon(plusIdeaIcon, "plus");
-			newIdeaBtn.createSpan({ text: "New idea", cls: "skyline-btn-label" });
-			newIdeaBtn.addEventListener("click", () => {
-				new QuickAddIdeaModal(
-					this.app,
-					this.plugin.vaultService,
-					this.plugin.settings,
-					workspace.activeProjects,
-					workspace.projectGroups,
-					{ inPriorities: true },
-					() => this.render()
-				).open();
-			});
+		const newMenuBtn = right.createEl("button", {
+			cls: "mod-cta skyline-btn-primary skyline-new-menu-btn",
+			attr: {
+				type: "button",
+				"aria-label": "Create new item",
+				"aria-haspopup": "menu",
+			},
+		});
+		const plusIcon = newMenuBtn.createSpan({ cls: "skyline-btn-icon" });
+		setIcon(plusIcon, "plus");
+		newMenuBtn.createSpan({ text: "New" });
+		const chevronIcon = newMenuBtn.createSpan({
+			cls: "skyline-btn-icon skyline-new-menu-chevron",
+		});
+		setIcon(chevronIcon, "chevron-down");
+		newMenuBtn.addEventListener("click", (evt) => {
+			evt.stopPropagation();
+			this.openNewItemMenu(newMenuBtn, workspace, focusedProjectId);
+		});
+	}
 
-			const newTaskBtn = right.createEl("button", {
-				cls: "mod-cta skyline-btn-primary",
-			});
-			const plusTaskIcon = newTaskBtn.createSpan({ cls: "skyline-btn-icon" });
-			setIcon(plusTaskIcon, "plus");
-			newTaskBtn.createSpan({ text: "New task" });
-			newTaskBtn.addEventListener("click", () => {
-				new QuickAddTaskModal(
-					this.app,
-					this.plugin.vaultService,
-					this.plugin.settings,
-					workspace.ideas,
-					workspace.projects,
-					{},
-					() => this.render()
-				).open();
-			});
-		} else {
-			const newProjBtn = right.createEl("button", {
-				cls: "skyline-btn-subtle",
-				attr: { "aria-label": "New project" },
-			});
-			const folderPlus = newProjBtn.createSpan({ cls: "skyline-btn-icon" });
-			setIcon(folderPlus, "plus");
-			newProjBtn.createSpan({ text: "New project", cls: "skyline-btn-label" });
-			newProjBtn.addEventListener("click", () => {
-				new ProjectModal(this.app, this.plugin.vaultService, null, () => {
-					this.render();
-				}).open();
-			});
+	private openNewItemMenu(
+		anchorEl: HTMLElement,
+		workspace: SkylineWorkspaceModel,
+		focusedProjectId: string | null | undefined
+	): void {
+		const menu = new Menu();
 
-			const newIdeaBtn = right.createEl("button", {
-				cls: "mod-cta skyline-btn-primary",
-			});
-			const plusSpan = newIdeaBtn.createSpan({ cls: "skyline-btn-icon" });
-			setIcon(plusSpan, "plus");
-			newIdeaBtn.createSpan({ text: "New idea" });
-			newIdeaBtn.addEventListener("click", () => {
-				new QuickAddIdeaModal(
-					this.app,
-					this.plugin.vaultService,
-					this.plugin.settings,
-					workspace.activeProjects,
-					workspace.projectGroups,
-					{ projectId: focusedProjectId },
-					() => this.render()
-				).open();
-			});
-		}
+		menu.addItem((item) => {
+			item.setTitle("New task")
+				.setIcon("check-square")
+				.onClick(() => {
+					new QuickAddTaskModal(
+						this.app,
+						this.plugin.vaultService,
+						this.plugin.settings,
+						workspace.ideas,
+						workspace.projects,
+						{},
+						() => this.render()
+					).open();
+				});
+		});
+
+		menu.addItem((item) => {
+			item.setTitle("New idea")
+				.setIcon("lightbulb")
+				.onClick(() => {
+					new QuickAddIdeaModal(
+						this.app,
+						this.plugin.vaultService,
+						this.plugin.settings,
+						workspace.activeProjects,
+						workspace.projectGroups,
+						this.activeView === "priorities"
+							? { inPriorities: true }
+							: { projectId: focusedProjectId },
+						() => this.render()
+					).open();
+				});
+		});
+
+		menu.addItem((item) => {
+			item.setTitle("New project")
+				.setIcon("folder-plus")
+				.onClick(() => {
+					new ProjectModal(this.app, this.plugin.vaultService, null, () => {
+						this.render();
+					}).open();
+				});
+		});
+
+		menu.addItem((item) => {
+			item.setTitle("New time-box")
+				.setIcon("calendar-plus")
+				.onClick(() => {
+					const viewTz = resolveEffectiveTimezone(
+						this.plugin.settings.defaultTimezone
+					);
+					const nowParts = getZonedParts(Date.now(), viewTz);
+					const startHour = Math.min(22, Math.max(8, nowParts.hour));
+					const date =
+						this.activeView === "calendar" && this.calendarAnchorDateIso
+							? this.calendarAnchorDateIso
+							: nowParts.dateIso;
+					new TimeboxModal(
+						this.app,
+						this.plugin.vaultService,
+						this.plugin.settings,
+						workspace.projects,
+						workspace.allIdeas,
+						{
+							date,
+							startTime: `${String(startHour).padStart(2, "0")}:00`,
+							endTime: `${String(startHour + 1).padStart(2, "0")}:00`,
+						},
+						() => this.render()
+					).open();
+				});
+		});
+
+		const rect = anchorEl.getBoundingClientRect();
+		menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
 	}
 
 	/* =========================================================================
@@ -1551,7 +1585,9 @@ export class SkylineView extends ItemView {
 					this.app,
 					this.plugin.vaultService,
 					row.project,
-					() => this.render()
+					(folderName, renamedFrom) =>
+						void this.handleProjectSaved(folderName, renamedFrom),
+					(proj) => this.confirmDeleteProject(proj)
 				).open();
 			});
 		}
@@ -2722,6 +2758,27 @@ export class SkylineView extends ItemView {
 		menu.showAtMouseEvent(event);
 	}
 
+	private async handleProjectSaved(
+		nextFolderName: string,
+		renamedFromFolder?: string
+	): Promise<void> {
+		if (renamedFromFolder && renamedFromFolder !== nextFolderName) {
+			const overrides = this.plugin.settings.projectColumnOverrides;
+			if (Object.prototype.hasOwnProperty.call(overrides, renamedFromFolder)) {
+				overrides[nextFolderName] = overrides[renamedFromFolder]!;
+				delete overrides[renamedFromFolder];
+			}
+			if (this.plugin.settings.hiddenProjects.includes(renamedFromFolder)) {
+				this.plugin.settings.hiddenProjects = this.plugin.settings.hiddenProjects.map(
+					(name) => (name === renamedFromFolder ? nextFolderName : name)
+				);
+			}
+			await this.plugin.saveSettings();
+			return;
+		}
+		this.render();
+	}
+
 	private async openProjectHubNote(
 		project: SkylineProject,
 		newTab = false
@@ -2752,7 +2809,8 @@ export class SkylineView extends ItemView {
 						this.app,
 						this.plugin.vaultService,
 						project,
-						() => this.render(),
+						(folderName, renamedFrom) =>
+							void this.handleProjectSaved(folderName, renamedFrom),
 						(proj) => this.confirmDeleteProject(proj)
 					).open();
 				});

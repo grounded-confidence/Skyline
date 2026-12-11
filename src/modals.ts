@@ -565,7 +565,7 @@ export class ProjectModal extends Modal {
 		app: App,
 		private readonly vaultService: VaultService,
 		private readonly existingProject: SkylineProject | null = null,
-		private readonly onSaved?: (projectName: string) => void,
+		private readonly onSaved?: (projectName: string, renamedFromFolder?: string) => void,
 		private readonly onRequestDelete?: (project: SkylineProject) => void
 	) {
 		super(app);
@@ -585,25 +585,28 @@ export class ProjectModal extends Modal {
 			.setName(isEditing ? `Edit project "${this.existingProject!.title}"` : "New project")
 			.setHeading();
 
-		if (!isEditing) {
-			new Setting(contentEl)
-				.setName("Title")
-				.setDesc("Creates a project folder and project note inside your Skyline root folder.")
-				.addText((text) => {
-					text.setPlaceholder("e.g. Content, Product Launch, Roadmap");
-					text.inputEl.addClass("skyline-input-full");
-					text.onChange((val) => {
-						this.nameText = val;
-					});
-					text.inputEl.addEventListener("keydown", (e: KeyboardEvent) => {
-						if (e.key === "Enter") {
-							e.preventDefault();
-							void this.submit();
-						}
-					});
-					window.setTimeout(() => text.inputEl.focus(), 20);
+		new Setting(contentEl)
+			.setName("Title")
+			.setDesc(
+				isEditing
+					? "Renames the project folder and project note inside your Skyline root folder."
+					: "Creates a project folder and project note inside your Skyline root folder."
+			)
+			.addText((text) => {
+				text.setPlaceholder("e.g. Content, Product Launch, Roadmap");
+				text.setValue(this.nameText);
+				text.inputEl.addClass("skyline-input-full");
+				text.onChange((val) => {
+					this.nameText = val;
 				});
-		}
+				text.inputEl.addEventListener("keydown", (e: KeyboardEvent) => {
+					if (e.key === "Enter") {
+						e.preventDefault();
+						void this.submit();
+					}
+				});
+				window.setTimeout(() => text.inputEl.focus(), 20);
+			});
 
 		new Setting(contentEl)
 			.setName("Outcome")
@@ -615,9 +618,6 @@ export class ProjectModal extends Modal {
 				text.onChange((val) => {
 					this.outcomeText = val;
 				});
-				if (isEditing) {
-					window.setTimeout(() => text.inputEl.focus(), 20);
-				}
 			});
 
 		new Setting(contentEl).setName("Status").addDropdown((dropdown) => {
@@ -661,14 +661,15 @@ export class ProjectModal extends Modal {
 	private async submit(): Promise<void> {
 		try {
 			if (this.existingProject) {
-				await this.vaultService.updateProject(this.existingProject, {
+				const updated = await this.vaultService.updateProject(this.existingProject, {
+					title: this.nameText,
 					outcome: this.outcomeText,
 					status: this.statusValue,
 					colour: this.colourValue,
 				});
 				this.close();
-				new Notice(`Updated project "${this.existingProject.title}".`);
-				this.onSaved?.(this.existingProject.title);
+				new Notice(`Updated project "${updated.title}".`);
+				this.onSaved?.(updated.folderName, updated.renamedFromFolder);
 			} else {
 				const created = await this.vaultService.createProject({
 					title: this.nameText,
