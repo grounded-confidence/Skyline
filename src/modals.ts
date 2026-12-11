@@ -958,3 +958,147 @@ export class MoveIdeaModal extends Modal {
 		this.contentEl.empty();
 	}
 }
+
+const KEEP_STATUS_VALUE = "__skyline_keep_status__";
+
+export class BulkMoveNotesModal extends Modal {
+	private targetProjectId: string | null;
+	private targetGroup = "";
+	private targetStatus = KEEP_STATUS_VALUE;
+
+	constructor(
+		app: App,
+		private readonly ideas: SkylineIdea[],
+		private readonly vaultService: VaultService,
+		private readonly settings: SkylineSettings,
+		private readonly projects: SkylineProject[],
+		private readonly projectGroups: Map<string, string[]>,
+		private readonly onMoved?: () => void
+	) {
+		super(app);
+		this.targetProjectId = ideas[0]?.projectId ?? null;
+	}
+
+	private getTargetProject(): SkylineProject | null {
+		if (!this.targetProjectId) return null;
+		return this.projects.find((p) => p.id === this.targetProjectId) ?? null;
+	}
+
+	onOpen(): void {
+		const { contentEl } = this;
+		contentEl.empty();
+		contentEl.addClass("skyline-modal");
+
+		const count = this.ideas.length;
+		const label = count === 1 ? "1 note" : `${count} notes`;
+		new Setting(contentEl).setName(`Move ${label}`).setHeading();
+
+		let groupInputEl: HTMLInputElement | null = null;
+		let datalistEl: HTMLDataListElement | null = null;
+		let groupSettingEl: HTMLElement | null = null;
+		let statusDropdown: DropdownComponent | null = null;
+
+		const refreshGroups = (): void => {
+			if (!datalistEl || !groupSettingEl || !groupInputEl) return;
+			datalistEl.empty();
+			const proj = this.getTargetProject();
+			if (!proj) {
+				groupSettingEl.addClass("skyline-is-hidden");
+				groupInputEl.value = "";
+				this.targetGroup = "";
+				return;
+			}
+			groupSettingEl.removeClass("skyline-is-hidden");
+			const groups = this.projectGroups.get(proj.folderName) ?? [];
+			for (const g of groups) {
+				datalistEl.createEl("option", { value: g });
+			}
+		};
+
+		const refreshStatuses = (): void => {
+			if (!statusDropdown) return;
+			const availableColumns = getProjectWorkflowColumns(
+				this.settings,
+				this.getTargetProject()?.folderName ?? null
+			);
+			if (
+				this.targetStatus !== KEEP_STATUS_VALUE &&
+				!availableColumns.includes(this.targetStatus)
+			) {
+				this.targetStatus = KEEP_STATUS_VALUE;
+			}
+			statusDropdown.selectEl.empty();
+			statusDropdown.addOption(KEEP_STATUS_VALUE, "Keep current status");
+			for (const column of availableColumns) {
+				statusDropdown.addOption(column, column);
+			}
+			statusDropdown.setValue(this.targetStatus);
+		};
+
+		new Setting(contentEl).setName("Project").addDropdown((dropdown) => {
+			dropdown.addOption(UNASSIGNED_VALUE, UNASSIGNED_LABEL);
+			for (const proj of this.projects) {
+				dropdown.addOption(proj.id, proj.title);
+			}
+			dropdown.setValue(this.targetProjectId ?? UNASSIGNED_VALUE);
+			dropdown.onChange((val) => {
+				this.targetProjectId = val === UNASSIGNED_VALUE ? null : val;
+				this.targetGroup = "";
+				if (groupInputEl) groupInputEl.value = "";
+				refreshGroups();
+				refreshStatuses();
+			});
+		});
+
+		const groupSetting = new Setting(contentEl)
+			.setName("Group folder")
+			.setDesc("Leave blank to place directly in the project root.");
+		groupSettingEl = groupSetting.settingEl;
+		groupSetting.addText((text) => {
+			text.setPlaceholder("Root of project (ungrouped)");
+			text.setValue(this.targetGroup);
+			text.onChange((val) => {
+				this.targetGroup = val;
+			});
+			groupInputEl = text.inputEl;
+			groupInputEl.addClass("skyline-input-full");
+			const listId = "skyline-bulk-move-group-suggestions";
+			datalistEl = contentEl.createEl("datalist", { attr: { id: listId } });
+			groupInputEl.setAttribute("list", listId);
+		});
+		refreshGroups();
+
+		new Setting(contentEl).setName("Status").addDropdown((dropdown) => {
+			statusDropdown = dropdown;
+			refreshStatuses();
+			dropdown.onChange((val) => {
+				this.targetStatus = val;
+			});
+		});
+
+		const footer = contentEl.createDiv({ cls: "skyline-modal-footer" });
+		footer.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
+		footer
+			.createEl("button", { text: `Move ${label}`, cls: "mod-cta" })
+			.addEventListener("click", () => {
+				void (async () => {
+					const proj = this.getTargetProject();
+					await this.vaultService.moveIdeas({
+						ideas: this.ideas,
+						targetStatus:
+							this.targetStatus === KEEP_STATUS_VALUE
+								? undefined
+								: this.targetStatus,
+						targetProject: proj,
+						explicitGroupPath: proj ? this.targetGroup : "",
+					});
+					this.close();
+					this.onMoved?.();
+				})();
+			});
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}

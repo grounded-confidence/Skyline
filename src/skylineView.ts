@@ -20,6 +20,7 @@ import { applySkylineTheme } from "./themes";
 import { CALENDAR_HOUR_HEIGHT_PX, renderCalendarView } from "./calendarRenderer";
 import { SKYLINE_ICON_ID } from "./icon";
 import {
+	BulkMoveNotesModal,
 	DeleteProjectModal,
 	EditTaskModal,
 	MoveIdeaModal,
@@ -74,7 +75,15 @@ export class SkylineView extends ItemView {
 	private showOtherTasks = false;
 	/** Per-card content preview overrides when global `showNoteContent` is off */
 	private expandedCardPaths = new Set<string>();
+	/** Paths of notes currently selected for bulk actions */
+	private selectedIdeaPaths = new Set<string>();
+	/** Optional note ID filtering the Priorities Tasks pane */
+	private taskFilterIdeaId: string | null = null;
 	private draggedIdea: SkylineIdea | null = null;
+	private draggedIdeas: SkylineIdea[] = [];
+	private tempExpandedRows = new Set<string>();
+	private springExpandTimer: number | null = null;
+	private springExpandRowKey: string | null = null;
 	private refreshTimer: number | null = null;
 	private renderComponent: Component | null = null;
 	private renderGeneration = 0;
@@ -144,6 +153,12 @@ export class SkylineView extends ItemView {
 		);
 		// Refresh every minute so live Project Hours and active time-box focus stay current.
 		this.registerInterval(window.setInterval(() => this.render(), 60_000));
+		this.registerDomEvent(document, "keydown", (e: KeyboardEvent) => {
+			if (e.key === "Escape" && this.selectedIdeaPaths.size > 0) {
+				this.selectedIdeaPaths.clear();
+				this.render();
+			}
+		});
 
 		this.render();
 	}
@@ -153,11 +168,15 @@ export class SkylineView extends ItemView {
 			window.clearTimeout(this.refreshTimer);
 			this.refreshTimer = null;
 		}
+		this.clearSpringExpandTimer();
 		if (this.renderComponent) {
 			this.renderComponent.unload();
 			this.renderComponent = null;
 		}
 		this.draggedIdea = null;
+		this.draggedIdeas = [];
+		this.selectedIdeaPaths.clear();
+		this.tempExpandedRows.clear();
 	}
 
 	scheduleRefresh(): void {
@@ -215,7 +234,17 @@ export class SkylineView extends ItemView {
 			this.focusedRowKey = null;
 		}
 
+		if (this.selectedIdeaPaths.size > 0) {
+			const livePaths = new Set(workspace.allIdeas.map((i) => i.path));
+			for (const p of Array.from(this.selectedIdeaPaths)) {
+				if (!livePaths.has(p)) {
+					this.selectedIdeaPaths.delete(p);
+				}
+			}
+		}
+
 		container.empty();
+		container.toggleClass("is-multi-select-active", this.selectedIdeaPaths.size > 0);
 
 		if (
 			!workspace.rootExists &&
@@ -231,6 +260,7 @@ export class SkylineView extends ItemView {
 
 		if (this.activeView !== "calendar") {
 			this.renderLiveTimeboxBanner(container, workspace);
+			this.renderBulkSelectionBar(container, workspace);
 		}
 
 		if (this.activeView === "priorities") {
@@ -733,6 +763,175 @@ export class SkylineView extends ItemView {
 		menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
 	}
 
+	private renderBulkSelectionBar(
+		container: HTMLElement,
+		workspace: SkylineWorkspaceModel
+	): void {
+		if (this.selectedIdeaPaths.size === 0) return;
+		const selectedIdeas = workspace.allIdeas.filter((i) =>
+			this.selectedIdeaPaths.has(i.path)
+		);
+		if (selectedIdeas.length === 0) return;
+
+		const bar = container.createDiv({ cls: "skyline-bulk-bar" });
+		const left = bar.createDiv({ cls: "skyline-bulk-bar-left" });
+		const countText =
+			selectedIdeas.length === 1
+				? "1 note selected"
+				: `${selectedIdeas.length} notes selected`;
+		left.createSpan({ text: countText, cls: "skyline-bulk-bar-count" });
+
+		const actions = bar.createDiv({ cls: "skyline-bulk-bar-actions" });
+
+		const addBtn = (
+			label: string,
+			iconName: string,
+			onClick: (evt: MouseEvent) => void,
+			extraCls = ""
+		): HTMLButtonElement => {
+			const btn = actions.createEl("button", {
+				cls: `skyline-btn-subtle skyline-bulk-btn ${extraCls}`.trim(),
+				attr: { type: "button", "aria-label": label },
+			});
+			const iconEl = btn.createSpan({ cls: "skyline-btn-icon" });
+			setIcon(iconEl, iconName);
+			btn.createSpan({ text: label });
+			btn.addEventListener("click", (evt) => {
+				evt.stopPropagation();
+				onClick(evt);
+			});
+			return btn;
+		};
+
+		addBtn("Move...", "folder-input", () => {
+			new BulkMoveNotesModal(
+				this.app,
+				selectedIdeas,
+				this.plugin.vaultService,
+				this.plugin.settings,
+				workspace.activeProjects,
+				workspace.projectGroups,
+				() => {
+					this.selectedIdeaPaths.clear();
+					this.render();
+				}
+			).open();
+		});
+
+		const anyUnpinned = selectedIdeas.some((i) => !i.inPriorities);
+		addBtn(
+			anyUnpinned ? "Pin to Priorities" : "Unpin",
+			anyUnpinned ? "pin" : "pin-off",
+			() => {
+				void (async () => {
+					for (const idea of selectedIdeas) {
+						await this.plugin.vaultService.setIdeaInPriorities(idea, anyUnpinned);
+					}
+					this.selectedIdeaPaths.clear();
+					this.render();
+				})();
+			}
+		);
+
+		addBtn("Priority", "flag", (evt) => {
+			const menu = new Menu();
+			const priorities: { label: string; value: Priority }[] = [
+				{ label: "High", value: "high" },
+				{ label: "Medium", value: "medium" },
+				{ label: "Low", value: "low" },
+				{ label: "None", value: "" },
+			];
+			for (const p of priorities) {
+				menu.addItem((mi) => {
+					mi.setTitle(p.label)
+						.setIcon("flag")
+						.onClick(() => {
+							void (async () => {
+								for (const idea of selectedIdeas) {
+									await this.plugin.vaultService.setIdeaPriority(idea, p.value);
+								}
+								this.selectedIdeaPaths.clear();
+								this.render();
+							})();
+						});
+				});
+			}
+			menu.showAtMouseEvent(evt);
+		});
+
+		addBtn("Colour", "palette", (evt) => {
+			const menu = new Menu();
+			for (const colour of SKYLINE_COLOUR_OPTIONS) {
+				menu.addItem((mi) => {
+					mi.setTitle(colour.label)
+						.setIcon("palette")
+						.onClick(() => {
+							void (async () => {
+								for (const idea of selectedIdeas) {
+									await this.plugin.vaultService.setIdeaColour(idea, colour.value);
+								}
+								this.selectedIdeaPaths.clear();
+								this.render();
+							})();
+						});
+				});
+			}
+			menu.addItem((mi) => {
+				mi.setTitle("Custom...")
+					.setIcon("pipette")
+					.onClick(() => {
+						new CustomColourModal(
+							this.app,
+							`Colour for ${selectedIdeas.length} notes`,
+							"",
+							(c) => {
+								void (async () => {
+									for (const idea of selectedIdeas) {
+										await this.plugin.vaultService.setIdeaColour(idea, c);
+									}
+									this.selectedIdeaPaths.clear();
+									this.render();
+								})();
+							}
+						).open();
+					});
+			});
+			menu.showAtMouseEvent(evt);
+		});
+
+		addBtn(
+			"Delete",
+			"trash-2",
+			() => {
+				void (async () => {
+					await this.plugin.vaultService.deleteIdeas(selectedIdeas);
+					this.selectedIdeaPaths.clear();
+					this.render();
+				})();
+			},
+			"is-danger"
+		);
+
+		const clearBtn = actions.createEl("button", {
+			cls: "clickable-icon skyline-icon-btn",
+			attr: { type: "button", "aria-label": "Clear selection", title: "Clear selection (Esc)" },
+		});
+		setIcon(clearBtn, "x");
+		clearBtn.addEventListener("click", () => {
+			this.selectedIdeaPaths.clear();
+			this.render();
+		});
+	}
+
+	private toggleIdeaSelection(ideaPath: string): void {
+		if (this.selectedIdeaPaths.has(ideaPath)) {
+			this.selectedIdeaPaths.delete(ideaPath);
+		} else {
+			this.selectedIdeaPaths.add(ideaPath);
+		}
+		this.render();
+	}
+
 	/* =========================================================================
 	   Page 1: Priorities View (Split Tasks + Active Ideas)
 	   ========================================================================= */
@@ -877,11 +1076,18 @@ export class SkylineView extends ItemView {
 		setIcon(checkIcon, "check-circle-2");
 		doneBadge.createSpan({ text: String(prio.totalDoneCount) });
 
+		const filterIdea = this.taskFilterIdeaId
+			? workspace.allIdeas.find((i) => i.id === this.taskFilterIdeaId) ?? null
+			: null;
+		if (this.taskFilterIdeaId && !filterIdea) {
+			this.taskFilterIdeaId = null;
+		}
+
 		const addTaskBtn = header.createEl("button", {
 			cls: "clickable-icon skyline-icon-btn",
 			attr: {
-				"aria-label": "New task",
-				title: "New task",
+				"aria-label": filterIdea ? `New task for ${filterIdea.title}` : "New task",
+				title: filterIdea ? `New task for ${filterIdea.title}` : "New task",
 			},
 		});
 		setIcon(addTaskBtn, "plus");
@@ -892,10 +1098,84 @@ export class SkylineView extends ItemView {
 				this.plugin.settings,
 				workspace.ideas,
 				workspace.projects,
-				{},
+				filterIdea ? { ideaId: filterIdea.id } : {},
 				() => this.render()
 			).open();
 		});
+
+		if (filterIdea) {
+			const filterBar = pane.createDiv({ cls: "skyline-tasks-filter-bar" });
+			const filterLabel = filterBar.createDiv({ cls: "skyline-tasks-filter-label" });
+			const noteIcon = filterLabel.createSpan({ cls: "skyline-btn-icon" });
+			setIcon(noteIcon, "file-text");
+			filterLabel.createSpan({ text: `Tasks for: ${filterIdea.title}` });
+
+			const clearBtn = filterBar.createEl("button", {
+				cls: "clickable-icon skyline-icon-btn",
+				attr: {
+					type: "button",
+					"aria-label": "Show all tasks",
+					title: "Clear note filter",
+				},
+			});
+			setIcon(clearBtn, "x");
+			clearBtn.addEventListener("click", () => {
+				this.taskFilterIdeaId = null;
+				this.render();
+			});
+
+			const linkedTasks = workspace.tasks.filter(
+				(resolved) => resolved.task.ideaId === filterIdea.id
+			);
+			const activeLinked = linkedTasks.filter((r) => r.task.status !== "done");
+			const doneLinked = linkedTasks.filter((r) => r.task.status === "done");
+
+			const listEl = pane.createDiv({ cls: "skyline-tasks-list" });
+			if (linkedTasks.length === 0) {
+				const empty = listEl.createDiv({ cls: "skyline-tasks-empty" });
+				empty.createEl("p", {
+					text: `No tasks linked to "${filterIdea.title}" yet.`,
+				});
+				const btn = empty.createEl("button", {
+					text: "Add task",
+					cls: "skyline-btn-subtle",
+				});
+				btn.addEventListener("click", () => {
+					new QuickAddTaskModal(
+						this.app,
+						this.plugin.vaultService,
+						this.plugin.settings,
+						workspace.ideas,
+						workspace.projects,
+						{ ideaId: filterIdea.id },
+						() => this.render()
+					).open();
+				});
+			} else {
+				activeLinked.forEach((resolved, idx) => {
+					this.renderTaskCard(listEl, resolved, idx + 1, workspace, todayIso);
+				});
+			}
+
+			if (doneLinked.length > 0) {
+				const doneHeader = pane.createDiv({ cls: "skyline-tasks-section-header" });
+				doneHeader.createSpan({
+					text: `Completed (${doneLinked.length})`,
+					cls: "skyline-tasks-section-title",
+				});
+				const doneList = pane.createDiv({ cls: "skyline-tasks-list" });
+				doneLinked.forEach((resolved, idx) => {
+					this.renderTaskCard(
+						doneList,
+						resolved,
+						activeLinked.length + idx + 1,
+						workspace,
+						todayIso
+					);
+				});
+			}
+			return;
+		}
 
 		const sectionHeader = pane.createDiv({ cls: "skyline-tasks-section-header" });
 		sectionHeader.createSpan({ text: "Due Soon", cls: "skyline-tasks-section-title" });
@@ -1418,14 +1698,16 @@ export class SkylineView extends ItemView {
 		const collapsedSet = new Set(this.plugin.settings.collapsedRows);
 
 		for (const row of model.rows) {
-			const isCollapsed = collapsedSet.has(row.key);
+			const isCollapsed =
+				collapsedSet.has(row.key) && !this.tempExpandedRows.has(row.key);
 			const matrixRow = matrix.createDiv({
-				cls: `skyline-matrix-row ${isCollapsed ? "is-collapsed" : ""}`,
+				cls: `skyline-matrix-row ${isCollapsed ? "is-collapsed" : ""} ${
+					this.tempExpandedRows.has(row.key) ? "is-temp-expanded" : ""
+				}`,
 			});
 
-			this.renderMatrixProjectCell(matrixRow, row, isCollapsed, workspace);
-
 			if (isCollapsed) {
+				this.renderMatrixProjectCell(matrixRow, row, true, workspace);
 				const summaryCell = matrixRow.createDiv({
 					cls: "skyline-matrix-collapsed-summary",
 				});
@@ -1437,23 +1719,94 @@ export class SkylineView extends ItemView {
 					chip.createSpan({ text: col });
 					chip.createSpan({ text: String(count), cls: "skyline-stage-chip-num" });
 				}
-			} else {
-				for (const col of model.columns) {
-					const cell = row.cells.get(col);
-					if (cell) {
-						this.renderMatrixDataCell(
-							matrixRow,
-							row,
-							cell,
-							workspace,
-							renderGen
-						);
-					} else {
-						this.renderRestrictedMatrixCell(matrixRow, col);
+
+				matrixRow.addEventListener("dragover", (e: DragEvent) => {
+					if (!this.draggedIdea || !matrixRow.hasClass("is-collapsed")) return;
+					e.preventDefault();
+					if (e.dataTransfer) {
+						e.dataTransfer.dropEffect = "move";
 					}
-				}
+					matrixRow.addClass("is-spring-hover");
+					if (this.springExpandRowKey !== row.key) {
+						this.clearSpringExpandTimer();
+						this.springExpandRowKey = row.key;
+						this.springExpandTimer = window.setTimeout(() => {
+							this.springExpandTimer = null;
+							this.springExpandRowKey = null;
+							if (!this.draggedIdea || !matrixRow.isConnected) return;
+							this.tempExpandedRows.add(row.key);
+							matrixRow.removeClass("is-collapsed", "is-spring-hover");
+							matrixRow.addClass("is-temp-expanded");
+							matrixRow.empty();
+							this.populateExpandedMatrixRow(
+								matrixRow,
+								row,
+								model.columns,
+								workspace,
+								renderGen
+							);
+						}, 200);
+					}
+				});
+
+				matrixRow.addEventListener("dragleave", (e: DragEvent) => {
+					const related = e.relatedTarget as Node | null;
+					if (!related || !matrixRow.contains(related)) {
+						matrixRow.removeClass("is-spring-hover");
+						if (this.springExpandRowKey === row.key) {
+							this.clearSpringExpandTimer();
+						}
+					}
+				});
+			} else {
+				this.populateExpandedMatrixRow(
+					matrixRow,
+					row,
+					model.columns,
+					workspace,
+					renderGen
+				);
 			}
 		}
+	}
+
+	private populateExpandedMatrixRow(
+		matrixRow: HTMLElement,
+		row: BoardRow,
+		columns: string[],
+		workspace: SkylineWorkspaceModel,
+		renderGen: number
+	): void {
+		this.renderMatrixProjectCell(matrixRow, row, false, workspace);
+		for (const col of columns) {
+			const cell = row.cells.get(col);
+			if (cell) {
+				this.renderMatrixDataCell(matrixRow, row, cell, workspace, renderGen);
+			} else {
+				this.renderRestrictedMatrixCell(matrixRow, col);
+			}
+		}
+	}
+
+	private clearSpringExpandTimer(): void {
+		if (this.springExpandTimer !== null) {
+			window.clearTimeout(this.springExpandTimer);
+			this.springExpandTimer = null;
+		}
+		this.springExpandRowKey = null;
+	}
+
+	private finishDragCleanup(rerenderIfTempExpanded: boolean): boolean {
+		this.clearSpringExpandTimer();
+		const hadTemp = this.tempExpandedRows.size > 0;
+		this.tempExpandedRows.clear();
+		this.contentEl
+			.querySelectorAll(".is-spring-hover")
+			.forEach((el) => el.removeClass("is-spring-hover"));
+		if (hadTemp && rerenderIfTempExpanded) {
+			this.render();
+		}
+		return hadTemp;
 	}
 
 	private renderStageHeaderCell(
@@ -2026,8 +2379,11 @@ export class SkylineView extends ItemView {
 			this.plugin.settings.showNoteContent || this.expandedCardPaths.has(idea.path);
 		const isDraggable = !Platform.isMobile && !isPrioritiesView;
 
+		const isSelected = this.selectedIdeaPaths.has(idea.path);
 		const cardEl = parent.createDiv({
-			cls: `skyline-card ${idea.priority ? `priority-${idea.priority}` : ""} ${skylineColourClass(idea.colour)}`,
+			cls: `skyline-card ${idea.priority ? `priority-${idea.priority}` : ""} ${skylineColourClass(idea.colour)} ${
+				isSelected ? "is-selected" : ""
+			}`,
 			attr: { draggable: isDraggable ? "true" : "false" },
 		});
 		applySkylineColourStyle(cardEl, idea.colour);
@@ -2036,6 +2392,13 @@ export class SkylineView extends ItemView {
 			cardEl.addEventListener("dragstart", (e: DragEvent) => {
 				e.stopPropagation();
 				this.draggedIdea = idea;
+				if (this.selectedIdeaPaths.has(idea.path) && this.selectedIdeaPaths.size > 1) {
+					this.draggedIdeas = workspace.allIdeas.filter((i) =>
+						this.selectedIdeaPaths.has(i.path)
+					);
+				} else {
+					this.draggedIdeas = [idea];
+				}
 				cardEl.addClass("is-dragging");
 				if (e.dataTransfer) {
 					e.dataTransfer.effectAllowed = "move";
@@ -2044,15 +2407,34 @@ export class SkylineView extends ItemView {
 			});
 			cardEl.addEventListener("dragend", () => {
 				this.draggedIdea = null;
+				this.draggedIdeas = [];
 				cardEl.removeClass("is-dragging");
 				this.contentEl
 					.querySelectorAll(".is-drop-target")
 					.forEach((el) => el.removeClass("is-drop-target"));
+				this.finishDragCleanup(true);
 			});
 		}
 
 		const topRow = cardEl.createDiv({ cls: "skyline-card-top" });
 		const titleWrap = topRow.createDiv({ cls: "skyline-card-title-wrap" });
+
+		const selectBtn = titleWrap.createEl("button", {
+			cls: `skyline-card-select-btn ${isSelected ? "is-checked" : ""}`,
+			attr: {
+				type: "button",
+				"aria-label": isSelected ? `Deselect ${idea.title}` : `Select ${idea.title}`,
+				"aria-pressed": isSelected ? "true" : "false",
+				title: isSelected ? "Deselect note" : "Select note",
+			},
+		});
+		if (isSelected) {
+			setIcon(selectBtn, "check");
+		}
+		selectBtn.addEventListener("click", (e) => {
+			e.stopPropagation();
+			this.toggleIdeaSelection(idea.path);
+		});
 
 		const titleEl = titleWrap.createSpan({
 			text: idea.title,
@@ -2119,6 +2501,12 @@ export class SkylineView extends ItemView {
 		});
 
 		cardEl.addEventListener("click", (e: MouseEvent) => {
+			if (e.shiftKey || this.selectedIdeaPaths.size > 0) {
+				e.preventDefault();
+				e.stopPropagation();
+				this.toggleIdeaSelection(idea.path);
+				return;
+			}
 			const openInNewTab = e.metaKey || e.ctrlKey || e.button === 1;
 			void this.plugin.vaultService.openItem(idea.path, openInNewTab);
 		});
@@ -2184,16 +2572,24 @@ export class SkylineView extends ItemView {
 			if (idea.linkedTaskCount > 0) {
 				const allTasksDone =
 					idea.linkedTaskDoneCount === idea.linkedTaskCount;
-				const linkedBadge = metaRow.createSpan({
-					cls: `skyline-badge skyline-subtasks-badge ${allTasksDone ? "is-done" : ""}`,
+				const linkedBadge = metaRow.createEl("button", {
+					cls: `skyline-badge skyline-subtasks-badge is-clickable ${allTasksDone ? "is-done" : ""}`,
 					attr: {
-						title: `${idea.linkedTaskDoneCount} of ${idea.linkedTaskCount} linked tasks done`,
+						type: "button",
+						title: `${idea.linkedTaskDoneCount} of ${idea.linkedTaskCount} linked tasks done. Click to view tasks.`,
 					},
 				});
 				const tIcon = linkedBadge.createSpan({ cls: "skyline-badge-icon" });
 				setIcon(tIcon, "check-circle-2");
 				linkedBadge.createSpan({
 					text: `${idea.linkedTaskDoneCount}/${idea.linkedTaskCount} tasks`,
+				});
+				linkedBadge.addEventListener("click", (e) => {
+					e.stopPropagation();
+					this.taskFilterIdeaId = idea.id;
+					this.focusedRowKey = null;
+					this.activeView = "priorities";
+					this.render();
 				});
 			}
 
@@ -2440,15 +2836,49 @@ export class SkylineView extends ItemView {
 			element.removeClass("is-drop-target");
 
 			const idea = this.draggedIdea;
+			const ideasToMove =
+				this.draggedIdeas.length > 0
+					? [...this.draggedIdeas]
+					: idea
+						? [idea]
+						: [];
 			this.draggedIdea = null;
-			if (!idea) return;
+			this.draggedIdeas = [];
+			const hadTemp = this.finishDragCleanup(false);
+			if (ideasToMove.length === 0) {
+				if (hadTemp) this.render();
+				return;
+			}
 
-			void this.plugin.vaultService.moveIdea({
-				idea,
-				targetStatus: target.targetStatus,
-				targetProject: target.targetProject,
-				explicitGroupPath: target.explicitGroupPath,
-			});
+			if (ideasToMove.length > 1) {
+				this.selectedIdeaPaths.clear();
+				void this.plugin.vaultService
+					.moveIdeas({
+						ideas: ideasToMove,
+						targetStatus: target.targetStatus,
+						targetProject: target.targetProject,
+						explicitGroupPath: target.explicitGroupPath,
+					})
+					.then((count) => {
+						if (hadTemp && count === 0) {
+							this.render();
+						}
+					});
+				return;
+			}
+
+			void this.plugin.vaultService
+				.moveIdea({
+					idea: ideasToMove[0]!,
+					targetStatus: target.targetStatus,
+					targetProject: target.targetProject,
+					explicitGroupPath: target.explicitGroupPath,
+				})
+				.then((moved) => {
+					if (hadTemp && !moved) {
+						this.render();
+					}
+				});
 		});
 	}
 
@@ -2458,6 +2888,17 @@ export class SkylineView extends ItemView {
 		workspace: SkylineWorkspaceModel
 	): void {
 		const menu = new Menu();
+		const isSelected = this.selectedIdeaPaths.has(idea.path);
+		menu.addItem((mi) => {
+			mi.setTitle(isSelected ? "Deselect note" : "Select note")
+				.setIcon(isSelected ? "check-square" : "square")
+				.onClick(() => {
+					this.toggleIdeaSelection(idea.path);
+				});
+		});
+
+		menu.addSeparator();
+
 		menu.addItem((mi) => {
 			mi.setTitle(
 				idea.inPriorities ? "Remove from Priorities" : "Send to Priorities"
@@ -2620,6 +3061,16 @@ export class SkylineView extends ItemView {
 				.setIcon("file-plus")
 				.onClick(() => {
 					void this.plugin.vaultService.openItem(idea.path, true);
+				});
+		});
+
+		menu.addSeparator();
+
+		menu.addItem((mi) => {
+			mi.setTitle("Delete note")
+				.setIcon("trash-2")
+				.onClick(() => {
+					void this.plugin.vaultService.deleteIdea(idea);
 				});
 		});
 

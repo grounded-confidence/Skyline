@@ -681,6 +681,16 @@
 	grid-template-columns: 205px 1fr;
 }
 
+.skyline-matrix-row.is-collapsed.is-spring-hover .skyline-matrix-project-cell,
+.skyline-matrix-row.is-collapsed.is-spring-hover .skyline-matrix-collapsed-summary {
+	background-color: hsla(var(--interactive-accent-hsl), 0.1);
+}
+
+.skyline-matrix-row.is-temp-expanded {
+	outline: 1px dashed hsla(var(--interactive-accent-hsl), 0.45);
+	outline-offset: -1px;
+}
+
 .skyline-matrix-project-cell {
 	position: sticky;
 	left: 0;
@@ -1103,6 +1113,12 @@
 	box-shadow: 0 2px 7px rgba(0, 0, 0, 0.07);
 }
 
+.skyline-card.is-selected {
+	border-color: var(--interactive-accent);
+	box-shadow: 0 0 0 1px var(--interactive-accent);
+	background-color: hsla(var(--interactive-accent-hsl), 0.08);
+}
+
 .skyline-card.is-dragging {
 	opacity: 0.42;
 }
@@ -1116,10 +1132,130 @@
 
 .skyline-card-title-wrap {
 	display: flex;
-	align-items: baseline;
+	align-items: center;
 	gap: 6px;
 	min-width: 0;
 	flex: 1;
+}
+
+.skyline-card-select-btn {
+	display: none;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 15px;
+	height: 15px;
+	padding: 0;
+	border: 1.5px solid var(--text-faint);
+	border-radius: 3px;
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-on-accent);
+	cursor: pointer;
+}
+
+.skyline-card:hover .skyline-card-select-btn,
+.skyline-card.is-selected .skyline-card-select-btn,
+.skyline-root.is-multi-select-active .skyline-card-select-btn {
+	display: inline-flex;
+}
+
+.skyline-card-select-btn:hover {
+	border-color: var(--interactive-accent);
+}
+
+.skyline-card-select-btn.is-checked {
+	border-color: var(--interactive-accent);
+	background: var(--interactive-accent);
+}
+
+.skyline-card-select-btn svg {
+	width: 11px;
+	height: 11px;
+}
+
+.skyline-bulk-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 8px 18px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	background-color: hsla(var(--interactive-accent-hsl), 0.1);
+	flex-shrink: 0;
+}
+
+.skyline-bulk-bar-left {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.skyline-bulk-bar-count {
+	font-size: var(--font-ui-small);
+	font-weight: 600;
+	color: var(--text-normal);
+}
+
+.skyline-bulk-bar-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.skyline-bulk-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 9px;
+	font-size: var(--font-ui-smaller);
+}
+
+.skyline-bulk-btn.is-danger {
+	color: var(--text-error);
+	border-color: hsla(var(--color-red-rgb, 224, 82, 82), 0.4);
+}
+
+.skyline-bulk-btn.is-danger:hover {
+	background-color: hsla(var(--color-red-rgb, 224, 82, 82), 0.14);
+}
+
+.skyline-subtasks-badge.is-clickable {
+	height: auto;
+	box-shadow: none;
+	cursor: pointer;
+}
+
+.skyline-subtasks-badge.is-clickable:hover {
+	border-color: var(--interactive-accent);
+	color: var(--text-normal);
+}
+
+.skyline-tasks-filter-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 10px;
+	padding: 6px 10px;
+	border: 1px solid hsla(var(--interactive-accent-hsl), 0.35);
+	border-radius: var(--radius-s);
+	background-color: hsla(var(--interactive-accent-hsl), 0.1);
+}
+
+.skyline-tasks-filter-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-size: var(--font-ui-small);
+	font-weight: 600;
+	color: var(--text-normal);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .skyline-card-actions {

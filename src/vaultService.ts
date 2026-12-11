@@ -80,6 +80,8 @@ export interface MoveIdeaOptions {
 	 * if that subfolder already exists in `targetProject`, otherwise falls back to `""`.
 	 */
 	explicitGroupPath?: string;
+	/** Suppress individual undo notices when running as part of a bulk move. */
+	silent?: boolean;
 }
 
 export interface CreateTaskInput {
@@ -742,20 +744,55 @@ export class VaultService {
 			}
 		}
 
-		this.showIdeaUndoNotice({
-			file: abstractFile,
-			title: idea.title,
-			previousPath,
-			newPath: destFilePath,
-			previousStatus,
-			newStatus: targetStatus,
-			previousProjectId,
-			previousCompleted,
-			pathChanged,
-			frontmatterChanged: statusChanged || projectChanged,
-		});
+		if (!options.silent) {
+			this.showIdeaUndoNotice({
+				file: abstractFile,
+				title: idea.title,
+				previousPath,
+				newPath: destFilePath,
+				previousStatus,
+				newStatus: targetStatus,
+				previousProjectId,
+				previousCompleted,
+				pathChanged,
+				frontmatterChanged: statusChanged || projectChanged,
+			});
+		}
 
 		return true;
+	}
+
+	async moveIdeas(options: {
+		ideas: SkylineIdea[];
+		targetStatus?: string;
+		targetProject: SkylineProject | null;
+		explicitGroupPath?: string;
+	}): Promise<number> {
+		let movedCount = 0;
+		const settings = this.getSettings();
+		const targetFolderName = options.targetProject?.folderName ?? null;
+		const allowedColumns = getProjectWorkflowColumns(settings, targetFolderName);
+
+		for (const idea of options.ideas) {
+			const resolvedStatus =
+				options.targetStatus ??
+				(allowedColumns.includes(idea.status)
+					? idea.status
+					: allowedColumns[0] ?? settings.columns[0] ?? "Inbox");
+			const moved = await this.moveIdea({
+				idea,
+				targetStatus: resolvedStatus,
+				targetProject: options.targetProject,
+				explicitGroupPath: options.explicitGroupPath,
+				silent: true,
+			});
+			if (moved) movedCount++;
+		}
+
+		if (movedCount > 0) {
+			new Notice(`Moved ${movedCount} ${movedCount === 1 ? "note" : "notes"}.`);
+		}
+		return movedCount;
 	}
 
 	async setIdeaColour(idea: SkylineIdea, colour: SkylineColour): Promise<void> {
@@ -787,6 +824,27 @@ export class VaultService {
 	 * Safely moves a project folder and its contents to the system trash.
 	 * Guards against deleting the vault root, Skyline root, Tasks, or Timeboxes folders.
 	 */
+	async deleteIdea(idea: SkylineIdea): Promise<void> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
+		if (!(abstractFile instanceof TFile)) return;
+		await this.app.vault.trash(abstractFile, true);
+		new Notice(`Deleted note "${idea.title}".`);
+	}
+
+	async deleteIdeas(ideas: SkylineIdea[]): Promise<number> {
+		let deletedCount = 0;
+		for (const idea of ideas) {
+			const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
+			if (!(abstractFile instanceof TFile)) continue;
+			await this.app.vault.trash(abstractFile, true);
+			deletedCount++;
+		}
+		if (deletedCount > 0) {
+			new Notice(`Deleted ${deletedCount} ${deletedCount === 1 ? "note" : "notes"}.`);
+		}
+		return deletedCount;
+	}
+
 	async deleteProject(project: SkylineProject): Promise<void> {
 		const normalizedPath = normalizePath(project.folderPath);
 		const rootNormalized = normalizeFolderPath(this.getSettings().rootFolder);
