@@ -340,7 +340,7 @@ export class SkylineView extends ItemView {
 
 		card.createEl("h2", { text: "Welcome to Skyline", cls: "skyline-onboarding-title" });
 		card.createEl("p", {
-			text: "Focus on due-soon tasks alongside active ideas in Priorities, and manage every project and workflow stage in the Ideas matrix. Everything is stored as plain Markdown notes.",
+			text: "Focus on due-soon tasks alongside pinned notes in Priorities, and manage every project and workflow stage in the Notes matrix. Everything is stored as plain Markdown notes.",
 			cls: "skyline-onboarding-desc",
 		});
 
@@ -452,7 +452,7 @@ export class SkylineView extends ItemView {
 					? `${countVal} active tasks`
 					: this.activeView === "calendar"
 						? `${countVal} time-boxes`
-						: `${countVal} ideas`;
+						: `${countVal} notes`;
 			left.createSpan({
 				text: String(countVal),
 				cls: "skyline-count-pill",
@@ -518,8 +518,8 @@ export class SkylineView extends ItemView {
 			attr: { "aria-pressed": this.activeView === "ideas" ? "true" : "false" },
 		});
 		const bulbSpan = ideasTab.createSpan({ cls: "skyline-btn-icon" });
-		setIcon(bulbSpan, "lightbulb");
-		ideasTab.createSpan({ text: "Ideas" });
+		setIcon(bulbSpan, "file-text");
+		ideasTab.createSpan({ text: "Notes" });
 		ideasTab.addEventListener("click", () => {
 			if (this.activeView !== "ideas") {
 				this.setActiveView("ideas");
@@ -673,8 +673,8 @@ export class SkylineView extends ItemView {
 		});
 
 		menu.addItem((item) => {
-			item.setTitle("New idea")
-				.setIcon("lightbulb")
+			item.setTitle("New note")
+				.setIcon("file-plus")
 				.onClick(() => {
 					new QuickAddIdeaModal(
 						this.app,
@@ -786,7 +786,7 @@ export class SkylineView extends ItemView {
 
 		if (activePlay) {
 			const pickBtn = actions.createEl("button", {
-				text: "Pick an idea",
+				text: "Pick a note",
 				cls: "skyline-btn-primary skyline-tb-banner-btn",
 				attr: { type: "button" },
 			});
@@ -1069,8 +1069,8 @@ export class SkylineView extends ItemView {
 					cls: "skyline-badge skyline-lineage-badge",
 					attr: {
 						title: project
-							? `Project: ${project.title} (derived via idea "${idea.title}")`
-							: `Linked idea: ${idea.title}`,
+							? `Project: ${project.title} (derived via note "${idea.title}")`
+							: `Linked note: ${idea.title}`,
 					},
 				});
 				const linkIcon = ideaBadge.createSpan({ cls: "skyline-badge-icon" });
@@ -1122,7 +1122,7 @@ export class SkylineView extends ItemView {
 
 		const header = pane.createDiv({ cls: "skyline-pane-header skyline-prio-ideas-header" });
 		const titleGroup = header.createDiv({ cls: "skyline-pane-title-group" });
-		titleGroup.createEl("h3", { text: "Ideas", cls: "skyline-pane-title" });
+		titleGroup.createEl("h3", { text: "Notes", cls: "skyline-pane-title" });
 		titleGroup.createSpan({
 			text: String(prio.ideas.length),
 			cls: "skyline-count-pill",
@@ -1204,7 +1204,7 @@ export class SkylineView extends ItemView {
 
 		const newBtn = controls.createEl("button", {
 			cls: "skyline-btn-subtle",
-			attr: { "aria-label": "New idea in Priorities" },
+			attr: { "aria-label": "New note in Priorities" },
 		});
 		const plusIcon = newBtn.createSpan({ cls: "skyline-btn-icon" });
 		setIcon(plusIcon, "plus");
@@ -1227,15 +1227,15 @@ export class SkylineView extends ItemView {
 			setIcon(iconEl, "pin");
 			empty.createEl("h3", { text: "No notes in Priorities" });
 			empty.createEl("p", {
-				text: "Choose a note from the dropdown above, or right-click any card in Ideas and select Send to Priorities.",
+				text: "Choose a note from the dropdown above, or right-click any card in Notes and select Send to Priorities.",
 			});
 			const btns = empty.createDiv({ cls: "skyline-empty-actions" });
 			const openIdeasBtn = btns.createEl("button", {
-				text: "Open Ideas",
+				text: "Open Notes",
 				cls: "mod-cta",
 			});
 			openIdeasBtn.addEventListener("click", () => this.setActiveView("ideas"));
-			const addIdeaBtn = btns.createEl("button", { text: "New idea" });
+			const addIdeaBtn = btns.createEl("button", { text: "New note" });
 			addIdeaBtn.addEventListener("click", () => {
 				new QuickAddIdeaModal(
 					this.app,
@@ -1489,12 +1489,12 @@ export class SkylineView extends ItemView {
 		if (isNeedsAttention) {
 			colHeader.setAttr(
 				"title",
-				"Ideas whose status is not configured globally or is disabled for their project."
+				"Notes whose status is not configured globally or is disabled for their project."
 			);
 		} else if (isComplete) {
 			colHeader.setAttr(
 				"title",
-				"Complete column: stamps completed date when ideas arrive here."
+				"Complete column: stamps completed date when notes arrive here."
 			);
 		}
 
@@ -1595,8 +1595,8 @@ export class SkylineView extends ItemView {
 		const quickAddRowBtn = actions.createEl("button", {
 			cls: "clickable-icon skyline-row-action-btn",
 			attr: {
-				"aria-label": `Add idea to ${row.name}`,
-				title: "Add idea to this row",
+				"aria-label": `Add note to ${row.name}`,
+				title: "Add note to this row",
 			},
 		});
 		setIcon(quickAddRowBtn, "plus");
@@ -1677,11 +1677,11 @@ export class SkylineView extends ItemView {
 			} else {
 				const emptyAdd = cellEl.createEl("button", {
 					cls: "skyline-matrix-empty-add",
-					attr: { "aria-label": `Add idea in ${row.name} (${cell.column})` },
+					attr: { "aria-label": `Add note in ${row.name} (${cell.column})` },
 				});
 				const plusIcon = emptyAdd.createSpan({ cls: "skyline-btn-icon" });
 				setIcon(plusIcon, "plus");
-				emptyAdd.createSpan({ text: "Add idea" });
+				emptyAdd.createSpan({ text: "Add note" });
 				emptyAdd.addEventListener("click", (e) => {
 					e.stopPropagation();
 					this.activeInlineAddKey = inlineKey;
@@ -1770,9 +1770,9 @@ export class SkylineView extends ItemView {
 			return;
 		}
 		setIcon(iconEl, "sparkles");
-		empty.createEl("h3", { text: "Your Ideas matrix is ready" });
+		empty.createEl("h3", { text: "Your Notes matrix is ready" });
 		empty.createEl("p", {
-			text: `Create your first project under "${this.plugin.settings.rootFolder || "/"}", or capture an unassigned idea right away.`,
+			text: `Create your first project under "${this.plugin.settings.rootFolder || "/"}", or capture an unassigned note right away.`,
 		});
 		const btns = empty.createDiv({ cls: "skyline-empty-actions" });
 		const projBtn = btns.createEl("button", {
@@ -1784,7 +1784,7 @@ export class SkylineView extends ItemView {
 				this.render()
 			).open();
 		});
-		const itemBtn = btns.createEl("button", { text: "New idea" });
+		const itemBtn = btns.createEl("button", { text: "New note" });
 		itemBtn.addEventListener("click", () => {
 			new QuickAddIdeaModal(
 				this.app,
@@ -1850,8 +1850,8 @@ export class SkylineView extends ItemView {
 			const addBtn = groupActions.createEl("button", {
 				cls: "clickable-icon skyline-group-btn",
 				attr: {
-					"aria-label": `Add idea in ${node.name}`,
-					title: `Add idea in ${node.fullPath}`,
+					"aria-label": `Add note in ${node.name}`,
+					title: `Add note in ${node.fullPath}`,
 				},
 			});
 			setIcon(addBtn, "plus");
@@ -1934,7 +1934,7 @@ export class SkylineView extends ItemView {
 		});
 		const icon = addTrigger.createSpan({ cls: "skyline-btn-icon" });
 		setIcon(icon, "plus");
-		addTrigger.createSpan({ text: "Add idea" });
+		addTrigger.createSpan({ text: "Add note" });
 		addTrigger.addEventListener("click", (e) => {
 			e.stopPropagation();
 			this.activeInlineAddKey = inlineKey;
@@ -1951,7 +1951,7 @@ export class SkylineView extends ItemView {
 		const box = parent.createDiv({ cls: "skyline-inline-add-form" });
 		const input = box.createEl("input", {
 			type: "text",
-			placeholder: groupPath ? `New idea in ${groupPath}...` : "Idea title...",
+			placeholder: groupPath ? `New note in ${groupPath}...` : "Note title...",
 			cls: "skyline-inline-add-input",
 		});
 
@@ -2108,7 +2108,7 @@ export class SkylineView extends ItemView {
 		const moreBtn = cardActions.createEl("button", {
 			cls: "clickable-icon skyline-card-menu-btn",
 			attr: {
-				"aria-label": "Idea actions",
+				"aria-label": "Note actions",
 				title: "Move or actions",
 			},
 		});
@@ -2472,7 +2472,7 @@ export class SkylineView extends ItemView {
 		});
 
 		menu.addItem((mi) => {
-			mi.setTitle("Time-box idea...")
+			mi.setTitle("Time-box note...")
 				.setIcon("calendar-plus")
 				.onClick(() => {
 					const viewTz = resolveEffectiveTimezone(this.plugin.settings.defaultTimezone);
@@ -2523,7 +2523,7 @@ export class SkylineView extends ItemView {
 		menu.addSeparator();
 
 		menu.addItem((mi) => {
-			mi.setTitle("Add task for this idea...")
+			mi.setTitle("Add task for this note...")
 				.setIcon("check-circle-2")
 				.onClick(() => {
 					new QuickAddTaskModal(
@@ -2652,7 +2652,7 @@ export class SkylineView extends ItemView {
 		menu.addSeparator();
 
 		menu.addItem((mi) => {
-			mi.setTitle("Edit task / link idea...")
+			mi.setTitle("Edit task / link note...")
 				.setIcon("pencil")
 				.onClick(() => {
 					new EditTaskModal(
@@ -2668,7 +2668,7 @@ export class SkylineView extends ItemView {
 
 		if (idea) {
 			menu.addItem((mi) => {
-				mi.setTitle(`Open linked idea "${idea.title}"`)
+				mi.setTitle(`Open linked note "${idea.title}"`)
 					.setIcon("lightbulb")
 					.onClick(() => {
 						void this.plugin.vaultService.openItem(idea.path, false);
@@ -2916,7 +2916,7 @@ export class SkylineView extends ItemView {
 
 		if (column !== NEEDS_ATTENTION_COLUMN) {
 			menu.addItem((mi) => {
-				mi.setTitle("Add idea in group")
+				mi.setTitle("Add note in group")
 					.setIcon("plus")
 					.onClick(() => {
 						this.activeInlineAddKey = `${row.key}::${column}::${node.fullPath}`;
@@ -2966,7 +2966,7 @@ export class SkylineView extends ItemView {
 				: `New group in ${projectFolderName}`,
 			fieldLabel: "Group folder name",
 			description:
-				"Groups appear on the board as soon as they contain an idea in that stage (and are immediately available in New idea).",
+				"Groups appear on the board as soon as they contain a note in that stage (and are immediately available in New note).",
 			placeholder: "e.g. YouTube or Shorts",
 			submitLabel: "Create group",
 			onSubmit: async (val) => {

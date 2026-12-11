@@ -785,7 +785,7 @@ function renderCalendarSegment(params: {
 		}
 		if (heightPx >= 44) {
 			const playBtn = block.createEl("button", {
-				text: "Pick idea",
+				text: "Pick note",
 				cls: "skyline-cal-play-btn",
 				attr: { type: "button" },
 			});

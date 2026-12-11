@@ -544,20 +544,10 @@ export class VaultService {
 		}
 		const cleanTitle = sanitizeSegment(input.title);
 		if (!cleanTitle) {
-			throw new Error("Please enter a valid idea title.");
+			throw new Error("Please enter a valid note title.");
 		}
 
-		let resolvedProjectId: string | null = null;
-		let projectFolderName: string | null = null;
-		if (input.project) {
-			projectFolderName = input.project.folderName;
-			if (input.project.isImplicit) {
-				const ensured = await this.ensureProjectNote(input.project.folderName);
-				resolvedProjectId = ensured.id;
-			} else {
-				resolvedProjectId = input.project.id;
-			}
-		}
+		const projectFolderName = input.project ? input.project.folderName : null;
 
 		const folderPath = this.buildFolderPath(
 			projectFolderName,
@@ -574,40 +564,53 @@ export class VaultService {
 			throw new Error(`A note named "${cleanTitle}.md" already exists in this location.`);
 		}
 
-		const initialBody = input.notes?.trim() ? `\n${input.notes.trim()}\n` : "\n";
+		const initialBody = input.notes?.trim() ? `${input.notes.trim()}\n` : "";
 		const file = await this.app.vault.create(filePath, initialBody);
-		const ideaId = generateEntityId("idea");
 
-		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-			fm["type"] = "idea";
-			fm["id"] = ideaId;
-			fm["status"] = input.status;
-			if (input.colour) fm["colour"] = input.colour;
-			if (resolvedProjectId) {
-				fm["project_id"] = resolvedProjectId;
-			}
-			if (input.priority) {
-				fm["priority"] = input.priority;
-			}
-			if (input.inPriorities) {
-				fm["in_priorities"] = true;
-			}
-			if (input.start?.trim()) {
-				fm["start"] = input.start.trim();
-			}
-			if (input.due?.trim()) {
-				fm["due"] = input.due.trim();
-			}
-			if (input.estimate?.trim()) {
-				fm["estimate"] = input.estimate.trim();
-			}
-			if (input.tags && input.tags.length > 0) {
-				fm["tags"] = input.tags;
-			}
-			if (settings.completeColumn && input.status === settings.completeColumn) {
-				fm["completed"] = todayIsoDate();
-			}
-		});
+		const defaultStatus = allowedColumns[0] ?? settings.columns[0] ?? "Inbox";
+		const isCompleteStatus = Boolean(
+			settings.completeColumn && input.status === settings.completeColumn
+		);
+		const needsFrontmatter =
+			input.status !== defaultStatus ||
+			Boolean(input.colour) ||
+			Boolean(input.priority) ||
+			Boolean(input.inPriorities) ||
+			Boolean(input.start?.trim()) ||
+			Boolean(input.due?.trim()) ||
+			Boolean(input.estimate?.trim()) ||
+			Boolean(input.tags && input.tags.length > 0) ||
+			isCompleteStatus;
+
+		if (needsFrontmatter) {
+			await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+				if (input.status !== defaultStatus) {
+					fm["status"] = input.status;
+				}
+				if (input.colour) fm["colour"] = input.colour;
+				if (input.priority) {
+					fm["priority"] = input.priority;
+				}
+				if (input.inPriorities) {
+					fm["in_priorities"] = true;
+				}
+				if (input.start?.trim()) {
+					fm["start"] = input.start.trim();
+				}
+				if (input.due?.trim()) {
+					fm["due"] = input.due.trim();
+				}
+				if (input.estimate?.trim()) {
+					fm["estimate"] = input.estimate.trim();
+				}
+				if (input.tags && input.tags.length > 0) {
+					fm["tags"] = input.tags;
+				}
+				if (isCompleteStatus) {
+					fm["completed"] = todayIsoDate();
+				}
+			});
+		}
 
 		return file;
 	}
@@ -703,38 +706,40 @@ export class VaultService {
 		}
 
 		if (statusChanged || projectChanged) {
-			await this.app.fileManager.processFrontMatter(
-				abstractFile,
-				(fm: Record<string, unknown>) => {
-					fm["type"] = "idea";
-					if (!fm["id"]) {
-						fm["id"] = idea.id.startsWith("path:")
-							? generateEntityId("idea")
-							: idea.id;
-					}
-					fm["status"] = targetStatus;
-					if (targetProjectId) {
-						fm["project_id"] = targetProjectId;
-					} else {
-						delete fm["project_id"];
-					}
-					if (settings.completeColumn) {
-						if (
-							targetStatus === settings.completeColumn &&
-							previousStatus !== settings.completeColumn
-						) {
-							if (!fm["completed"]) {
-								fm["completed"] = todayIsoDate();
+			const cache = this.app.metadataCache.getFileCache(abstractFile);
+			const hasExplicitProjectId = cache?.frontmatter?.["project_id"] !== undefined;
+			if (statusChanged || hasExplicitProjectId) {
+				await this.app.fileManager.processFrontMatter(
+					abstractFile,
+					(fm: Record<string, unknown>) => {
+						if (statusChanged) {
+							fm["status"] = targetStatus;
+						}
+						if (projectChanged && fm["project_id"] !== undefined) {
+							if (targetProjectId) {
+								fm["project_id"] = targetProjectId;
+							} else {
+								delete fm["project_id"];
 							}
-						} else if (
-							previousStatus === settings.completeColumn &&
-							targetStatus !== settings.completeColumn
-						) {
-							delete fm["completed"];
+						}
+						if (settings.completeColumn) {
+							if (
+								targetStatus === settings.completeColumn &&
+								previousStatus !== settings.completeColumn
+							) {
+								if (!fm["completed"]) {
+									fm["completed"] = todayIsoDate();
+								}
+							} else if (
+								previousStatus === settings.completeColumn &&
+								targetStatus !== settings.completeColumn
+							) {
+								delete fm["completed"];
+							}
 						}
 					}
-				}
-			);
+				);
+			}
 		}
 
 		this.showIdeaUndoNotice({

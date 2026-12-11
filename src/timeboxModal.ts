@@ -60,7 +60,7 @@ class AttachmentSuggestModal extends FuzzySuggestModal<AttachmentChoice> {
 		private readonly onSelect: (choice: AttachmentChoice) => void
 	) {
 		super(app);
-		this.setPlaceholder("Search ideas or vault notes...");
+		this.setPlaceholder("Search notes...");
 
 		const projectById = new Map(projects.map((p) => [p.id, p]));
 		const ideaPaths = new Set<string>();
@@ -69,7 +69,7 @@ class AttachmentSuggestModal extends FuzzySuggestModal<AttachmentChoice> {
 			.map((idea) => {
 				ideaPaths.add(idea.path);
 				const proj = idea.projectId ? projectById.get(idea.projectId) : null;
-				const label = proj ? `Idea: ${proj.title} / ${idea.title}` : `Idea: ${idea.title}`;
+				const label = proj ? `${proj.title} / ${idea.title}` : idea.title;
 				return { kind: "idea", idea, label };
 			});
 
@@ -206,7 +206,7 @@ export class TimeboxModal extends Modal {
 					});
 					const iconEl = ideaBtn.createSpan({ cls: "skyline-btn-icon" });
 					setIcon(iconEl, "external-link");
-					ideaBtn.createSpan({ text: `Open idea: ${linkedIdea.title}` });
+					ideaBtn.createSpan({ text: `Open note: ${linkedIdea.title}` });
 					ideaBtn.addEventListener("click", () => {
 						this.close();
 						void this.vaultService.openItem(linkedIdea.path);
@@ -235,7 +235,7 @@ export class TimeboxModal extends Modal {
 		// Mode switcher
 		const modeWrap = contentEl.createDiv({ cls: "skyline-tb-mode-bar" });
 		const modes: Array<{ key: TimeboxMode; label: string }> = [
-			{ key: "idea", label: "Idea focus" },
+			{ key: "idea", label: "Note focus" },
 			{ key: "event", label: "Event" },
 			{ key: "projects", label: "Project hours" },
 			{ key: "play", label: "Play" },
@@ -459,12 +459,12 @@ export class TimeboxModal extends Modal {
 			: null;
 
 		const setting = new Setting(container)
-			.setName("Idea")
+			.setName("Note")
 			.setDesc(
-				"One idea per time-box. While active, Priorities focuses on this idea and all its linked tasks."
+				"One note per time-box. While active, Priorities focuses on this note and all its linked tasks."
 			)
 			.addDropdown((dd) => {
-				dd.addOption("", "Select an idea...");
+				dd.addOption("", "Select a note...");
 				const sortedIdeas = [...this.ideas].sort((a, b) =>
 					a.title.localeCompare(b.title)
 				);
@@ -499,18 +499,18 @@ export class TimeboxModal extends Modal {
 		const cleanNote = this.notePath.trim();
 		const hasAttachment = Boolean(selectedIdea || cleanNote);
 
-		let desc = "Attach a Skyline idea or any Markdown note from your vault.";
+		let desc = "Attach any Markdown note from your vault.";
 		if (selectedIdea) {
 			const proj = selectedIdea.projectId ? projectById.get(selectedIdea.projectId) : null;
 			desc = proj
-				? `Idea: ${proj.title} / ${selectedIdea.title}`
-				: `Idea: ${selectedIdea.title}`;
+				? `${proj.title} / ${selectedIdea.title}`
+				: selectedIdea.title;
 		} else if (cleanNote) {
 			desc = cleanNote;
 		}
 
 		const setting = new Setting(container)
-			.setName("Attached idea / note (optional)")
+			.setName("Attached note (optional)")
 			.setDesc(desc)
 			.addButton((btn) => {
 				btn.setButtonText(hasAttachment ? "Change" : "Choose").onClick(() => {
@@ -570,7 +570,7 @@ export class TimeboxModal extends Modal {
 				cls: "skyline-tb-rules-heading",
 			});
 			container.createEl("p", {
-				text: "Set each project to Neither (default), Include, or Exclude. If any project is Included, only Included projects appear in Priorities and Ideas during these hours. If only Exclusions are set, everything except Excluded projects appears.",
+				text: "Set each project to Neither (default), Include, or Exclude. If any project is Included, only Included projects appear in Priorities and Notes during these hours. If only Exclusions are set, everything except Excluded projects appears.",
 				cls: "skyline-tb-rules-desc",
 			});
 
@@ -619,7 +619,7 @@ export class TimeboxModal extends Modal {
 
 		if (this.mode === "event") {
 			container.createEl("p", {
-				text: "A general calendar event. Optionally attach an idea or vault note for quick reference.",
+				text: "A general calendar event. Optionally attach a vault note for quick reference.",
 				cls: "skyline-tb-rules-desc",
 			});
 			this.renderUnifiedAttachmentSetting(container);
@@ -628,7 +628,7 @@ export class TimeboxModal extends Modal {
 
 		// Play mode
 		container.createEl("p", {
-			text: "Leave this free-time slot open now. Click Pick idea on the Calendar when you are ready, and Skyline will help you choose an eligible idea. For recurring Play blocks, picking an idea assigns it only to that single day.",
+			text: "Leave this free-time slot open now. Click Pick note on the Calendar when you are ready, and Skyline will help you choose an eligible note. For recurring Play blocks, picking a note assigns it only to that single day.",
 			cls: "skyline-tb-rules-desc",
 		});
 		this.renderUnifiedAttachmentSetting(container);
@@ -682,7 +682,7 @@ export class TimeboxModal extends Modal {
 			return;
 		}
 		if (this.mode === "idea" && !this.ideaId) {
-			new Notice("Please select an idea to focus on.");
+			new Notice("Please select a note to focus on.");
 			return;
 		}
 

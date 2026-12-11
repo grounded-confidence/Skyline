@@ -86,7 +86,7 @@ export class QuickAddIdeaModal extends Modal {
 		contentEl.empty();
 		contentEl.addClass("skyline-modal");
 
-		new Setting(contentEl).setName("New idea").setHeading();
+		new Setting(contentEl).setName("New note").setHeading();
 
 		let groupInputEl: HTMLInputElement | null = null;
 		let datalistEl: HTMLDataListElement | null = null;
@@ -127,7 +127,7 @@ export class QuickAddIdeaModal extends Modal {
 		};
 
 		new Setting(contentEl).setName("Title").addText((text) => {
-			text.setPlaceholder("Idea title");
+			text.setPlaceholder("Note title");
 			text.onChange((val) => {
 				this.titleText = val;
 			});
@@ -241,10 +241,10 @@ export class QuickAddIdeaModal extends Modal {
 			});
 
 		new Setting(contentEl)
-			.setName("Notes")
-			.setDesc("Optional Markdown notes body.")
+			.setName("Content")
+			.setDesc("Optional Markdown body.")
 			.addTextArea((area) => {
-				area.setPlaceholder("Write notes or context for this idea...");
+				area.setPlaceholder("Write content for this note...");
 				area.inputEl.rows = 3;
 				area.inputEl.addClass("skyline-textarea-full");
 				area.onChange((val) => {
@@ -258,13 +258,13 @@ export class QuickAddIdeaModal extends Modal {
 			.createEl("button", { text: "Add and open" })
 			.addEventListener("click", () => void this.submit(true));
 		footer
-			.createEl("button", { text: "Add idea", cls: "mod-cta" })
+			.createEl("button", { text: "Add note", cls: "mod-cta" })
 			.addEventListener("click", () => void this.submit(false));
 	}
 
 	private async submit(openAfter: boolean): Promise<void> {
 		if (!this.titleText.trim()) {
-			new Notice("Please enter an idea title.");
+			new Notice("Please enter a note title.");
 			return;
 		}
 		try {
@@ -288,7 +288,7 @@ export class QuickAddIdeaModal extends Modal {
 			if (openAfter) {
 				await this.vaultService.openItem(file.path, false);
 			} else {
-				new Notice(`Added idea "${file.basename}".`);
+				new Notice(`Added note "${file.basename}".`);
 			}
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
@@ -356,8 +356,8 @@ export class QuickAddTaskModal extends Modal {
 		});
 
 		new Setting(contentEl)
-			.setName("Linked idea")
-			.setDesc("Project is derived automatically from the linked idea.")
+			.setName("Linked note")
+			.setDesc("Project is derived automatically from the linked note.")
 			.addDropdown((dropdown) => {
 				dropdown.addOption(STANDALONE_IDEA_VALUE, "None (standalone task)");
 				for (const idea of this.ideas) {
@@ -476,8 +476,8 @@ export class EditTaskModal extends Modal {
 		const projectById = new Map(this.projects.map((p) => [p.id, p]));
 
 		new Setting(contentEl)
-			.setName("Linked idea")
-			.setDesc("Project is derived automatically from the linked idea.")
+			.setName("Linked note")
+			.setDesc("Project is derived automatically from the linked note.")
 			.addDropdown((dropdown) => {
 				dropdown.addOption(STANDALONE_IDEA_VALUE, "None (standalone task)");
 				for (const idea of this.ideas) {
@@ -939,7 +939,7 @@ export class MoveIdeaModal extends Modal {
 		const footer = contentEl.createDiv({ cls: "skyline-modal-footer" });
 		footer.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
 		footer
-			.createEl("button", { text: "Move idea", cls: "mod-cta" })
+			.createEl("button", { text: "Move note", cls: "mod-cta" })
 			.addEventListener("click", () => {
 				void (async () => {
 					const proj = this.getTargetProject();

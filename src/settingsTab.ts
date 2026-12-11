@@ -171,7 +171,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 		const card = parent.createDiv({ cls: "skyline-settings-card" });
 		new Setting(card)
 			.setName("Workspace and calendar")
-			.setDesc("Core defaults for Priorities, Ideas, and Calendar views.")
+			.setDesc("Core defaults for Priorities, Notes, and Calendar views.")
 			.setHeading();
 
 		new Setting(card)
@@ -180,7 +180,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 			.addDropdown((dropdown) =>
 				dropdown
 					.addOption("priorities", "Priorities view")
-					.addOption("ideas", "Ideas view")
+					.addOption("ideas", "Notes view")
 					.addOption("calendar", "Calendar view")
 					.setValue(this.plugin.settings.defaultView)
 					.onChange(async (value) => {
@@ -316,7 +316,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 		const card = parent.createDiv({ cls: "skyline-settings-card" });
 		new Setting(card)
 			.setName("Workflow stages")
-			.setDesc("Global stages for Ideas. Use the eye to hide or show a stage.")
+			.setDesc("Global stages for Notes. Use the eye to hide or show a stage.")
 			.setHeading();
 
 		const columns = this.plugin.settings.columns;

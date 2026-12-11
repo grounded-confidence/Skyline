@@ -52,7 +52,7 @@ export default class SkylinePlugin extends Plugin {
 
 		this.addCommand({
 			id: "open-skyline-ideas",
-			name: "Open Ideas",
+			name: "Open Notes",
 			callback: () => {
 				void this.activateBoardView("ideas");
 			},
@@ -91,7 +91,7 @@ export default class SkylinePlugin extends Plugin {
 
 		this.addCommand({
 			id: "quick-add-idea",
-			name: "New idea",
+			name: "New note",
 			callback: () => {
 				const snapshot = this.vaultService.collectSnapshot();
 				const ws = buildWorkspaceModel(

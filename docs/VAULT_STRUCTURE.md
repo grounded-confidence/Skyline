@@ -193,9 +193,9 @@ estimate: 3h
 
 | Field | Required | Values and behaviour |
 |---|---|---|
-| `type` | No | Use `idea` for explicitness. Do not use `project`, `task`, or `timebox` on an Idea. |
-| `id` | Recommended; needed for linked Tasks | A unique stable string. Skyline generates IDs beginning with `idea_`. |
-| `project_id` | No | The parent Project's `id`. Omit or remove it for an unassigned Idea. |
+| `type` | No | Omit for plain Obsidian notes (`idea` is accepted for backwards compatibility). Do not use `project`, `task`, or `timebox` on a Note. |
+| `id` | Optional; added automatically when linked | A unique stable string stamped automatically if a Task or TimeBox links to this note. |
+| `project_id` | No | Optional parent Project `id`; omitted by default since folder location determines the Project. |
 | `status` | No | One configured workflow column allowed for this Project. Missing status defaults to the Project's first allowed column. Matching is case-sensitive. |
 | `priority` | No | `high`, `medium`, or `low`. |
 | `colour` | No | `red`, `orange`, `yellow`, `green`, `blue`, or `purple`. Omit for none. `color` is accepted as an alias. |

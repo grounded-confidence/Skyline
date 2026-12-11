@@ -33,13 +33,13 @@ export class PlayPickerModal extends Modal {
 		contentEl.empty();
 		this.modalEl.addClass("skyline-play-modal");
 
-		contentEl.createEl("h2", { text: "Play time: pick an idea" });
+		contentEl.createEl("h2", { text: "Play time: pick a note" });
 
 		const isRecurring = this.occurrence.timebox.repeatDays.length > 0;
 		const metaText = `${this.occurrence.sourceDateIso}, ${this.occurrence.timebox.startTime} - ${this.occurrence.timebox.endTime} (${this.occurrence.durationMinutes}m). ${
 			isRecurring
-				? "Assigning an idea applies only to this date; future sessions stay open for Play."
-				: "Assigning an idea updates this Play block into an Idea Focus session."
+				? "Assigning a note applies only to this date; future sessions stay open for Play."
+				: "Assigning a note updates this Play block into a Note Focus session."
 		}`;
 		contentEl.createEl("p", { text: metaText, cls: "skyline-play-meta" });
 
@@ -103,7 +103,7 @@ export class PlayPickerModal extends Modal {
 	private pickRandomCandidate(): void {
 		const candidates = this.getCandidates();
 		if (candidates.length === 0) {
-			new Notice("No eligible ideas match this filter.");
+			new Notice("No eligible notes match this filter.");
 			return;
 		}
 		const pool =
@@ -171,8 +171,8 @@ export class PlayPickerModal extends Modal {
 		if (candidates.length === 0) {
 			const msg =
 				this.filterMode === "fits"
-					? `No eligible ideas have an estimate that fits within ${this.occurrence.durationMinutes} minutes.`
-					: "No eligible ideas are available for this Play slot (check active Project hours rules or add new ideas).";
+					? `No eligible notes have an estimate that fits within ${this.occurrence.durationMinutes} minutes.`
+					: "No eligible notes are available for this Play slot (check active Project hours rules or add new notes).";
 			list.createEl("div", { text: msg, cls: "skyline-play-empty" });
 			return;
 		}
