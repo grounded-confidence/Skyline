@@ -22,7 +22,6 @@ import { SKYLINE_ICON_ID } from "./icon";
 import {
 	BulkMoveNotesModal,
 	DeleteProjectModal,
-	EditTaskModal,
 	MoveIdeaModal,
 	ProjectModal,
 	QuickAddIdeaModal,
@@ -32,6 +31,7 @@ import {
 import { normalizeFolderPath } from "./parser";
 import { PlayPickerModal } from "./playPickerModal";
 import { getProjectWorkflowColumns, getVisibleWorkflowColumns } from "./projectColumns";
+import { TaskDetailModal } from "./taskDetailModal";
 import { TimeboxModal } from "./timeboxModal";
 import { getZonedParts, resolveEffectiveTimezone, todayIsoInTimezone } from "./timezone";
 import {
@@ -46,6 +46,7 @@ import {
 	SkylineIdea,
 	SkylineColour,
 	SkylineProject,
+	SkylineTask,
 	SkylineWorkspaceModel,
 	TaskStatus,
 	TimeboxFilterOverride,
@@ -1367,10 +1368,11 @@ export class SkylineView extends ItemView {
 		}
 
 		card.addEventListener("click", (e: MouseEvent) => {
-			void this.plugin.vaultService.openItem(
-				task.path,
-				e.metaKey || e.ctrlKey || e.button === 1
-			);
+			if (e.metaKey || e.ctrlKey || e.button === 1) {
+				void this.plugin.vaultService.openItem(task.path, true);
+				return;
+			}
+			this.openTaskEditor(task, workspace);
 		});
 
 		card.addEventListener("contextmenu", (e: MouseEvent) => {
@@ -3077,6 +3079,21 @@ export class SkylineView extends ItemView {
 		menu.showAtMouseEvent(event);
 	}
 
+	private openTaskEditor(
+		task: SkylineTask,
+		workspace: SkylineWorkspaceModel
+	): void {
+		new TaskDetailModal(
+			this.app,
+			task,
+			this.plugin.vaultService,
+			this.plugin.settings,
+			workspace.allIdeas,
+			workspace.projects,
+			() => this.render()
+		).open();
+	}
+
 	private openTaskMenu(
 		event: MouseEvent,
 		resolved: ResolvedTask,
@@ -3106,14 +3123,7 @@ export class SkylineView extends ItemView {
 			mi.setTitle("Edit task / link note...")
 				.setIcon("pencil")
 				.onClick(() => {
-					new EditTaskModal(
-						this.app,
-						task,
-						this.plugin.vaultService,
-						workspace.ideas,
-						workspace.projects,
-						() => this.render()
-					).open();
+					this.openTaskEditor(task, workspace);
 				});
 		});
 

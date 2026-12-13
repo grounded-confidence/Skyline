@@ -31,7 +31,8 @@ src/
 ├── projectColumns.ts # Per-project column override normalisation and resolution
 ├── vaultService.ts   # MetadataCache snapshot reader + collision-safe file/frontmatter mutations + Undo
 ├── skylineView.ts    # Obsidian ItemView hosting Priorities (Page 1), Ideas (Page 2), and Calendar (Page 3)
-├── modals.ts         # ProjectModal, QuickAddIdeaModal, QuickAddTaskModal, EditTaskModal, MoveIdeaModal
+├── taskDetailModal.ts # Two-pane task editing view showing editable task details and the attached note
+├── modals.ts         # ProjectModal, QuickAddIdeaModal, QuickAddTaskModal, MoveIdeaModal, BulkMoveNotesModal
 ├── settingsTab.ts    # Obsidian PluginSettingTab for folders, workflow columns, and Priorities view options
 └── main.ts           # Plugin lifecycle, view registration, commands, and persistence
 ```

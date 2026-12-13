@@ -244,6 +244,29 @@ export function stripFrontmatter(markdown: string): string {
 	return afterFence.slice(nextNewline + 1).trim();
 }
 
+/**
+ * Replaces the Markdown body of a note while preserving any leading YAML frontmatter
+ * block and existing line ending style.
+ */
+export function replaceNoteBody(markdown: string, nextBody: string): string {
+	const eol = markdown.includes("\r\n") ? "\r\n" : "\n";
+	const normalized = markdown.replace(/\r\n/g, "\n");
+	const cleanedBody = nextBody.replace(/\r\n/g, "\n").trim();
+
+	const fmMatch = normalized.match(/^---\n(?:[\s\S]*?\n)?---[ \t]*(?:\n|$)/);
+	if (fmMatch) {
+		const frontmatterBlock = fmMatch[0].replace(/\n$/, "");
+		const combined = cleanedBody
+			? `${frontmatterBlock}\n\n${cleanedBody}\n`
+			: `${frontmatterBlock}\n`;
+		return eol === "\n" ? combined : combined.replace(/\n/g, eol);
+	}
+
+	if (!cleanedBody) return "";
+	const combined = `${cleanedBody}\n`;
+	return eol === "\n" ? combined : combined.replace(/\n/g, eol);
+}
+
 function entryType(entry: RawNoteEntry): string {
 	const raw = entry.frontmatter?.["type"];
 	return typeof raw === "string" ? raw.trim().toLowerCase() : "";

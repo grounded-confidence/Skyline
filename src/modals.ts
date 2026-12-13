@@ -9,7 +9,6 @@ import {
 	SkylineIdea,
 	SkylineProject,
 	SkylineSettings,
-	SkylineTask,
 	TaskStatus,
 	UNASSIGNED_LABEL,
 } from "./types";
@@ -437,117 +436,6 @@ export class QuickAddTaskModal extends Modal {
 			const msg = err instanceof Error ? err.message : String(err);
 			new Notice(msg);
 		}
-	}
-
-	onClose(): void {
-		this.contentEl.empty();
-	}
-}
-
-export class EditTaskModal extends Modal {
-	private selectedIdeaId: string | null;
-	private selectedStatus: TaskStatus;
-	private selectedPriority: Priority;
-	private selectedColour: SkylineColour;
-	private dueDate: string;
-
-	constructor(
-		app: App,
-		private readonly task: SkylineTask,
-		private readonly vaultService: VaultService,
-		private readonly ideas: SkylineIdea[],
-		private readonly projects: SkylineProject[],
-		private readonly onSaved?: () => void
-	) {
-		super(app);
-		this.selectedIdeaId = task.ideaId;
-		this.selectedStatus = task.status;
-		this.selectedPriority = task.priority;
-		this.selectedColour = task.colour;
-		this.dueDate = task.due ?? "";
-	}
-
-	onOpen(): void {
-		const { contentEl } = this;
-		contentEl.empty();
-		contentEl.addClass("skyline-modal");
-
-		new Setting(contentEl).setName(`Edit task "${this.task.title}"`).setHeading();
-		const projectById = new Map(this.projects.map((p) => [p.id, p]));
-
-		new Setting(contentEl)
-			.setName("Linked note")
-			.setDesc("Project is derived automatically from the linked note.")
-			.addDropdown((dropdown) => {
-				dropdown.addOption(STANDALONE_IDEA_VALUE, "None (standalone task)");
-				for (const idea of this.ideas) {
-					dropdown.addOption(idea.id, formatIdeaOptionLabel(idea, projectById));
-				}
-				if (this.selectedIdeaId && !this.ideas.some((i) => i.id === this.selectedIdeaId)) {
-					dropdown.addOption(this.selectedIdeaId, this.selectedIdeaId);
-				}
-				dropdown.setValue(this.selectedIdeaId ?? STANDALONE_IDEA_VALUE);
-				dropdown.onChange((val) => {
-					this.selectedIdeaId = val === STANDALONE_IDEA_VALUE ? null : val;
-				});
-			});
-
-		new Setting(contentEl).setName("Status").addDropdown((dropdown) => {
-			dropdown.addOption("todo", "Todo");
-			dropdown.addOption("in-progress", "In progress");
-			dropdown.addOption("done", "Done");
-			dropdown.setValue(this.selectedStatus);
-			dropdown.onChange((val) => {
-				this.selectedStatus = val as TaskStatus;
-			});
-		});
-
-		new Setting(contentEl).setName("Priority").addDropdown((dropdown) => {
-			dropdown.addOption("", "None");
-			dropdown.addOption("low", "Low");
-			dropdown.addOption("medium", "Medium");
-			dropdown.addOption("high", "High");
-			dropdown.setValue(this.selectedPriority);
-			dropdown.onChange((val) => {
-				this.selectedPriority = val as Priority;
-			});
-		});
-
-		const colourSetting = new Setting(contentEl).setName("Colour");
-		renderColourPickerControl(colourSetting.controlEl, this.selectedColour, (val) => {
-			this.selectedColour = val;
-		});
-
-		new Setting(contentEl).setName("Due date").addText((text) => {
-			text.inputEl.type = "date";
-			text.setValue(this.dueDate);
-			text.onChange((val) => {
-				this.dueDate = val;
-			});
-		});
-
-		const footer = contentEl.createDiv({ cls: "skyline-modal-footer" });
-		footer.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
-		footer
-			.createEl("button", { text: "Save task", cls: "mod-cta" })
-			.addEventListener("click", () => {
-				void (async () => {
-					try {
-						await this.vaultService.updateTask(this.task, {
-							status: this.selectedStatus,
-							ideaId: this.selectedIdeaId,
-							priority: this.selectedPriority,
-							colour: this.selectedColour,
-							due: this.dueDate,
-						});
-						this.close();
-						this.onSaved?.();
-					} catch (err) {
-						const msg = err instanceof Error ? err.message : String(err);
-						new Notice(msg);
-					}
-				})();
-			});
 	}
 
 	onClose(): void {

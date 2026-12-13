@@ -2,7 +2,7 @@ import { App, Notice, TAbstractFile, TFile, TFolder, normalizePath } from "obsid
 import { FolderSnapshot } from "./boardBuilder";
 import { setChecklistLineStatus } from "./checklist";
 import { generateEntityId } from "./id";
-import { normalizeFolderPath, stripFrontmatter } from "./parser";
+import { normalizeFolderPath, replaceNoteBody, stripFrontmatter } from "./parser";
 import { getProjectWorkflowColumns } from "./projectColumns";
 import {
 	Priority,
@@ -96,11 +96,13 @@ export interface CreateTaskInput {
 }
 
 export interface UpdateTaskInput {
+	title?: string;
 	status?: TaskStatus;
 	ideaId?: string | null;
 	priority?: Priority;
 	colour?: SkylineColour;
 	due?: string;
+	notes?: string;
 }
 
 export interface CreateTimeboxInput {
@@ -1029,6 +1031,24 @@ export class VaultService {
 			throw new Error(`Could not find task "${task.title}".`);
 		}
 
+		if (updates.title !== undefined) {
+			const cleanTitle = sanitizeSegment(updates.title);
+			if (!cleanTitle) {
+				throw new Error("Please enter a valid task title.");
+			}
+			if (cleanTitle !== abstractFile.basename) {
+				const parentPath = abstractFile.parent?.path ?? this.buildTasksFolderPath();
+				const destPath = normalizePath(
+					parentPath ? `${parentPath}/${cleanTitle}.md` : `${cleanTitle}.md`
+				);
+				const isCaseOnlyRename = destPath.toLowerCase() === abstractFile.path.toLowerCase();
+				if (!isCaseOnlyRename && this.app.vault.getAbstractFileByPath(destPath)) {
+					throw new Error(`A task named "${cleanTitle}.md" already exists.`);
+				}
+				await this.app.fileManager.renameFile(abstractFile, destPath);
+			}
+		}
+
 		const resolvedIdeaId =
 			updates.ideaId !== undefined
 				? updates.ideaId
@@ -1075,6 +1095,12 @@ export class VaultService {
 				}
 			}
 		);
+
+		if (updates.notes !== undefined) {
+			await this.app.vault.process(abstractFile, (raw) =>
+				replaceNoteBody(raw, updates.notes ?? "")
+			);
+		}
 	}
 
 	async setTaskPriority(task: SkylineTask, priority: Priority): Promise<void> {
@@ -1381,6 +1407,14 @@ export class VaultService {
 		if (!(abstractFile instanceof TFile)) return "";
 		const raw = await this.app.vault.cachedRead(abstractFile);
 		return stripFrontmatter(raw);
+	}
+
+	async writeNoteBody(path: string, body: string): Promise<void> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(path);
+		if (!(abstractFile instanceof TFile)) {
+			throw new Error("Note not found.");
+		}
+		await this.app.vault.process(abstractFile, (raw) => replaceNoteBody(raw, body));
 	}
 
 	private showIdeaUndoNotice(params: {
