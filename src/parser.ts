@@ -8,6 +8,7 @@ import {
 	SkylineSettings,
 	SkylineTask,
 	SkylineTimebox,
+	TaskBucket,
 	TaskStatus,
 	TimeboxMode,
 	WEEKDAY_KEYS,
@@ -24,6 +25,7 @@ const RESERVED_FRONTMATTER_KEYS = new Set([
 	"idea_id",
 	"outcome",
 	"status",
+	"bucket",
 	"priority",
 	"colour",
 	"color",
@@ -142,6 +144,14 @@ export function normalizeTaskStatus(raw: unknown): TaskStatus {
 	if (cleaned === "done") return "done";
 	if (cleaned === "in-progress" || cleaned === "in progress") return "in-progress";
 	return "todo";
+}
+
+export function normalizeTaskBucket(raw: unknown): TaskBucket {
+	if (typeof raw !== "string") return "later";
+	const cleaned = raw.trim().toLowerCase();
+	if (cleaned === "due-soon" || cleaned === "due soon") return "due-soon";
+	if (cleaned === "next") return "next";
+	return "later";
 }
 
 export function normalizePriority(raw: unknown): Priority {
@@ -406,6 +416,7 @@ export function parseTaskNote(entry: RawNoteEntry, settings: ParseSettings): Sky
 		path: entry.path,
 		title: entry.basename,
 		status: normalizeTaskStatus(fm["status"]),
+		bucket: normalizeTaskBucket(fm["bucket"]),
 		ideaId: optionalId(fm["idea_id"]),
 		priority: normalizePriority(fm["priority"]),
 		colour: normaliseSkylineColour(fm["colour"] ?? fm["color"]),

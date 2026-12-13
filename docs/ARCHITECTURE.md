@@ -98,7 +98,7 @@ buildWorkspaceModel()
         │
         ▼
 SkylineView.render()
-        ├── Priorities View (default): Split Tasks pane (Due Soon) + active Ideas columns (Draft, Organised)
+        ├── Priorities View (default): Split Tasks pane (Due Soon, Next, Later, Done buckets) + active Ideas columns (Draft, Organised)
         └── Ideas View: Left-column project matrix + collapsible nested group trees + Focus view
 ```
 

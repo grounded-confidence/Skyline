@@ -8,6 +8,7 @@ import {
 	SkylineProject,
 	SkylineSettings,
 	SkylineTask,
+	TaskBucket,
 	TaskStatus,
 	UNASSIGNED_LABEL,
 } from "./types";
@@ -26,6 +27,7 @@ function formatIdeaOptionLabel(
 export class TaskDetailModal extends Modal {
 	private titleText: string;
 	private selectedIdeaId: string | null;
+	private selectedBucket: TaskBucket;
 	private selectedStatus: TaskStatus;
 	private selectedPriority: Priority;
 	private selectedColour: SkylineColour;
@@ -59,6 +61,7 @@ export class TaskDetailModal extends Modal {
 		super(app);
 		this.titleText = task.title;
 		this.selectedIdeaId = task.ideaId;
+		this.selectedBucket = task.bucket;
 		this.selectedStatus = task.status;
 		this.selectedPriority = task.priority;
 		this.selectedColour = task.colour;
@@ -151,6 +154,16 @@ export class TaskDetailModal extends Modal {
 			});
 		this.projectHintEl = linkedSetting.descEl;
 		this.updateProjectHint();
+
+		new Setting(container).setName("Bucket").addDropdown((dropdown) => {
+			dropdown.addOption("due-soon", "Due Soon");
+			dropdown.addOption("next", "Next");
+			dropdown.addOption("later", "Later");
+			dropdown.setValue(this.selectedBucket);
+			dropdown.onChange((val) => {
+				this.selectedBucket = val as TaskBucket;
+			});
+		});
 
 		new Setting(container).setName("Status").addDropdown((dropdown) => {
 			dropdown.addOption("todo", "Todo");
@@ -451,6 +464,7 @@ export class TaskDetailModal extends Modal {
 		try {
 			await this.vaultService.updateTask(this.task, {
 				title: this.titleText,
+				bucket: this.selectedBucket,
 				status: this.selectedStatus,
 				ideaId: this.selectedIdeaId,
 				priority: this.selectedPriority,

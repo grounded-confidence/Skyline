@@ -108,7 +108,7 @@ Identifiers are short prefixed random slugs (`proj_`, `idea_`, `task_`). A folde
 
 A split page (wireframe 1):
 
-- **Left, Tasks**: numbered cards with a circular status toggle, a count of completed tasks, and a "Due Soon" heading. Shows tasks that are overdue or due within N days (default 7, configurable), plus high priority and in-progress tasks, plus tasks completed today (shown ticked). Sorted by due date, then priority. Each card shows a due badge, priority, and the derived `Project / Idea` link. Remaining tasks sit under a collapsible "Other tasks" section.
+- **Left, Tasks**: numbered cards with a circular status toggle. Tasks are grouped into collapsible **Due Soon**, **Next**, **Later**, and **Done** buckets chosen by the user, sorted by due date, then priority within each bucket. Drag a card between buckets to re-bucket it, or drop it on Done to complete it. Each card shows a due badge, priority, and the derived `Project / Idea` link. New tasks default to Later.
 - **Right, Ideas**: a dotted canvas with the configured Priorities columns (default Draft and Organised). One section per active project that has at least one idea in those columns. Empty cells show a dashed "Empty" slot that still accepts drops. Cards open the note on click and can be dragged between columns.
 
 ### Ideas view (page 2)
@@ -186,7 +186,7 @@ Open Skyline, Open Priorities, Open Ideas, Open Calendar view, New idea, New tas
 ## Open questions
 
 - Should archived projects be hidden from the task pane's derived labels? Current answer: no, labels still show
-- Should completed tasks older than today be listed anywhere? Current answer: only under Other tasks when active; done tasks are counted, not listed
+- Should completed tasks older than today be listed anywhere? Current answer: yes, under the collapsible Done bucket
 - Should the Tasks pane allow manual ordering? Current answer: automatic for v1
 
 ## Principles

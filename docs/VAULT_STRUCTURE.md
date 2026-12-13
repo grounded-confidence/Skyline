@@ -22,7 +22,6 @@ Check **Settings → Skyline** before migrating. The defaults are:
 | Project workflow columns | No overrides | Every Project and the Unassigned row uses all global columns unless given a subset. |
 | Hidden columns | None | Global Idea statuses filtered from both views. |
 | Hidden projects | None | Project folders and their linked Tasks filtered from both views. |
-| Due soon window | `7` days | Controls which dated Tasks appear under Due Soon. |
 
 The root, Tasks, and Timeboxes folder names are configurable. Replace the names in the examples below if your settings differ. An empty root folder setting means the vault root, so every non-hidden top-level folder except the Tasks and Timeboxes folders becomes a Project.
 
@@ -246,6 +245,7 @@ Book the venue and confirm the recording time.
 | `id` | Recommended | A unique stable string. Skyline generates IDs beginning with `task_`. |
 | `idea_id` | No | The linked Idea's exact `id`, not its filename or path. Omit it for a standalone Task. |
 | `status` | No | `todo`, `in-progress`, or `done`; defaults to `todo`. `in progress` is also accepted. |
+| `bucket` | No | Priorities task bucket: `due-soon`, `next`, or `later`; defaults to `later`. |
 | `priority` | No | `high`, `medium`, or `low`. |
 | `colour` | No | `red`, `orange`, `yellow`, `green`, `blue`, or `purple`. Omit for none. `color` is accepted as an alias. |
 | `due` | No | Prefer `YYYY-MM-DD`. |

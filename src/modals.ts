@@ -9,6 +9,7 @@ import {
 	SkylineIdea,
 	SkylineProject,
 	SkylineSettings,
+	TaskBucket,
 	TaskStatus,
 	UNASSIGNED_LABEL,
 } from "./types";
@@ -303,6 +304,7 @@ export class QuickAddIdeaModal extends Modal {
 export interface QuickAddTaskDefaults {
 	ideaId?: string | null;
 	status?: TaskStatus;
+	bucket?: TaskBucket;
 	colour?: SkylineColour;
 }
 
@@ -310,6 +312,7 @@ export class QuickAddTaskModal extends Modal {
 	private titleText = "";
 	private selectedIdeaId: string | null;
 	private selectedStatus: TaskStatus;
+	private selectedBucket: TaskBucket;
 	private selectedPriority: Priority;
 	private selectedColour: SkylineColour;
 	private dueDate = "";
@@ -326,6 +329,7 @@ export class QuickAddTaskModal extends Modal {
 		super(app);
 		this.selectedIdeaId = defaults.ideaId ?? null;
 		this.selectedStatus = defaults.status ?? "todo";
+		this.selectedBucket = defaults.bucket ?? "later";
 		this.selectedPriority = settings.defaultPriority;
 		this.selectedColour = defaults.colour ?? "";
 	}
@@ -367,6 +371,16 @@ export class QuickAddTaskModal extends Modal {
 					this.selectedIdeaId = val === STANDALONE_IDEA_VALUE ? null : val;
 				});
 			});
+
+		new Setting(contentEl).setName("Bucket").addDropdown((dropdown) => {
+			dropdown.addOption("due-soon", "Due Soon");
+			dropdown.addOption("next", "Next");
+			dropdown.addOption("later", "Later");
+			dropdown.setValue(this.selectedBucket);
+			dropdown.onChange((val) => {
+				this.selectedBucket = val as TaskBucket;
+			});
+		});
 
 		new Setting(contentEl).setName("Status").addDropdown((dropdown) => {
 			dropdown.addOption("todo", "Todo");
@@ -420,6 +434,7 @@ export class QuickAddTaskModal extends Modal {
 			const file = await this.vaultService.createTask({
 				title: this.titleText,
 				status: this.selectedStatus,
+				bucket: this.selectedBucket,
 				ideaId: this.selectedIdeaId,
 				priority: this.selectedPriority,
 				colour: this.selectedColour,

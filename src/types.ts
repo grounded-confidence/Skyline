@@ -26,6 +26,7 @@ export const DEFAULT_CUSTOM_THEME_COLOURS: SkylineCustomThemeColours = {
 	border: "",
 };
 export type TaskStatus = "todo" | "in-progress" | "done";
+export type TaskBucket = "due-soon" | "next" | "later";
 export type ActiveViewMode = "priorities" | "ideas" | "calendar";
 export type CalendarSubView = "day" | "week" | "month" | "year";
 export type EntityType = "project" | "idea" | "task" | "timebox";
@@ -190,6 +191,7 @@ export interface SkylineTask {
 	path: string;
 	title: string;
 	status: TaskStatus;
+	bucket: TaskBucket;
 	ideaId: string | null;
 	priority: Priority;
 	colour: SkylineColour;
@@ -252,7 +254,9 @@ export interface IdeasBoardModel {
 export interface PrioritiesModel {
 	ideas: SkylineIdea[];
 	dueSoonTasks: ResolvedTask[];
-	otherTasks: ResolvedTask[];
+	nextTasks: ResolvedTask[];
+	laterTasks: ResolvedTask[];
+	doneTasks: ResolvedTask[];
 	doneTodayCount: number;
 	totalDoneCount: number;
 	totalActiveTasks: number;

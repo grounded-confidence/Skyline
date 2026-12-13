@@ -14,6 +14,7 @@ import {
 	SkylineSettings,
 	SkylineTask,
 	SkylineTimebox,
+	TaskBucket,
 	TaskStatus,
 	TimeboxMode,
 	TimeboxOccurrence,
@@ -87,6 +88,7 @@ export interface MoveIdeaOptions {
 export interface CreateTaskInput {
 	title: string;
 	status: TaskStatus;
+	bucket?: TaskBucket;
 	ideaId: string | null;
 	priority: Priority;
 	colour?: SkylineColour;
@@ -98,6 +100,7 @@ export interface CreateTaskInput {
 export interface UpdateTaskInput {
 	title?: string;
 	status?: TaskStatus;
+	bucket?: TaskBucket;
 	ideaId?: string | null;
 	priority?: Priority;
 	colour?: SkylineColour;
@@ -970,6 +973,7 @@ export class VaultService {
 			fm["type"] = "task";
 			fm["id"] = taskId;
 			fm["status"] = input.status;
+			fm["bucket"] = input.bucket ?? "later";
 			if (input.colour) fm["colour"] = input.colour;
 			if (resolvedIdeaId) {
 				fm["idea_id"] = resolvedIdeaId;
@@ -1067,6 +1071,9 @@ export class VaultService {
 						delete fm["completed"];
 					}
 				}
+				if (updates.bucket !== undefined) {
+					fm["bucket"] = updates.bucket;
+				}
 				if (resolvedIdeaId !== undefined) {
 					if (resolvedIdeaId) {
 						fm["idea_id"] = resolvedIdeaId;
@@ -1105,6 +1112,11 @@ export class VaultService {
 
 	async setTaskPriority(task: SkylineTask, priority: Priority): Promise<void> {
 		await this.updateTask(task, { priority });
+	}
+
+	async setTaskBucket(task: SkylineTask, bucket: TaskBucket): Promise<void> {
+		if (task.bucket === bucket) return;
+		await this.updateTask(task, { bucket });
 	}
 
 	/** Creates a plain Markdown time-box note inside `<root>/<timeboxesFolder>/`. */

@@ -342,31 +342,45 @@ describe("Relational invariant: task.idea.project derivation", () => {
 });
 
 describe("Priorities view & Ideas matrix models", () => {
-	it("filters Due Soon tasks (overdue + N days + high priority + in-progress + done today) and orders properly", () => {
+	it("defaults tasks to Later and places them in user-chosen Due Soon, Next, and Later buckets", () => {
 		expect(addDaysIso("2026-12-07", 7)).toBe("2026-12-14");
 
 		const entries: RawNoteEntry[] = [
 			{
-				path: "Skyline/Tasks/Later low.md",
-				basename: "Later low",
+				path: "Skyline/Tasks/Default task.md",
+				basename: "Default task",
 				frontmatter: {
 					type: "task",
-					id: "task_later",
+					id: "task_default",
 					status: "todo",
-					priority: "low",
-					due: "2026-12-25",
+					priority: "high",
+					due: "2026-12-07",
 				},
 				subtasksTotal: 0,
 				subtasksDone: 0,
 			},
 			{
-				path: "Skyline/Tasks/Undated high.md",
-				basename: "Undated high",
+				path: "Skyline/Tasks/Later explicit.md",
+				basename: "Later explicit",
 				frontmatter: {
 					type: "task",
-					id: "task_high",
+					id: "task_later",
 					status: "todo",
-					priority: "high",
+					bucket: "later",
+					priority: "low",
+				},
+				subtasksTotal: 0,
+				subtasksDone: 0,
+			},
+			{
+				path: "Skyline/Tasks/Next task.md",
+				basename: "Next task",
+				frontmatter: {
+					type: "task",
+					id: "task_next",
+					status: "todo",
+					bucket: "next",
+					priority: "medium",
 				},
 				subtasksTotal: 0,
 				subtasksDone: 0,
@@ -378,6 +392,7 @@ describe("Priorities view & Ideas matrix models", () => {
 					type: "task",
 					id: "task_today",
 					status: "todo",
+					bucket: "due-soon",
 					priority: "medium",
 					due: "2026-12-07",
 				},
@@ -391,6 +406,7 @@ describe("Priorities view & Ideas matrix models", () => {
 					type: "task",
 					id: "task_overdue",
 					status: "todo",
+					bucket: "due-soon",
 					priority: "low",
 					due: "2026-12-05",
 				},
@@ -404,6 +420,7 @@ describe("Priorities view & Ideas matrix models", () => {
 					type: "task",
 					id: "task_done_today",
 					status: "done",
+					bucket: "due-soon",
 					due: "2026-12-07",
 					completed: "2026-12-07",
 				},
@@ -417,6 +434,7 @@ describe("Priorities view & Ideas matrix models", () => {
 					type: "task",
 					id: "task_done_old",
 					status: "done",
+					bucket: "due-soon",
 					completed: "2026-12-01",
 				},
 				subtasksTotal: 0,
@@ -434,13 +452,19 @@ describe("Priorities view & Ideas matrix models", () => {
 		expect(ws.priorities.dueSoonTasks.map((t) => t.task.title)).toEqual([
 			"Overdue item",
 			"Due today",
-			"Undated high",
-			"Done today",
 		]);
-		expect(ws.priorities.otherTasks.map((t) => t.task.title)).toEqual(["Later low"]);
+		expect(ws.priorities.nextTasks.map((t) => t.task.title)).toEqual(["Next task"]);
+		expect(ws.priorities.laterTasks.map((t) => t.task.title)).toEqual([
+			"Default task",
+			"Later explicit",
+		]);
+		expect(ws.priorities.doneTasks.map((t) => t.task.title)).toEqual([
+			"Done today",
+			"Done last week",
+		]);
 		expect(ws.priorities.doneTodayCount).toBe(1);
 		expect(ws.priorities.totalDoneCount).toBe(2);
-		expect(ws.priorities.totalActiveTasks).toBe(4);
+		expect(ws.priorities.totalActiveTasks).toBe(5);
 
 		// Direct comparator check
 		const sorted = ws.tasks.map((t) => t.task).sort(comparePriorityTasks);
@@ -774,7 +798,7 @@ describe("Regular Markdown file compatibility (notes created outside Skyline)", 
 		expect(ws.tasks.map((t) => ({ title: t.task.title, status: t.task.status }))).toEqual([
 			{ title: "Proofread intro", status: "todo" },
 		]);
-		expect(ws.priorities.dueSoonTasks.map((t) => t.task.title)).toEqual(["Proofread intro"]);
+		expect(ws.priorities.laterTasks.map((t) => t.task.title)).toEqual(["Proofread intro"]);
 		expect(ws.priorities.ideas).toEqual([]);
 	});
 });

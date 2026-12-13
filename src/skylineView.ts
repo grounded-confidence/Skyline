@@ -48,6 +48,7 @@ import {
 	SkylineProject,
 	SkylineTask,
 	SkylineWorkspaceModel,
+	TaskBucket,
 	TaskStatus,
 	TimeboxFilterOverride,
 	UNASSIGNED_LABEL,
@@ -72,8 +73,8 @@ export class SkylineView extends ItemView {
 	private mobileSurface: MobileSurface = "projects";
 	/** Cell/group target currently showing an inline quick-add input */
 	private activeInlineAddKey: string | null = null;
-	/** Whether the secondary "Other tasks" list is expanded in Priorities view */
-	private showOtherTasks = false;
+	/** Collapsed Priorities task buckets (Due Soon, Next, and Later start expanded; Done starts collapsed) */
+	private collapsedTaskBuckets = new Set<TaskBucket | "done">(["done"]);
 	/** Per-card content preview overrides when global `showNoteContent` is off */
 	private expandedCardPaths = new Set<string>();
 	/** Paths of notes currently selected for bulk actions */
@@ -82,6 +83,7 @@ export class SkylineView extends ItemView {
 	private taskFilterIdeaId: string | null = null;
 	private draggedIdea: SkylineIdea | null = null;
 	private draggedIdeas: SkylineIdea[] = [];
+	private draggedTask: SkylineTask | null = null;
 	private tempExpandedRows = new Set<string>();
 	private springExpandTimer: number | null = null;
 	private springExpandRowKey: string | null = null;
@@ -1178,72 +1180,189 @@ export class SkylineView extends ItemView {
 			return;
 		}
 
-		const sectionHeader = pane.createDiv({ cls: "skyline-tasks-section-header" });
-		sectionHeader.createSpan({ text: "Due Soon", cls: "skyline-tasks-section-title" });
-		sectionHeader.createSpan({
-			text: `Next ${this.plugin.settings.dueSoonDays}d & priority`,
-			cls: "skyline-tasks-section-hint",
+		const totalVisibleTasks =
+			prio.dueSoonTasks.length + prio.nextTasks.length + prio.laterTasks.length;
+
+		this.renderTaskBucket(pane, {
+			bucket: "due-soon",
+			title: "Due Soon",
+			tasks: prio.dueSoonTasks,
+			emptyText: "Drag a task here or add one to Due Soon.",
+			showAddCta: false,
+			workspace,
+			todayIso,
 		});
 
-		const listEl = pane.createDiv({ cls: "skyline-tasks-list" });
-		if (prio.dueSoonTasks.length === 0) {
-			const empty = listEl.createDiv({ cls: "skyline-tasks-empty" });
-			empty.createEl("p", {
-				text:
-					prio.otherTasks.length > 0
-						? "Nothing urgent due right now."
-						: "No tasks yet. Add an action item to keep priorities clear.",
+		this.renderTaskBucket(pane, {
+			bucket: "next",
+			title: "Next",
+			tasks: prio.nextTasks,
+			emptyText: "Drag a task here or add one to Next.",
+			showAddCta: false,
+			workspace,
+			todayIso,
+		});
+
+		this.renderTaskBucket(pane, {
+			bucket: "later",
+			title: "Later",
+			tasks: prio.laterTasks,
+			emptyText:
+				totalVisibleTasks > 0
+					? "No tasks in Later."
+					: "No tasks yet. New tasks start in Later so you can organise them.",
+			showAddCta: totalVisibleTasks === 0,
+			workspace,
+			todayIso,
+		});
+
+		this.renderTaskBucket(pane, {
+			bucket: "done",
+			title: "Done",
+			tasks: prio.doneTasks,
+			emptyText: "No completed tasks yet.",
+			showAddCta: false,
+			workspace,
+			todayIso,
+		});
+	}
+
+	private renderTaskBucket(
+		parent: HTMLElement,
+		options: {
+			bucket: TaskBucket | "done";
+			title: string;
+			tasks: ResolvedTask[];
+			emptyText: string;
+			showAddCta: boolean;
+			workspace: SkylineWorkspaceModel;
+			todayIso: string;
+		}
+	): void {
+		const isDoneBucket = options.bucket === "done";
+		const isCollapsed = this.collapsedTaskBuckets.has(options.bucket);
+		const section = parent.createDiv({
+			cls: `skyline-task-bucket is-${options.bucket} ${isCollapsed ? "is-collapsed" : ""}`,
+		});
+
+		section.addEventListener("dragover", (e: DragEvent) => {
+			if (!this.draggedTask) return;
+			e.preventDefault();
+			if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+			section.addClass("is-drag-over");
+		});
+		section.addEventListener("dragleave", (e: DragEvent) => {
+			if (!section.contains(e.relatedTarget as Node | null)) {
+				section.removeClass("is-drag-over");
+			}
+		});
+		section.addEventListener("drop", (e: DragEvent) => {
+			if (!this.draggedTask) return;
+			e.preventDefault();
+			section.removeClass("is-drag-over");
+			const taskToMove = this.draggedTask;
+			this.draggedTask = null;
+			if (options.bucket === "done") {
+				void this.plugin.vaultService.setTaskStatus(taskToMove, "done");
+			} else {
+				this.collapsedTaskBuckets.delete(options.bucket);
+				if (taskToMove.status === "done") {
+					void this.plugin.vaultService.updateTask(taskToMove, {
+						status: "todo",
+						bucket: options.bucket,
+					});
+				} else {
+					void this.plugin.vaultService.setTaskBucket(taskToMove, options.bucket);
+				}
+			}
+		});
+
+		const header = section.createDiv({ cls: "skyline-task-bucket-header" });
+		const toggleBtn = header.createEl("button", {
+			cls: "skyline-task-bucket-toggle",
+			attr: {
+				type: "button",
+				"aria-expanded": String(!isCollapsed),
+			},
+		});
+		const chev = toggleBtn.createSpan({ cls: "skyline-btn-icon" });
+		setIcon(chev, isCollapsed ? "chevron-right" : "chevron-down");
+		toggleBtn.createSpan({
+			text: options.title,
+			cls: "skyline-tasks-section-title",
+		});
+		toggleBtn.createSpan({
+			text: String(options.tasks.length),
+			cls: "skyline-task-bucket-count",
+		});
+		toggleBtn.addEventListener("click", () => {
+			if (this.collapsedTaskBuckets.has(options.bucket)) {
+				this.collapsedTaskBuckets.delete(options.bucket);
+			} else {
+				this.collapsedTaskBuckets.add(options.bucket);
+			}
+			this.render();
+		});
+
+		if (!isDoneBucket) {
+			const targetBucket = options.bucket as TaskBucket;
+			const bucketAddBtn = header.createEl("button", {
+				cls: "clickable-icon skyline-task-bucket-add-btn",
+				attr: {
+					type: "button",
+					"aria-label": `Add task to ${options.title}`,
+					title: `Add task to ${options.title}`,
+				},
 			});
-			const btn = empty.createEl("button", {
-				text: "Add task",
-				cls: "skyline-btn-subtle",
-			});
-			btn.addEventListener("click", () => {
+			setIcon(bucketAddBtn, "plus");
+			bucketAddBtn.addEventListener("click", () => {
 				new QuickAddTaskModal(
 					this.app,
 					this.plugin.vaultService,
 					this.plugin.settings,
-					workspace.ideas,
-					workspace.projects,
-					{},
+					options.workspace.ideas,
+					options.workspace.projects,
+					{ bucket: targetBucket },
 					() => this.render()
 				).open();
 			});
-		} else {
-			prio.dueSoonTasks.forEach((resolved, idx) => {
-				this.renderTaskCard(listEl, resolved, idx + 1, workspace, todayIso);
-			});
 		}
 
-		if (prio.otherTasks.length > 0) {
-			const otherWrap = pane.createDiv({ cls: "skyline-other-tasks-wrap" });
-			const toggleBtn = otherWrap.createEl("button", {
-				cls: "skyline-other-tasks-toggle",
-			});
-			const chev = toggleBtn.createSpan({ cls: "skyline-btn-icon" });
-			setIcon(chev, this.showOtherTasks ? "chevron-down" : "chevron-right");
-			toggleBtn.createSpan({
-				text: `Other tasks (${prio.otherTasks.length})`,
-			});
-			toggleBtn.addEventListener("click", () => {
-				this.showOtherTasks = !this.showOtherTasks;
-				this.render();
-			});
+		if (isCollapsed) return;
 
-			if (this.showOtherTasks) {
-				const otherList = otherWrap.createDiv({ cls: "skyline-tasks-list" });
-				const offset = prio.dueSoonTasks.length;
-				prio.otherTasks.forEach((resolved, idx) => {
-					this.renderTaskCard(
-						otherList,
-						resolved,
-						offset + idx + 1,
-						workspace,
-						todayIso
-					);
+		const listEl = section.createDiv({ cls: "skyline-tasks-list" });
+		if (options.tasks.length === 0) {
+			if (options.showAddCta && !isDoneBucket) {
+				const targetBucket = options.bucket as TaskBucket;
+				const empty = listEl.createDiv({ cls: "skyline-tasks-empty" });
+				empty.createEl("p", { text: options.emptyText });
+				const btn = empty.createEl("button", {
+					text: "Add task",
+					cls: "skyline-btn-subtle",
+				});
+				btn.addEventListener("click", () => {
+					new QuickAddTaskModal(
+						this.app,
+						this.plugin.vaultService,
+						this.plugin.settings,
+						options.workspace.ideas,
+						options.workspace.projects,
+						{ bucket: targetBucket },
+						() => this.render()
+					).open();
+				});
+			} else {
+				listEl.createDiv({
+					text: options.emptyText,
+					cls: "skyline-task-bucket-empty-hint",
 				});
 			}
+			return;
 		}
+
+		options.tasks.forEach((resolved, idx) => {
+			this.renderTaskCard(listEl, resolved, idx + 1, options.workspace, options.todayIso);
+		});
 	}
 
 	private renderTaskCard(
@@ -1261,6 +1380,19 @@ export class SkylineView extends ItemView {
 			cls: `skyline-task-card ${isDone ? "is-done" : ""} ${isInProgress ? "is-in-progress" : ""} ${skylineColourClass(task.colour)}`,
 		});
 		applySkylineColourStyle(card, task.colour);
+		card.draggable = true;
+		card.addEventListener("dragstart", (e: DragEvent) => {
+			this.draggedTask = task;
+			card.addClass("is-dragging");
+			if (e.dataTransfer) {
+				e.dataTransfer.effectAllowed = "move";
+				e.dataTransfer.setData("text/plain", task.path);
+			}
+		});
+		card.addEventListener("dragend", () => {
+			this.draggedTask = null;
+			card.removeClass("is-dragging");
+		});
 
 		const circleBtn = card.createEl("button", {
 			cls: `skyline-task-circle is-${task.status}`,
@@ -3101,6 +3233,23 @@ export class SkylineView extends ItemView {
 	): void {
 		const { task, idea } = resolved;
 		const menu = new Menu();
+
+		const buckets: { label: string; value: TaskBucket }[] = [
+			{ label: "Bucket: Due Soon", value: "due-soon" },
+			{ label: "Bucket: Next", value: "next" },
+			{ label: "Bucket: Later", value: "later" },
+		];
+		for (const b of buckets) {
+			menu.addItem((mi) => {
+				mi.setTitle(b.label)
+					.setIcon(task.bucket === b.value ? "check" : "layers")
+					.onClick(() => {
+						void this.plugin.vaultService.setTaskBucket(task, b.value);
+					});
+			});
+		}
+
+		menu.addSeparator();
 
 		const statuses: { label: string; value: TaskStatus }[] = [
 			{ label: "Status: Todo", value: "todo" },

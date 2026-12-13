@@ -17,6 +17,7 @@ import {
 	SkylineTask,
 	SkylineTimebox,
 	SkylineWorkspaceModel,
+	TaskBucket,
 	TimeboxFilterOverride,
 	UNASSIGNED_LABEL,
 	UNASSIGNED_ROW_KEY,
@@ -87,21 +88,12 @@ export function addDaysIso(iso: string, days: number): string {
 }
 
 /**
- * True when a task belongs under Due Soon: active and (due within the window, high priority
- * or in progress), or completed today so it stays visible as ticked.
+ * Returns the user-chosen Priorities bucket for an active task (`due-soon`, `next`, or
+ * `later`, defaulting to `later`), or `null` for completed tasks (which belong in `doneTasks`).
  */
-export function isTaskDueSoonOrPriority(
-	task: SkylineTask,
-	todayIso: string,
-	dueSoonDays: number
-): boolean {
-	if (task.status === "done") return task.completed === todayIso;
-	const cutoff = addDaysIso(todayIso, Math.max(0, dueSoonDays));
-	return (
-		(task.due !== null && task.due <= cutoff) ||
-		task.priority === "high" ||
-		task.status === "in-progress"
-	);
+export function classifyTaskBucket(task: SkylineTask): TaskBucket | null {
+	if (task.status === "done") return null;
+	return task.bucket;
 }
 
 /** The project of a task is always derived through its idea; it is never stored on the task. */
@@ -528,23 +520,33 @@ function buildPriorities(
 	const byTask = (a: ResolvedTask, b: ResolvedTask): number =>
 		comparePriorityTasks(a.task, b.task);
 
-	const dueSoonTasks = tasks
-		.filter((t) => isTaskDueSoonOrPriority(t.task, todayIso, settings.dueSoonDays))
-		.sort(byTask);
-	const dueSoonSet = new Set(dueSoonTasks);
-	const otherTasks = tasks
-		.filter((t) => !dueSoonSet.has(t) && t.task.status !== "done")
-		.sort(byTask);
+	const dueSoonTasks: ResolvedTask[] = [];
+	const nextTasks: ResolvedTask[] = [];
+	const laterTasks: ResolvedTask[] = [];
+	const doneTasks: ResolvedTask[] = [];
+
+	for (const resolved of tasks) {
+		const bucket = classifyTaskBucket(resolved.task);
+		if (bucket === "due-soon") dueSoonTasks.push(resolved);
+		else if (bucket === "next") nextTasks.push(resolved);
+		else if (bucket === "later") laterTasks.push(resolved);
+		else doneTasks.push(resolved);
+	}
+
+	dueSoonTasks.sort(byTask);
+	nextTasks.sort(byTask);
+	laterTasks.sort(byTask);
+	doneTasks.sort(byTask);
 
 	return {
 		ideas: priorityIdeas,
 		dueSoonTasks,
-		otherTasks,
-		doneTodayCount: tasks.filter(
-			(t) => t.task.status === "done" && t.task.completed === todayIso
-		).length,
-		totalDoneCount: tasks.filter((t) => t.task.status === "done").length,
-		totalActiveTasks: tasks.filter((t) => t.task.status !== "done").length,
+		nextTasks,
+		laterTasks,
+		doneTasks,
+		doneTodayCount: doneTasks.filter((t) => t.task.completed === todayIso).length,
+		totalDoneCount: doneTasks.length,
+		totalActiveTasks: tasks.length - doneTasks.length,
 	};
 }
 

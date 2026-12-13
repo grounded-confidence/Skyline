@@ -430,7 +430,7 @@ describe("Live Project Hours and Idea Focus filtering", () => {
 
 		expect(ws.ideasBoard.rows.map((r) => r.name)).toEqual(["Work"]);
 		expect(ws.priorities.ideas.map((i) => i.id)).toEqual(["idea_work_1"]);
-		expect(ws.priorities.dueSoonTasks.map((t) => t.task.id)).toEqual(["task_w1"]);
+		expect(ws.priorities.laterTasks.map((t) => t.task.id)).toEqual(["task_w1"]);
 		// Calendar still retains every idea and time-box unfiltered.
 		expect(ws.allIdeas).toHaveLength(2);
 		expect(ws.timeboxes).toHaveLength(3);
@@ -451,7 +451,7 @@ describe("Live Project Hours and Idea Focus filtering", () => {
 		});
 
 		expect(ws.ideasBoard.rows.map((r) => r.name)).toEqual(["Personal"]);
-		expect(ws.priorities.dueSoonTasks.map((t) => t.task.id)).toEqual(["task_p1"]);
+		expect(ws.priorities.laterTasks.map((t) => t.task.id)).toEqual(["task_p1"]);
 	});
 
 	it("focuses Priorities on the active Idea time-box and its linked tasks (Wed 10:30)", () => {
@@ -463,7 +463,7 @@ describe("Live Project Hours and Idea Focus filtering", () => {
 
 		expect(ws.activeTimeboxState.activeIdeaIds).toEqual(["idea_work_1"]);
 		expect(ws.priorities.ideas.map((i) => i.id)).toEqual(["idea_work_1"]);
-		expect(ws.priorities.dueSoonTasks.map((t) => t.task.id)).toEqual(["task_w1"]);
+		expect(ws.priorities.laterTasks.map((t) => t.task.id)).toEqual(["task_w1"]);
 		expect(ws.ideasBoard.rows.map((r) => r.name)).toEqual(["Work"]);
 	});
 
