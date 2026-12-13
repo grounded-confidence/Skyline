@@ -2412,6 +2412,7 @@
 }
 
 .skyline-cal-month-day-header {
+	grid-row: 1;
 	padding: 0 5px 2px;
 }
 

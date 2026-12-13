@@ -347,7 +347,7 @@ export class TimeboxModal extends Modal {
 		// Repeat weekdays
 		const repeatWrap = contentEl.createDiv({ cls: "skyline-tb-repeat-wrap" });
 		const repeatHeader = repeatWrap.createDiv({ cls: "skyline-tb-repeat-header" });
-		repeatHeader.createEl("span", {
+		repeatHeader.createSpan({
 			text: "Repeat weekly (optional)",
 			cls: "skyline-tb-repeat-label",
 		});
@@ -565,7 +565,7 @@ export class TimeboxModal extends Modal {
 		}
 
 		if (this.mode === "projects") {
-			container.createEl("div", {
+			container.createDiv({
 				text: "Project hours rules",
 				cls: "skyline-tb-rules-heading",
 			});

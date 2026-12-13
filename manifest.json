@@ -2,9 +2,9 @@
 	"id": "skyline",
 	"name": "Skyline",
 	"version": "0.1.0",
-	"minAppVersion": "1.5.0",
-	"description": "Organise ideas, projects, and todo lists on one swimlane board using plain Markdown notes and nested folder groups.",
+	"minAppVersion": "1.7.2",
+	"description": "Organise notes, projects, tasks, and calendar time-boxes on one swimlane board using plain Markdown files and nested folders.",
 	"author": "Grounded Confidence",
-	"authorUrl": "",
+	"authorUrl": "https://github.com/hish-math",
 	"isDesktopOnly": false
 }

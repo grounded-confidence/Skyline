@@ -483,9 +483,10 @@ export class ProjectModal extends Modal {
 		contentEl.empty();
 		contentEl.addClass("skyline-modal");
 
-		const isEditing = this.existingProject !== null;
+		const existing = this.existingProject;
+		const isEditing = existing !== null;
 		new Setting(contentEl)
-			.setName(isEditing ? `Edit project "${this.existingProject!.title}"` : "New project")
+			.setName(existing ? `Edit project "${existing.title}"` : "New project")
 			.setHeading();
 
 		new Setting(contentEl)

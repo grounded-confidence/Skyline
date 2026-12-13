@@ -4,9 +4,9 @@
 
 # Skyline
 
-A minimal, portable swimlane board for **ideas, projects, and todo lists** in [Obsidian](https://obsidian.md).
+A minimal, portable workspace for **notes, projects, tasks, and calendar time-boxes** in [Obsidian](https://obsidian.md).
 
-Skyline brings every project and list onto a single page: **columns** are global workflow stages, **rows** are project or list folders, **nested subfolders** become collapsible group trees inside each cell, and **every card is a plain Markdown note**.
+Skyline brings every project, task list, and schedule onto a single workspace backed by plain Markdown files: **columns** are global workflow stages, **rows** are project folders, **nested subfolders** become collapsible group trees inside each cell, and **every card is a standard Markdown note**.
 
 ---
 
@@ -17,7 +17,7 @@ Existing tools in Obsidian split project tracking in two:
 - **Kanban plugins** give drag-and-drop columns, but isolate each project on a separate board with no single overview.
 - **Query views** (Dataview / Bases) give cross-project overviews, but lack tactile board interaction and quick capture.
 
-Skyline combines both while keeping your vault 100% plain Markdown—no proprietary board syntax, databases, or lock-in.
+Skyline combines both while keeping your vault 100% plain Markdown, with no proprietary board syntax, databases, or lock-in.
 
 ---
 
@@ -25,40 +25,41 @@ Skyline combines both while keeping your vault 100% plain Markdown—no propriet
 
 | Concept | How it is stored |
 |---|---|
-| **Project (row)** | A top-level folder directly under your configured **Root folder** (default `Skyline/`). An optional Project note stores its outcome and active or archived state. |
-| **Idea (card)** | A Markdown note in a Project, group, or directly in the root. Its `status` selects a workflow column. Plain notes without frontmatter are supported. |
-| **Task** | A Markdown note in the reserved **Tasks folder** (default `Skyline/Tasks/`). A Task can link to an Idea with `idea_id`. |
-| **TimeBox** | A Markdown note in the reserved **Timeboxes folder** (default `Skyline/Timeboxes/`). Supports Idea Focus, Project Hours (Include/Exclude), and open Play blocks with per-block IANA timezones. |
+| **Project (row)** | A top-level folder directly under your configured **Root folder** (default `Skyline/`). An optional Project note stores its outcome, colour, and active or archived state. |
+| **Note (card)** | Any plain Markdown note in a Project, nested subfolder, or directly in the root. Its `status` selects a workflow column. Plain notes without frontmatter are supported. |
+| **Task** | A Markdown note in the reserved **Tasks folder** (default `Skyline/Tasks/`). Tasks support manual buckets, priorities, due dates, checklists, and links to a parent Note or Project. |
+| **TimeBox** | A Markdown note in the reserved **Timeboxes folder** (default `Skyline/Timeboxes/`). Supports Events, Note Focus, Project Hours (Include/Exclude), and open Play blocks with per-block IANA timezones. |
 | **Group** | Any nested subfolder inside a Project folder (for example, `Content/YouTube/Shorts`). Shared across stages and rendered as a collapsible tree inside each cell. |
-| **Idea status (column)** | Frontmatter `status` property (`Inbox`, `Draft`, `Organised`, `Archive` by default). Individual Projects can be restricted to a subset in settings. Task statuses are separate: `todo`, `in-progress`, and `done`. |
-| **Unassigned** | Idea notes located directly inside the root folder, outside any Project folder. |
-| **Complete column** | One Idea column marked complete (`Archive` by default). Moving an Idea there automatically stamps `completed: YYYY-MM-DD`. |
+| **Workflow status (column)** | Frontmatter `status` property (`Inbox`, `Draft`, `Organised`, `Archive` by default). Individual Projects can be restricted to a subset in settings. Task statuses are separate: `todo`, `in-progress`, and `done`. |
+| **Unassigned** | Notes located directly inside the root folder, outside any Project folder. |
+| **Complete column** | One workflow column marked complete (`Archive` by default). Moving a note there automatically stamps `completed: YYYY-MM-DD`. |
 
 ### Example Vault Structure
 
 ```text
 Skyline/                        # Root folder (configurable)
   Tasks/                        # Reserved Task folder
-    book-venue.md               # Task linked to an Idea
+    book-venue.md               # Task linked to a Note or Project
+  Timeboxes/                    # Reserved TimeBox folder
+    deep-work.md                # Calendar event or time-box
   Content/                      # Project row
     Content.md                  # Optional Project note
-    YouTube/                    # Idea group
-      Shorts/                   # Nested Idea group
-        short-idea.md           # Idea (e.g. status: Organised)
-      long-form.md              # Idea (e.g. status: Draft)
-    Blog/                       # Idea group
-      post-idea.md              # Idea (e.g. status: Inbox)
-    loose-idea.md               # Ungrouped Idea in Content
-  quick-thought.md              # Unassigned Idea
+    YouTube/                    # Nested group
+      Shorts/                   # Nested subgroup
+        short-script.md         # Note (e.g. status: Organised)
+      long-form.md              # Note (e.g. status: Draft)
+    Blog/                       # Nested group
+      post-outline.md           # Note (e.g. status: Inbox)
+    loose-note.md               # Ungrouped note in Content
+  quick-thought.md              # Unassigned note
 ```
 
 ### Frontmatter Format
 
-Project and group membership normally come from the note's path. A valid `project_id` explicitly records the parent Project and takes precedence over the folder, while `idea_id` links a Task to an Idea:
+Project and group membership normally come from the note's path. A valid `project_id` explicitly records the parent Project and takes precedence over the folder, while `idea_id` links a Task to a Note:
 
 ```yaml
 ---
-type: idea
 id: idea_short_01
 project_id: proj_content_01
 status: Organised
@@ -77,55 +78,51 @@ Standard Markdown note body and checklists:
 
 ### Migrating an Existing Vault
 
-You do not need to rewrite every note. Move Project folders below `Skyline/`, actionable notes into `Skyline/Tasks/`, and unassigned Ideas directly into `Skyline/`. Existing plain Markdown notes then appear automatically.
+You do not need to rewrite every note. Move Project folders below `Skyline/`, actionable task notes into `Skyline/Tasks/`, and unassigned notes directly into `Skyline/`. Existing plain Markdown notes then appear automatically.
 
-The complete guide is bundled into the installed plugin and works offline. Open **Settings → Skyline → Vault structure and migration guide**, or run `Skyline: Open vault structure and migration guide`. Use **Copy migration-agent prompt** in the guide to copy maintained instructions for an agent with access to your vault.
+The complete guide is bundled into the installed plugin and works offline. Open **Settings -> Skyline -> Vault structure and migration guide**, or run `Skyline: Open vault structure and migration guide`. Use **Copy migration-agent prompt** in the guide to copy maintained instructions for an agent with access to your vault.
 
-The same source is available in the repository as the [Vault structure and migration guide](docs/VAULT_STRUCTURE.md). It covers path rules, Project, Idea, Task, and TimeBox frontmatter, Priorities pinning, recurring events, timezones, relationships, link safety, and post-migration checks.
+The same source is available in the repository as the [Vault structure and migration guide](docs/VAULT_STRUCTURE.md). It covers path rules, Project, Note, Task, and TimeBox frontmatter, Priorities pinning, recurring events, timezones, relationships, link safety, and post-migration checks.
 
 ---
 
 ## Features
 
-- **Single-page swimlane board**: View all projects, lists, and workflow stages together.
-- **Comprehensive card properties**: Displays explicit priority pills (`High`, `Medium`, `Low`), `start` and `due` dates (with overdue/today highlights), effort `estimate`, checklist progress (`done/total`), `completed` date, frontmatter + inline `#tags`, and any custom Obsidian properties you add to a note.
-- **Colour coding**: Add an optional `colour` (`red`, `orange`, `yellow`, `green`, `blue`, `purple`) to Projects, Ideas, Tasks, Events, and TimeBoxes. Set it from their forms or right-click Idea, Task, and Project menus. The `color` spelling is accepted as an alias when reading notes.
-- **Note content toggle (`Content: Off / On`)**: Switch the entire board between compact **title + properties** cards and rich **rendered Markdown note bodies** directly from the toolbar (or peek at an individual card's content anytime). Checklist boxes are visible and can be toggled directly on cards, updating the original note and progress count.
-- **Collapsible nested group trees**: Subfolders appear automatically inside cells when they hold cards in that stage, complete with subtree counts and remembered collapse states.
-- **Per-project workflow subsets**: Restrict a Project such as Journal to `Organised`, or another Project to `Draft` and `Organised`. Disabled cells cannot receive cards, and existing cards in disabled stages remain recoverable under **Needs attention**.
-- **Easy visibility controls**: Right-click a column header or Project row to hide it immediately, or use eye buttons in settings to hide and restore items. Visibility applies to both views; hiding a Project also hides its linked Tasks, and no notes or frontmatter are changed.
-- **Desktop drag-and-drop & mobile tap-to-move**:
-  - Drag cards across stages (updates frontmatter `status` while preserving folder group), onto a group header (moves file into that group), or across project rows.
-  - On touch screens—or via the `⋯` menu / right-click on desktop—move cards between stages, projects, or nested groups in two taps.
-- **Collision safety & one-click Undo**: Skyline never overwrites existing notes when moving files across folders and shows an **Undo** toast after moves.
-- **Quick add & inline capture**:
-  - **Quick add modal** (`Skyline: Quick add item`) to capture into any project, nested group, stage, priority, and due date.
-  - **Inline `+ Add item`** directly inside any board cell or group branch.
-- **Focus view & mobile project list**:
-  - Zoom into any single project row for a distraction-free board.
-  - On mobile, Skyline opens to a clean **Projects** overview that leads straight into Focus view, with a one-tap toggle for the full swimlane board.
-- **"Needs attention" safety net**: If you rename or remove a workflow column, existing notes with the old status are never hidden—they appear clearly in a temporary **Needs attention** column so you can reassign them.
-- **Built-in offline migration guide**: Open the complete vault structure reference from settings or the Command Palette, then copy its agent-ready migration prompt.
-- **Calendar / TimeBox view (Day, Week, Month & Year)**: Schedule single-day or multiday general Events, Idea Focus sessions, recurring Project Hours (`Include` / `Exclude` / `Neither` per project), and open Play blocks stored as plain Markdown notes in `Skyline/Timeboxes/`. Use hourly Day and Week grids, a six-week Month schedule, or a 12-month Year overview with event markers and direct day/month navigation. Time-boxes in another timezone convert automatically to your default view timezone, live Project Hours and active Idea Focus filter Priorities and Ideas (with toolbar overrides), and the Play Picker helps you choose an eligible Idea for free time.
-- **Material-inspired Themes & Custom Colours**: Choose between Obsidian Auto, 2 curated Light themes (**Cloud Light**, **Warm Sand**), and 2 curated Dark themes (**Slate Dark**, **Forest Dark**), override any theme colour with custom hex pickers, and assign preset or custom hex colours to Projects, Ideas, Tasks, and Calendar events.
-- **Fast & mobile-ready**: Powered strictly by Obsidian's `MetadataCache` (zero disk reads when rendering the board) with no Node/Electron dependencies (`isDesktopOnly: false`).
+- **Priorities view**: Focus on active Tasks grouped by manual task buckets alongside pinned Priority notes, with a two-pane task detail editor that lets you edit both task details and attached notes side by side.
+- **Notes swimlane matrix**: View all projects, nested subfolder group trees, and workflow stages on one page.
+- **Calendar / TimeBox view (Day, Week, Month, and Year)**: Schedule single-day or multiday Events, Note Focus sessions, recurring Project Hours (`Include` / `Exclude` / `Neither` per project), and open Play blocks stored as plain Markdown notes in `Skyline/Timeboxes/`. Time-boxes in another timezone convert automatically to your default view timezone, live Project Hours and active Note Focus filter Priorities and Notes (with toolbar overrides), and the Play Picker helps choose an eligible note for open time.
+- **Comprehensive card properties**: Displays explicit priority pills (`High`, `Medium`, `Low`), `start` and `due` dates (with overdue/today highlights), effort `estimate`, checklist progress (`done/total`), `completed` date, frontmatter and inline `#tags`, and custom Obsidian properties.
+- **Note content toggle (`Content: Off / On`)**: Switch cards between compact **title + properties** and rendered Markdown note bodies directly from the toolbar (or peek at an individual card's content anytime). Checklist boxes can be toggled directly on cards, updating the original note and progress count.
+- **Desktop drag-and-drop, multi-select, and mobile tap-to-move**:
+  - Drag single or multi-selected cards across stages, onto group headers (with spring-loaded expand), or across project rows.
+  - Perform bulk actions on selected cards, or use the context menu on desktop and touch screens to move cards in two taps.
+- **Collision safety and one-click Undo**: Skyline never overwrites existing notes when moving files across folders and shows an **Undo** toast after moves and task status changes.
+- **Per-project workflow subsets and visibility controls**: Restrict any Project (or Unassigned notes) to a subset of columns, hide columns or Projects cleanly without altering any notes, and recover notes with unrecognised statuses in the automatic **Needs attention** column.
+- **Material-inspired Themes and Custom Colours**: Choose between Obsidian Auto, two Light themes (**Cloud Light**, **Warm Sand**), and two Dark themes (**Slate Dark**, **Forest Dark**), override any theme colour with custom hex pickers, and assign preset or custom hex colours (`colour` or `color`) to Projects, Notes, Tasks, and Calendar events.
+- **Fast and mobile-ready**: Powered by Obsidian's `MetadataCache` with zero Node/Electron dependencies (`isDesktopOnly: false`) and a dedicated mobile Projects overview leading into Focus view.
 
 ---
 
-## Usage & Commands
+## Usage and Commands
 
-Open the board from the **left ribbon Skyline icon** (`Open Skyline board`) or via the Command Palette (`Ctrl/Cmd + P`):
+Open Skyline from the **left ribbon icon** (`Open Skyline`) or via the Command Palette (`Ctrl/Cmd + P`):
 
-- `Skyline: Open board` — Open or focus the Skyline board tab.
-- `Skyline: Quick add item` — Capture a new note into any project, group, and stage (with optional dates, tags, estimate, and Markdown body).
-- `Skyline: New project or list` — Create a new top-level folder under your Skyline root folder.
-- `Skyline: Open vault structure and migration guide` — Read the bundled offline guide and copy the migration-agent prompt.
-- `Skyline: Toggle note content on cards` — Switch between showing rendered Markdown note content or just title and properties.
+- `Skyline: Open board`: Open or focus the Skyline workspace tab.
+- `Skyline: Open Priorities`: Open directly to the Priorities view.
+- `Skyline: Open Notes`: Open directly to the Notes swimlane matrix.
+- `Skyline: Open Calendar view`: Open directly to the Calendar / TimeBox view.
+- `Skyline: New note`: Capture a new note into any project, group, and stage.
+- `Skyline: New task`: Create a new task linked to a note or project.
+- `Skyline: New project`: Create a new project folder and project note under your Skyline root folder.
+- `Skyline: New time-box`: Schedule a new event, Note Focus, Project Hours, or Play block.
+- `Skyline: Open vault structure and migration guide`: Read the bundled offline guide and copy the migration-agent prompt.
+- `Skyline: Toggle note content on cards`: Switch between showing rendered Markdown note content or just title and properties.
+- `Skyline: Toggle active note in Priorities`: Pin or unpin the currently active note in Priorities.
 
 ### Card Ordering
 
 Cards inside each cell or group are automatically ordered by:
-1. **Priority** (`high` → `medium` → `low` → none)
+1. **Priority** (`high` -> `medium` -> `low` -> none)
 2. **Due date** (earliest first; dated items appear before undated items)
 3. **Title** (alphabetical, numeric-aware)
 
@@ -133,42 +130,45 @@ Cards inside each cell or group are automatically ordered by:
 
 ## Settings
 
-Under **Settings → Skyline**:
+Under **Settings -> Skyline**:
 
-- **Root folder**: Folder containing your Project folders and Tasks folder (default `Skyline`; leave empty to use the vault root). Notes outside a non-empty root are not included.
-- **Tasks folder**: Reserved subfolder inside the root that stores Task notes and is never shown as a Project row (default `Tasks`).
-- **Default priority**: Default priority pre-selected in Quick add and inline capture.
-- **Workflow columns**: Add, rename, reorder, or remove global Idea stages, mark which stage stamps `completed` dates, and use the eye button to hide or restore a column in both views. At least one column stays visible.
-- **Project visibility & workflow columns**: Use each Project's eye button to hide or restore it in both views, including its linked Tasks. Toggle the global columns it uses separately. **Unassigned files** has its own settings row and can be restricted to a subset such as `Inbox` and `Draft`. Every Project and the Unassigned row keeps at least one column; enabling all columns removes its override. Renaming or deleting a global column also updates these overrides.
+- **Appearance and theme**: Select a built-in Light/Dark palette or match Obsidian, and optionally override individual theme colours.
+- **Workspace folders and defaults**: Configure the Root folder (default `Skyline`), Tasks folder (`Tasks`), Timeboxes folder (`Timeboxes`), default view, default priority, and default timezone.
+- **Workflow columns**: Add, rename, reorder, hide, or remove global stages and choose which stage stamps `completed` dates.
+- **Projects**: Show or hide Projects (including their linked Tasks) and restrict individual Projects or Unassigned notes to a subset of global workflow columns.
 
 ---
 
-## Installation & Local Testing
+## Installation
 
-### Manual Installation (for testing or development)
+### From Obsidian Community Plugins (once approved)
 
-1. Clone this repository and install dependencies:
-   ```bash
-   npm install
-   npm run build
-   ```
-2. Copy `main.js`, `manifest.json`, and `styles.css` into your vault's plugin directory:
+1. Open **Settings -> Community plugins -> Browse**.
+2. Search for **Skyline**.
+3. Click **Install**, then **Enable**.
+
+### Manual Installation from GitHub Releases
+
+1. Download `main.js`, `manifest.json`, and `styles.css` from the latest [GitHub Release](https://github.com/hish-math/Skyline/releases).
+2. Copy those three files into your vault's plugin directory:
    ```text
    <YourVault>/.obsidian/plugins/skyline/
    ```
-3. Reload Obsidian, open **Settings → Community plugins**, and enable **Skyline**.
+3. Reload Obsidian, open **Settings -> Community plugins**, and enable **Skyline**.
 
-### Development Watch Mode
-
-Clone or symlink this repo directly into `<YourVault>/.obsidian/plugins/skyline/` and run:
+### Building from Source
 
 ```bash
-npm run dev
+git clone https://github.com/hish-math/Skyline.git
+cd Skyline
+npm install
+npm run build
 ```
 
-Run the automated test suite anytime with:
+Run checks and tests with:
 
 ```bash
+npm run lint
 npm test
 ```
 
@@ -184,15 +184,7 @@ npm test
 
 ---
 
-## Roadmap
-
-- [x] **v0.1 (V1 Foundation)**: Swimlane board, nested collapsible group trees, Quick add & inline add, drag-and-drop + mobile tap-to-move, Focus view, collision-safe moves with Undo, customizable columns.
-- [ ] **Post-v1**: Sortable/filterable Table view, Calendar (`start` → `due`) range view, optional auto-archive after *N* days, manual card ordering.
-- [ ] **v2**: Recurring items.
-
----
-
-## Brand assets
+## Brand Assets
 
 - Logo: [`assets/skyline-logo.png`](assets/skyline-logo.png)
 - In-app icon: [`assets/skyline-icon.svg`](assets/skyline-icon.svg)

@@ -133,11 +133,11 @@ export class PlayPickerModal extends Modal {
 			header.createSpan({ text: cand.project.title, cls: "skyline-play-project-pill" });
 		}
 
-		container.createEl("div", {
+		container.createDiv({
 			text: cand.idea.title,
 			cls: "skyline-play-spotlight-title",
 		});
-		container.createEl("div", {
+		container.createDiv({
 			text: cand.reason,
 			cls: "skyline-play-reason",
 		});
@@ -173,7 +173,7 @@ export class PlayPickerModal extends Modal {
 				this.filterMode === "fits"
 					? `No eligible notes have an estimate that fits within ${this.occurrence.durationMinutes} minutes.`
 					: "No eligible notes are available for this Play slot (check active Project hours rules or add new notes).";
-			list.createEl("div", { text: msg, cls: "skyline-play-empty" });
+			list.createDiv({ text: msg, cls: "skyline-play-empty" });
 			return;
 		}
 

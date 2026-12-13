@@ -549,7 +549,6 @@ function renderMonthOverview(params: {
 				}`,
 			});
 			dayHeader.style.gridColumn = String(col + 1);
-			dayHeader.style.gridRow = "1";
 
 			const dayNumber = dayHeader.createEl("button", {
 				text: String(day.day),

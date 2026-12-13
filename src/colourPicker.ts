@@ -45,13 +45,16 @@ export function renderColourPickerControl(
 	};
 
 	for (const option of SKYLINE_COLOUR_OPTIONS) {
-		const btn = document.createElement("button");
-		btn.type = "button";
-		btn.className = `skyline-colour-swatch ${
-			option.value === "" ? "is-none" : ""
-		} ${current === option.value ? "is-selected" : ""}`;
-		btn.setAttribute("title", option.label);
-		btn.setAttribute("aria-label", option.label);
+		const btn = createEl("button", {
+			cls: `skyline-colour-swatch ${
+				option.value === "" ? "is-none" : ""
+			} ${current === option.value ? "is-selected" : ""}`,
+			attr: {
+				type: "button",
+				title: option.label,
+				"aria-label": option.label,
+			},
+		});
 		if (option.swatchHex) {
 			btn.style.backgroundColor = option.swatchHex;
 		}

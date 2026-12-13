@@ -35,15 +35,15 @@ export default class SkylinePlugin extends Plugin {
 		});
 
 		this.addCommand({
-			id: "open-skyline-board",
-			name: "Open Skyline",
+			id: "open-board",
+			name: "Open board",
 			callback: () => {
 				void this.activateBoardView();
 			},
 		});
 
 		this.addCommand({
-			id: "open-skyline-priorities",
+			id: "open-priorities",
 			name: "Open Priorities",
 			callback: () => {
 				void this.activateBoardView("priorities");
@@ -51,7 +51,7 @@ export default class SkylinePlugin extends Plugin {
 		});
 
 		this.addCommand({
-			id: "open-skyline-ideas",
+			id: "open-notes",
 			name: "Open Notes",
 			callback: () => {
 				void this.activateBoardView("ideas");
@@ -59,7 +59,7 @@ export default class SkylinePlugin extends Plugin {
 		});
 
 		this.addCommand({
-			id: "open-skyline-calendar",
+			id: "open-calendar",
 			name: "Open Calendar view",
 			callback: () => {
 				void this.activateBoardView("calendar");
@@ -67,7 +67,7 @@ export default class SkylinePlugin extends Plugin {
 		});
 
 		this.addCommand({
-			id: "new-skyline-timebox",
+			id: "new-timebox",
 			name: "New time-box",
 			callback: () => {
 				const snapshot = this.vaultService.collectSnapshot();

@@ -365,9 +365,9 @@ export class VaultService {
 			for (const child of folderObj.children) {
 				if (!(child instanceof TFile) || child.extension !== "md") continue;
 				const cache = this.app.metadataCache.getFileCache(child);
-				const fmType = cache?.frontmatter?.["type"];
+				const fmType: unknown = cache?.frontmatter?.["type"];
 				if (typeof fmType === "string" && fmType.trim().toLowerCase() === "project") {
-					const existingId = cache?.frontmatter?.["id"];
+					const existingId: unknown = cache?.frontmatter?.["id"];
 					if (typeof existingId === "string" && existingId.trim().length > 0) {
 						return { id: existingId.trim(), file: child };
 					}
@@ -832,7 +832,7 @@ export class VaultService {
 	async deleteIdea(idea: SkylineIdea): Promise<void> {
 		const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
 		if (!(abstractFile instanceof TFile)) return;
-		await this.app.vault.trash(abstractFile, true);
+		await this.app.fileManager.trashFile(abstractFile);
 		new Notice(`Deleted note "${idea.title}".`);
 	}
 
@@ -841,7 +841,7 @@ export class VaultService {
 		for (const idea of ideas) {
 			const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
 			if (!(abstractFile instanceof TFile)) continue;
-			await this.app.vault.trash(abstractFile, true);
+			await this.app.fileManager.trashFile(abstractFile);
 			deletedCount++;
 		}
 		if (deletedCount > 0) {
@@ -871,7 +871,7 @@ export class VaultService {
 			throw new Error(`Project folder "${project.folderPath}" was not found.`);
 		}
 
-		await this.app.vault.trash(abstractFolder, true);
+		await this.app.fileManager.trashFile(abstractFolder);
 		new Notice(`Deleted project "${project.title}" (moved to trash).`);
 	}
 
@@ -929,7 +929,7 @@ export class VaultService {
 		if (!(abstractFile instanceof TFile)) return ideaId;
 
 		const cache = this.app.metadataCache.getFileCache(abstractFile);
-		const existingId = cache?.frontmatter?.["id"];
+		const existingId: unknown = cache?.frontmatter?.["id"];
 		if (typeof existingId === "string" && existingId.trim().length > 0) {
 			return existingId.trim();
 		}
@@ -1310,7 +1310,7 @@ export class VaultService {
 	async deleteTimebox(timebox: SkylineTimebox): Promise<void> {
 		const abstractFile = this.app.vault.getAbstractFileByPath(timebox.path);
 		if (!(abstractFile instanceof TFile)) return;
-		await this.app.vault.trash(abstractFile, true);
+		await this.app.fileManager.trashFile(abstractFile);
 		new Notice(`Deleted time-box "${timebox.title}".`);
 	}
 
@@ -1441,7 +1441,7 @@ export class VaultService {
 		pathChanged: boolean;
 		frontmatterChanged: boolean;
 	}): void {
-		const fragment = document.createDocumentFragment();
+		const fragment = createFragment();
 		const wrapper = fragment.createDiv({ cls: "skyline-toast" });
 
 		let summary = `Updated "${params.title}"`;
@@ -1506,7 +1506,7 @@ export class VaultService {
 		newStatus: TaskStatus;
 		previousCompleted: string | null;
 	}): void {
-		const fragment = document.createDocumentFragment();
+		const fragment = createFragment();
 		const wrapper = fragment.createDiv({ cls: "skyline-toast" });
 		const label =
 			params.newStatus === "done"

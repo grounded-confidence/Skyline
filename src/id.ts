@@ -9,7 +9,7 @@ const ID_LENGTH = 8;
  */
 export function generateEntityId(prefix: EntityIdPrefix): string {
 	const bytes = new Uint8Array(ID_LENGTH);
-	const cryptoRef = (globalThis as { crypto?: Crypto }).crypto;
+	const cryptoRef = typeof crypto !== "undefined" ? crypto : undefined;
 	if (cryptoRef && typeof cryptoRef.getRandomValues === "function") {
 		cryptoRef.getRandomValues(bytes);
 	} else {

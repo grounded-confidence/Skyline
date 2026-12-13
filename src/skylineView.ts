@@ -44,7 +44,6 @@ import {
 	Priority,
 	ResolvedTask,
 	SkylineIdea,
-	SkylineColour,
 	SkylineProject,
 	SkylineTask,
 	SkylineWorkspaceModel,
@@ -156,7 +155,7 @@ export class SkylineView extends ItemView {
 		);
 		// Refresh every minute so live Project Hours and active time-box focus stay current.
 		this.registerInterval(window.setInterval(() => this.render(), 60_000));
-		this.registerDomEvent(document, "keydown", (e: KeyboardEvent) => {
+		this.registerDomEvent(activeDocument, "keydown", (e: KeyboardEvent) => {
 			if (e.key === "Escape" && this.selectedIdeaPaths.size > 0) {
 				this.selectedIdeaPaths.clear();
 				this.render();
@@ -208,9 +207,10 @@ export class SkylineView extends ItemView {
 
 		const prevScrollTop = this.boardScrollEl?.scrollTop ?? 0;
 		const prevScrollLeft = this.boardScrollEl?.scrollLeft ?? 0;
-		const activeEl = document.activeElement;
+		const activeEl = activeDocument.activeElement;
 		const wasSearchFocused =
-			activeEl instanceof HTMLInputElement &&
+			activeEl !== null &&
+			activeEl.instanceOf(HTMLInputElement) &&
 			activeEl.classList.contains("skyline-search-input");
 		const selectionStart = wasSearchFocused ? activeEl.selectionStart : null;
 		const selectionEnd = wasSearchFocused ? activeEl.selectionEnd : null;
@@ -394,7 +394,7 @@ export class SkylineView extends ItemView {
 			draftRoot = input.value;
 		});
 
-		form.createEl("div", {
+		form.createDiv({
 			text: "Project folders and your Tasks folder live neatly inside this folder.",
 			cls: "skyline-onboarding-hint",
 		});
@@ -2838,7 +2838,7 @@ export class SkylineView extends ItemView {
 			contentPreviewEl.addEventListener("click", (e: MouseEvent) => {
 				const target = e.target as HTMLElement | null;
 				const checkbox = target?.closest('.task-list-item > input[type="checkbox"]');
-				if (checkbox instanceof HTMLInputElement) {
+				if (checkbox && checkbox.instanceOf(HTMLInputElement)) {
 					e.preventDefault();
 					e.stopPropagation();
 					void this.toggleCardChecklistItem(idea, checkbox);

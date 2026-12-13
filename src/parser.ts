@@ -461,7 +461,7 @@ function normaliseWeekdays(raw: unknown): WeekdayKey[] {
  * `Path/Note.md`, or a 1-element list containing one).
  */
 export function normaliseNoteLink(raw: unknown): string | null {
-	const value = Array.isArray(raw) ? raw[0] : raw;
+	const value: unknown = Array.isArray(raw) ? raw[0] : raw;
 	if (typeof value !== "string") return null;
 	let cleaned = value.trim();
 	if (!cleaned) return null;
