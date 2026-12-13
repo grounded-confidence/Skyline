@@ -99,7 +99,14 @@ const MANAGED_THEME_VARS = [
 	"--background-secondary",
 	"--background-secondary-alt",
 	"--background-modifier-border",
+	"--background-modifier-border-hover",
+	"--background-modifier-border-focus",
 	"--background-modifier-hover",
+	"--background-modifier-form-field",
+	"--dropdown-background",
+	"--dropdown-background-hover",
+	"--interactive-normal",
+	"--interactive-hover",
 	"--interactive-accent",
 	"--interactive-accent-hover",
 	"--text-normal",
@@ -163,7 +170,14 @@ export function resolveThemeVariables(
 		vars["--background-secondary-alt"] = palette.surfaceHigh;
 		vars["--skyline-surface-high"] = palette.surfaceHigh;
 		vars["--background-modifier-border"] = palette.border;
+		vars["--background-modifier-border-hover"] = palette.border;
+		vars["--background-modifier-border-focus"] = palette.accent;
 		vars["--background-modifier-hover"] = palette.hover;
+		vars["--background-modifier-form-field"] = palette.surfaceContainer;
+		vars["--dropdown-background"] = palette.surfaceContainer;
+		vars["--dropdown-background-hover"] = palette.surfaceHigh;
+		vars["--interactive-normal"] = palette.surfaceContainer;
+		vars["--interactive-hover"] = palette.surfaceHigh;
 		vars["--interactive-accent"] = palette.accent;
 		vars["--interactive-accent-hover"] = palette.accent;
 		vars["--text-normal"] = palette.text;
@@ -184,8 +198,16 @@ export function resolveThemeVariables(
 	if (cContainer) {
 		vars["--background-secondary"] = cContainer;
 		vars["--background-primary-alt"] = cContainer;
+		vars["--background-modifier-form-field"] = cContainer;
+		vars["--dropdown-background"] = cContainer;
+		vars["--dropdown-background-hover"] = cContainer;
+		vars["--interactive-normal"] = cContainer;
+		vars["--interactive-hover"] = cContainer;
 	}
-	if (cBorder) vars["--background-modifier-border"] = cBorder;
+	if (cBorder) {
+		vars["--background-modifier-border"] = cBorder;
+		vars["--background-modifier-border-hover"] = cBorder;
+	}
 	if (cText) vars["--text-normal"] = cText;
 	if (cAccent) {
 		vars["--interactive-accent"] = cAccent;

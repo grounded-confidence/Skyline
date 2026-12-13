@@ -73,8 +73,8 @@ export class SkylineView extends ItemView {
 	private mobileSurface: MobileSurface = "projects";
 	/** Cell/group target currently showing an inline quick-add input */
 	private activeInlineAddKey: string | null = null;
-	/** Collapsed Priorities task buckets (Due Soon, Next, and Later start expanded; Done starts collapsed) */
-	private collapsedTaskBuckets = new Set<TaskBucket | "done">(["done"]);
+	/** Collapsed Priorities task buckets (Due Soon and Next start expanded; Later and Done start collapsed) */
+	private collapsedTaskBuckets = new Set<TaskBucket | "done">(["later", "done"]);
 	/** Per-card content preview overrides when global `showNoteContent` is off */
 	private expandedCardPaths = new Set<string>();
 	/** Paths of notes currently selected for bulk actions */
@@ -1287,6 +1287,7 @@ export class SkylineView extends ItemView {
 		});
 		const chev = toggleBtn.createSpan({ cls: "skyline-btn-icon" });
 		setIcon(chev, isCollapsed ? "chevron-right" : "chevron-down");
+		toggleBtn.createSpan({ cls: "skyline-task-bucket-dot" });
 		toggleBtn.createSpan({
 			text: options.title,
 			cls: "skyline-tasks-section-title",

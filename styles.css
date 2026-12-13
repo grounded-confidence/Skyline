@@ -91,6 +91,26 @@
 	font-variant-numeric: tabular-nums;
 }
 
+.skyline-root select,
+.skyline-root select.dropdown,
+.skyline-modal select,
+.skyline-modal select.dropdown {
+	background-color: var(--dropdown-background, var(--background-secondary));
+	border: 1px solid var(--background-modifier-border);
+	box-shadow: none;
+	color: var(--text-normal);
+}
+
+.skyline-root select:hover,
+.skyline-root select.dropdown:hover,
+.skyline-modal select:hover,
+.skyline-modal select.dropdown:hover {
+	background-color: var(
+		--dropdown-background-hover,
+		var(--skyline-surface-high, var(--background-modifier-hover))
+	);
+}
+
 .skyline-focus-select {
 	height: 28px;
 	font-size: var(--font-ui-small);
@@ -109,7 +129,7 @@
 	border: 1px solid var(--background-modifier-border);
 }
 
-.skyline-view-tab {
+.skyline-root button.skyline-view-tab {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
@@ -126,11 +146,12 @@
 	transition: background-color 110ms ease, color 110ms ease;
 }
 
-.skyline-view-tab:hover {
+.skyline-root button.skyline-view-tab:hover {
+	background-color: var(--background-modifier-hover);
 	color: var(--text-normal);
 }
 
-.skyline-view-tab.is-active {
+.skyline-root button.skyline-view-tab.is-active {
 	background-color: var(--background-primary);
 	color: var(--text-normal);
 	font-weight: 600;
@@ -157,7 +178,7 @@
 	border: 1px solid var(--background-modifier-border);
 }
 
-.skyline-segment-btn {
+.skyline-root button.skyline-segment-btn {
 	height: 24px;
 	padding: 0 10px;
 	font-size: var(--font-ui-smaller);
@@ -169,7 +190,7 @@
 	cursor: pointer;
 }
 
-.skyline-segment-btn.is-active {
+.skyline-root button.skyline-segment-btn.is-active {
 	background-color: var(--background-primary);
 	color: var(--text-normal);
 	font-weight: 500;
@@ -261,7 +282,7 @@
 	color: var(--interactive-accent);
 }
 
-.skyline-btn-ghost {
+.skyline-root button.skyline-btn-ghost {
 	background: transparent;
 	border: 1px solid transparent;
 	box-shadow: none;
@@ -269,7 +290,7 @@
 	padding: 0 6px;
 }
 
-.skyline-btn-ghost:hover {
+.skyline-root button.skyline-btn-ghost:hover {
 	background-color: var(--background-modifier-hover);
 	color: var(--text-normal);
 }
@@ -508,11 +529,35 @@
 	transition: background-color 120ms ease, box-shadow 120ms ease;
 }
 
+.skyline-task-bucket.is-due-soon {
+	--skyline-bucket-accent: var(--color-red);
+}
+
+.skyline-task-bucket.is-next {
+	--skyline-bucket-accent: var(--color-orange);
+}
+
+.skyline-task-bucket.is-later {
+	--skyline-bucket-accent: var(--color-blue);
+}
+
+.skyline-task-bucket.is-done {
+	--skyline-bucket-accent: var(--color-green);
+}
+
 .skyline-task-bucket.is-drag-over {
-	background-color: var(--background-modifier-hover);
-	box-shadow: inset 0 0 0 1.5px var(--interactive-accent);
+	background-color: color-mix(in srgb, var(--skyline-bucket-accent, var(--interactive-accent)) 10%, transparent);
+	box-shadow: inset 0 0 0 1.5px var(--skyline-bucket-accent, var(--interactive-accent));
 	padding: 6px;
 	margin: -6px;
+}
+
+.skyline-task-bucket-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background-color: var(--skyline-bucket-accent, var(--text-muted));
+	flex-shrink: 0;
 }
 
 .skyline-task-card.is-dragging {
@@ -543,7 +588,7 @@
 	gap: 8px;
 }
 
-.skyline-task-bucket-toggle {
+.skyline-root button.skyline-task-bucket-toggle {
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
@@ -558,12 +603,12 @@
 	border-radius: var(--radius-s);
 }
 
-.skyline-task-bucket-toggle:hover {
+.skyline-root button.skyline-task-bucket-toggle:hover {
 	background-color: var(--background-modifier-hover);
 	color: var(--text-normal);
 }
 
-.skyline-task-bucket-toggle:hover .skyline-tasks-section-title {
+.skyline-root button.skyline-task-bucket-toggle:hover .skyline-tasks-section-title {
 	color: var(--text-normal);
 }
 
@@ -575,9 +620,9 @@
 	height: 18px;
 	padding: 0 5px;
 	border-radius: 999px;
-	background-color: var(--background-secondary);
-	border: 1px solid var(--background-modifier-border);
-	color: var(--text-muted);
+	background-color: color-mix(in srgb, var(--skyline-bucket-accent, var(--text-muted)) 14%, transparent);
+	border: 1px solid color-mix(in srgb, var(--skyline-bucket-accent, var(--background-modifier-border)) 35%, transparent);
+	color: var(--skyline-bucket-accent, var(--text-muted));
 	font-size: 11px;
 	font-weight: 600;
 }
@@ -2223,7 +2268,7 @@
 	flex-shrink: 0;
 }
 
-.skyline-cal-event-open-btn {
+.skyline-root button.skyline-cal-event-open-btn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -2374,7 +2419,7 @@
 	opacity: 0.55;
 }
 
-.skyline-cal-month-day-number {
+.skyline-root button.skyline-cal-month-day-number {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -2604,7 +2649,7 @@
 	gap: 6px;
 }
 
-.skyline-cal-month-more {
+.skyline-root button.skyline-cal-month-more {
 	justify-self: start;
 	height: auto;
 	margin: 0 5px;
@@ -2638,7 +2683,7 @@
 	margin-bottom: 8px;
 }
 
-.skyline-cal-year-month-title {
+.skyline-root button.skyline-cal-year-month-title {
 	height: auto;
 	padding: 0;
 	border: none;
