@@ -149,7 +149,7 @@ Under **Settings -> Skyline**:
 
 ### Manual Installation from GitHub Releases
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the latest [GitHub Release](https://github.com/hish-math/Skyline/releases).
+1. Download `main.js`, `manifest.json`, and `styles.css` from the latest [GitHub Release](https://github.com/grounded-confidence/Skyline/releases).
 2. Copy those three files into your vault's plugin directory:
    ```text
    <YourVault>/.obsidian/plugins/skyline/
@@ -159,7 +159,7 @@ Under **Settings -> Skyline**:
 ### Building from Source
 
 ```bash
-git clone https://github.com/hish-math/Skyline.git
+git clone https://github.com/grounded-confidence/Skyline.git
 cd Skyline
 npm install
 npm run build
