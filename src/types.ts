@@ -34,6 +34,25 @@ export type TimeboxMode = "idea" | "event" | "projects" | "play";
 export type WeekdayKey = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
 export type ProjectHourRuleState = "neither" | "include" | "exclude";
 export type TimeboxFilterOverride = "auto" | "allowed" | "all";
+export type ProjectScheduleAction = "show" | "hide";
+export type ProjectScheduleMode = "auto" | "show" | "hide";
+
+export interface ProjectScheduleWindow {
+	id: string;
+	action: ProjectScheduleAction;
+	/** Days of the week (`mon`..`sun`). Empty means every day. */
+	days: WeekdayKey[];
+	/** Start time (`HH:mm`, 24-hour). */
+	startTime: string;
+	/** End time (`HH:mm`, 24-hour). */
+	endTime: string;
+}
+
+export interface ProjectPrioritySchedule {
+	/** `"auto"` evaluates `windows`, `"show"` always shows, `"hide"` always hides. */
+	mode: ProjectScheduleMode;
+	windows: ProjectScheduleWindow[];
+}
 
 export const WEEKDAY_KEYS: readonly WeekdayKey[] = [
 	"mon",
@@ -76,6 +95,10 @@ export interface SkylineSettings {
 	hiddenColumns: string[];
 	/** Project folder names filtered from both board views, including their linked Tasks. */
 	hiddenProjects: string[];
+	/** Optional manual focus list of project folder names (or `"unassigned"`) shown in Priorities Notes. Empty means all projects (subject to schedules). */
+	prioritiesFocusProjects: string[];
+	/** Optional per-project visibility schedules (keyed by project folder name or `"unassigned"`) for Priorities Notes. */
+	prioritiesProjectSchedules: Record<string, ProjectPrioritySchedule>;
 	/** Tasks due within this many days appear under Due Soon. */
 	dueSoonDays: number;
 	/** Default priority assigned when creating new items. */
@@ -108,6 +131,8 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
 	unassignedColumns: [],
 	hiddenColumns: [],
 	hiddenProjects: [],
+	prioritiesFocusProjects: [],
+	prioritiesProjectSchedules: {},
 	dueSoonDays: 7,
 	defaultPriority: "medium",
 	showArchivedProjects: false,

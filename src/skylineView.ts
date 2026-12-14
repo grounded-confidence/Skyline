@@ -31,6 +31,12 @@ import {
 import { normalizeFolderPath } from "./parser";
 import { PlayPickerModal } from "./playPickerModal";
 import { getProjectWorkflowColumns, getVisibleWorkflowColumns } from "./projectColumns";
+import {
+	evaluateProjectPriorityVisibility,
+	formatScheduleSummary,
+	projectScheduleKey,
+} from "./projectSchedule";
+import { ProjectScheduleModal } from "./projectScheduleModal";
 import { TaskDetailModal } from "./taskDetailModal";
 import { TimeboxModal } from "./timeboxModal";
 import { getZonedParts, resolveEffectiveTimezone, todayIsoInTimezone } from "./timezone";
@@ -51,6 +57,7 @@ import {
 	TaskStatus,
 	TimeboxFilterOverride,
 	UNASSIGNED_LABEL,
+	UNASSIGNED_ROW_KEY,
 } from "./types";
 import { todayIsoDate } from "./vaultService";
 import type SkylinePlugin from "./main";
@@ -1623,6 +1630,25 @@ export class SkylineView extends ItemView {
 			});
 		}
 
+		const hasConfiguredSchedules =
+			Object.keys(this.plugin.settings.prioritiesProjectSchedules ?? {}).length > 0;
+		const scheduleBtn = controls.createEl("button", {
+			cls: `skyline-btn-subtle ${hasConfiguredSchedules ? "is-active" : ""}`,
+			attr: {
+				type: "button",
+				"aria-label": "Schedule project visibility",
+				title: "Schedule when each project appears in Priorities Notes",
+			},
+		});
+		const clockIcon = scheduleBtn.createSpan({ cls: "skyline-btn-icon" });
+		setIcon(clockIcon, "clock");
+		scheduleBtn.createSpan({ text: "Schedule", cls: "skyline-btn-label" });
+		scheduleBtn.addEventListener("click", () => {
+			new ProjectScheduleModal(this.app, this.plugin, visibleProjects, () => {
+				this.render();
+			}).open();
+		});
+
 		const newBtn = controls.createEl("button", {
 			cls: "skyline-btn-subtle",
 			attr: { "aria-label": "New note in Priorities" },
@@ -1642,20 +1668,197 @@ export class SkylineView extends ItemView {
 			).open();
 		});
 
+		// Project focus bar: add/remove projects shown in Priorities Notes
+		const allTargets: { key: string; label: string; colour: SkylineProject["colour"] }[] = [
+			...visibleProjects.map((p) => ({
+				key: p.folderName,
+				label: p.title,
+				colour: p.colour,
+			})),
+		];
+		const hasUnassignedNotes = workspace.ideas.some((i) => i.projectId === null);
+		if (
+			hasUnassignedNotes ||
+			this.plugin.settings.prioritiesFocusProjects.includes(UNASSIGNED_ROW_KEY) ||
+			Boolean(this.plugin.settings.prioritiesProjectSchedules[UNASSIGNED_ROW_KEY])
+		) {
+			allTargets.push({ key: UNASSIGNED_ROW_KEY, label: UNASSIGNED_LABEL, colour: "" });
+		}
+
+		const nowMs = Date.now();
+		const isManualFocus = this.plugin.settings.prioritiesFocusProjects.length > 0;
+		const shownTargets = allTargets.filter(
+			(t) => evaluateProjectPriorityVisibility(t.key, this.plugin.settings, nowMs).visible
+		);
+		const hiddenTargets = allTargets.filter(
+			(t) => !evaluateProjectPriorityVisibility(t.key, this.plugin.settings, nowMs).visible
+		);
+
+		if (allTargets.length > 0) {
+			const bar = pane.createDiv({ cls: "skyline-prio-projects-bar" });
+			bar.createSpan({ text: "Projects:", cls: "skyline-prio-projects-label" });
+
+			const chipsWrap = bar.createDiv({ cls: "skyline-prio-projects-chips" });
+			for (const target of shownTargets) {
+				const sched = this.plugin.settings.prioritiesProjectSchedules[target.key];
+				const chip = chipsWrap.createDiv({
+					cls: `skyline-prio-project-chip ${skylineColourClass(target.colour)}`,
+					attr: {
+						title: isManualFocus
+							? `${target.label} (focused)`
+							: `${target.label} (${formatScheduleSummary(sched)})`,
+					},
+				});
+				applySkylineColourStyle(chip, target.colour);
+				chip.createSpan({ text: target.label, cls: "skyline-prio-project-chip-label" });
+
+				if (shownTargets.length > 1 || isManualFocus) {
+					const removeProjBtn = chip.createEl("button", {
+						cls: "skyline-prio-project-chip-remove",
+						attr: {
+							type: "button",
+							"aria-label": `Remove ${target.label} from Priorities Notes`,
+							title: `Hide ${target.label} from Priorities Notes`,
+						},
+					});
+					setIcon(removeProjBtn, "x");
+					removeProjBtn.addEventListener("click", (e) => {
+						e.stopPropagation();
+						void (async () => {
+							const currentKeys = isManualFocus
+								? [...this.plugin.settings.prioritiesFocusProjects]
+								: shownTargets.map((t) => t.key);
+							const nextKeys = currentKeys.filter((k) => k !== target.key);
+							this.plugin.settings.prioritiesFocusProjects = nextKeys;
+							await this.plugin.saveSettings();
+						})();
+					});
+				}
+			}
+
+			if (hiddenTargets.length > 0) {
+				const addProjSelect = bar.createEl("select", {
+					cls: "dropdown skyline-prio-project-add-select",
+					attr: { "aria-label": "Add project to Priorities Notes" },
+				});
+				addProjSelect.createEl("option", {
+					value: "",
+					text: "+ Add project...",
+				});
+				for (const target of hiddenTargets) {
+					addProjSelect.createEl("option", {
+						value: target.key,
+						text: target.label,
+					});
+				}
+				addProjSelect.addEventListener("change", () => {
+					const chosenKey = addProjSelect.value;
+					addProjSelect.value = "";
+					if (!chosenKey) return;
+					void (async () => {
+						const baseKeys = isManualFocus
+							? [...this.plugin.settings.prioritiesFocusProjects]
+							: shownTargets.map((t) => t.key);
+						if (!baseKeys.includes(chosenKey)) {
+							baseKeys.push(chosenKey);
+						}
+						// If all projects are now included and no schedules exist, return to default empty list.
+						if (
+							!hasConfiguredSchedules &&
+							allTargets.every((t) => baseKeys.includes(t.key))
+						) {
+							this.plugin.settings.prioritiesFocusProjects = [];
+						} else {
+							this.plugin.settings.prioritiesFocusProjects = baseKeys;
+						}
+						await this.plugin.saveSettings();
+					})();
+				});
+			}
+
+			if (isManualFocus) {
+				const resetBtn = bar.createEl("button", {
+					text: hasConfiguredSchedules ? "Use schedule" : "Show all",
+					cls: "skyline-prio-projects-reset",
+					attr: { type: "button" },
+				});
+				resetBtn.addEventListener("click", () => {
+					void (async () => {
+						this.plugin.settings.prioritiesFocusProjects = [];
+						await this.plugin.saveSettings();
+					})();
+				});
+			} else if (hiddenTargets.length > 0) {
+				const schedHintBtn = bar.createEl("button", {
+					text: `${hiddenTargets.length} hidden by schedule`,
+					cls: "skyline-prio-projects-reset",
+					attr: { type: "button", title: "Edit project schedule" },
+				});
+				schedHintBtn.addEventListener("click", () => {
+					new ProjectScheduleModal(this.app, this.plugin, visibleProjects, () => {
+						this.render();
+					}).open();
+				});
+			}
+		}
+
 		if (prio.ideas.length === 0) {
+			const hiddenPinnedCount = workspace.ideas.filter((idea) => {
+				if (!idea.inPriorities) return false;
+				const folderName = idea.projectId
+					? projectById.get(idea.projectId)?.folderName ?? idea.folderProjectName
+					: null;
+				return !evaluateProjectPriorityVisibility(
+					projectScheduleKey(folderName),
+					this.plugin.settings,
+					nowMs
+				).visible;
+			}).length;
+
 			const empty = pane.createDiv({ cls: "skyline-empty-board" });
 			const iconEl = empty.createDiv({ cls: "skyline-empty-icon" });
-			setIcon(iconEl, "pin");
-			empty.createEl("h3", { text: "No notes in Priorities" });
+			setIcon(iconEl, hiddenPinnedCount > 0 ? "clock" : "pin");
+			empty.createEl("h3", {
+				text:
+					hiddenPinnedCount > 0
+						? "No notes from active projects"
+						: "No notes in Priorities",
+			});
 			empty.createEl("p", {
-				text: "Choose a note from the dropdown above, or right-click any card in Notes and select Send to Priorities.",
+				text:
+					hiddenPinnedCount > 0
+						? `${hiddenPinnedCount} pinned ${hiddenPinnedCount === 1 ? "note is" : "notes are"} currently hidden by your Priorities project filter or schedule.`
+						: "Choose a note from the dropdown above, or right-click any card in Notes and select Send to Priorities.",
 			});
 			const btns = empty.createDiv({ cls: "skyline-empty-actions" });
-			const openIdeasBtn = btns.createEl("button", {
-				text: "Open Notes",
-				cls: "mod-cta",
-			});
-			openIdeasBtn.addEventListener("click", () => this.setActiveView("ideas"));
+			if (hiddenPinnedCount > 0 && isManualFocus) {
+				const showAllBtn = btns.createEl("button", {
+					text: "Show all projects",
+					cls: "mod-cta",
+				});
+				showAllBtn.addEventListener("click", () => {
+					void (async () => {
+						this.plugin.settings.prioritiesFocusProjects = [];
+						await this.plugin.saveSettings();
+					})();
+				});
+			} else if (hiddenPinnedCount > 0) {
+				const openSchedBtn = btns.createEl("button", {
+					text: "Edit schedule",
+					cls: "mod-cta",
+				});
+				openSchedBtn.addEventListener("click", () => {
+					new ProjectScheduleModal(this.app, this.plugin, visibleProjects, () => {
+						this.render();
+					}).open();
+				});
+			} else {
+				const openIdeasBtn = btns.createEl("button", {
+					text: "Open Notes",
+					cls: "mod-cta",
+				});
+				openIdeasBtn.addEventListener("click", () => this.setActiveView("ideas"));
+			}
 			const addIdeaBtn = btns.createEl("button", { text: "New note" });
 			addIdeaBtn.addEventListener("click", () => {
 				new QuickAddIdeaModal(

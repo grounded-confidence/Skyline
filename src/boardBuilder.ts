@@ -1,5 +1,9 @@
 import { parseIdeaNote, parseProjectNote, parseTaskNote, parseTimeboxNote } from "./parser";
 import { getProjectWorkflowColumns, getVisibleWorkflowColumns } from "./projectColumns";
+import {
+	evaluateProjectPriorityVisibility,
+	projectScheduleKey,
+} from "./projectSchedule";
 import { evaluateActiveTimeboxState, isProjectKeyAllowedByFilter } from "./timeboxEngine";
 import {
 	BoardCell,
@@ -438,8 +442,10 @@ export function buildWorkspaceModel(
 	const priorities = buildPriorities(
 		visibleIdeas,
 		visibleTasks,
+		projects,
 		settings,
 		options.todayIso,
+		nowUtcMs,
 		isIdeaFocusActive ? activeFocusedIdeaIds : null
 	);
 
@@ -507,14 +513,27 @@ function buildIdeasBoard(
 function buildPriorities(
 	ideas: SkylineIdea[],
 	tasks: ResolvedTask[],
+	projects: SkylineProject[],
 	settings: SkylineSettings,
 	todayIso: string,
+	nowUtcMs: number,
 	focusedIdeaIds: Set<string> | null = null
 ): PrioritiesModel {
+	const projectById = new Map(projects.map((p) => [p.id, p]));
 	const priorityIdeas = (
 		focusedIdeaIds
 			? ideas.filter((idea) => focusedIdeaIds.has(idea.id))
-			: ideas.filter((idea) => idea.inPriorities)
+			: ideas.filter((idea) => {
+					if (!idea.inPriorities) return false;
+					const folderName = idea.projectId
+						? projectById.get(idea.projectId)?.folderName ?? idea.folderProjectName
+						: null;
+					return evaluateProjectPriorityVisibility(
+						projectScheduleKey(folderName),
+						settings,
+						nowUtcMs
+					).visible;
+				})
 	).sort(compareIdeas);
 
 	const byTask = (a: ResolvedTask, b: ResolvedTask): number =>

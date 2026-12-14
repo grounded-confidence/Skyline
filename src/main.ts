@@ -5,6 +5,7 @@ import { SKYLINE_ICON_ID, SKYLINE_ICON_SVG } from "./icon";
 import { ProjectModal, QuickAddIdeaModal, QuickAddTaskModal } from "./modals";
 import { resolvePathHierarchy } from "./parser";
 import { normaliseProjectColumnOverrides } from "./projectColumns";
+import { normaliseProjectSchedules } from "./projectSchedule";
 import { SkylineSettingTab } from "./settingsTab";
 import { SkylineView, VIEW_TYPE_SKYLINE } from "./skylineView";
 import { normaliseCustomThemeColours, normaliseThemePreset } from "./themes";
@@ -287,6 +288,18 @@ export default class SkylinePlugin extends Plugin {
 					),
 				]
 			: [];
+		this.settings.prioritiesFocusProjects = Array.isArray(this.settings.prioritiesFocusProjects)
+			? [
+					...new Set(
+						this.settings.prioritiesFocusProjects.filter(
+							(name): name is string => typeof name === "string" && name.trim().length > 0
+						)
+					),
+				]
+			: [];
+		this.settings.prioritiesProjectSchedules = normaliseProjectSchedules(
+			this.settings.prioritiesProjectSchedules
+		);
 
 		if (
 			this.settings.defaultView !== "priorities" &&
