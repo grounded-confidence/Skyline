@@ -130,9 +130,33 @@ export class TaskDetailModal extends Modal {
 			}, 20);
 		});
 
+		let linkedDropdown: HTMLSelectElement | null = null;
+		let clearLinkedBtnEl: HTMLElement | null = null;
+		const syncClearLinkedBtn = (): void => {
+			if (!clearLinkedBtnEl) return;
+			const isNone = this.selectedIdeaId === null;
+			clearLinkedBtnEl.toggleClass("is-disabled", isNone);
+			clearLinkedBtnEl.setAttribute("aria-disabled", isNone ? "true" : "false");
+		};
+
+		const applyLinkedIdea = (nextId: string | null): void => {
+			if (nextId === this.selectedIdeaId) return;
+			this.selectedIdeaId = nextId;
+			if (linkedDropdown) {
+				linkedDropdown.value = nextId ?? STANDALONE_IDEA_VALUE;
+			}
+			this.linkedNoteEditMode = false;
+			this.linkedNoteDirty = false;
+			this.linkedNoteLoadedPath = null;
+			syncClearLinkedBtn();
+			this.updateProjectHint();
+			void this.refreshLinkedNotePane();
+		};
+
 		const linkedSetting = new Setting(container)
 			.setName("Linked note")
 			.addDropdown((dropdown) => {
+				linkedDropdown = dropdown.selectEl;
 				dropdown.addOption(STANDALONE_IDEA_VALUE, "None (standalone task)");
 				for (const idea of this.sortedIdeas) {
 					dropdown.addOption(idea.id, formatIdeaOptionLabel(idea, this.projectById));
@@ -142,15 +166,17 @@ export class TaskDetailModal extends Modal {
 				}
 				dropdown.setValue(this.selectedIdeaId ?? STANDALONE_IDEA_VALUE);
 				dropdown.onChange((val) => {
-					const nextId = val === STANDALONE_IDEA_VALUE ? null : val;
-					if (nextId === this.selectedIdeaId) return;
-					this.selectedIdeaId = nextId;
-					this.linkedNoteEditMode = false;
-					this.linkedNoteDirty = false;
-					this.linkedNoteLoadedPath = null;
-					this.updateProjectHint();
-					void this.refreshLinkedNotePane();
+					applyLinkedIdea(val === STANDALONE_IDEA_VALUE ? null : val);
 				});
+			})
+			.addExtraButton((btn) => {
+				clearLinkedBtnEl = btn.extraSettingsEl;
+				btn.setIcon("x")
+					.setTooltip("Reset linked note to none")
+					.onClick(() => {
+						applyLinkedIdea(null);
+					});
+				syncClearLinkedBtn();
 			});
 		this.projectHintEl = linkedSetting.descEl;
 		this.updateProjectHint();

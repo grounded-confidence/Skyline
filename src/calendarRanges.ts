@@ -1,4 +1,4 @@
-import { CalendarSubView } from "./types";
+import { CalendarSubView, Priority, ResolvedTask } from "./types";
 import { getWeekStartIso, shiftIsoDate } from "./timezone";
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -71,4 +71,55 @@ export function shiftCalendarAnchor(
 		case "year":
 			return shiftIsoYear(anchorDateIso, direction);
 	}
+}
+
+const PRIORITY_RANK: Record<Priority, number> = {
+	high: 0,
+	medium: 1,
+	low: 2,
+	"": 3,
+};
+
+/**
+ * Groups resolved tasks with valid ISO due dates (`YYYY-MM-DD`) by date,
+ * optionally restricted to `visibleDates`. Within each date, active tasks
+ * appear before completed tasks, ordered by priority then title.
+ */
+export function groupTasksByDueDate(
+	tasks: ResolvedTask[],
+	visibleDates?: readonly string[]
+): Map<string, ResolvedTask[]> {
+	const allowedDates = visibleDates ? new Set(visibleDates) : null;
+	const grouped = new Map<string, ResolvedTask[]>();
+
+	for (const resolved of tasks) {
+		const due = resolved.task.due?.trim() ?? "";
+		if (!due || !ISO_DATE_PATTERN.test(due)) continue;
+		if (allowedDates && !allowedDates.has(due)) continue;
+
+		const list = grouped.get(due);
+		if (list) {
+			list.push(resolved);
+		} else {
+			grouped.set(due, [resolved]);
+		}
+	}
+
+	for (const list of grouped.values()) {
+		list.sort((a, b) => {
+			const aDone = a.task.status === "done" ? 1 : 0;
+			const bDone = b.task.status === "done" ? 1 : 0;
+			if (aDone !== bDone) return aDone - bDone;
+
+			const pDiff = PRIORITY_RANK[a.task.priority] - PRIORITY_RANK[b.task.priority];
+			if (pDiff !== 0) return pDiff;
+
+			return a.task.title.localeCompare(b.task.title, undefined, {
+				numeric: true,
+				sensitivity: "base",
+			});
+		});
+	}
+
+	return grouped;
 }

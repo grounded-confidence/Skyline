@@ -332,6 +332,12 @@ export class SkylineView extends ItemView {
 					onOpenLinkedNote: (notePath, sourcePath) => {
 						void this.plugin.vaultService.openLinkedNote(notePath, sourcePath);
 					},
+					onOpenTaskModal: (task) => {
+						this.openTaskEditor(task, workspace);
+					},
+					onToggleTaskStatus: (task, nextStatus) => {
+						void this.plugin.vaultService.setTaskStatus(task, nextStatus);
+					},
 				},
 			});
 
@@ -2578,6 +2584,30 @@ export class SkylineView extends ItemView {
 
 		const cardActions = topRow.createDiv({ cls: "skyline-card-actions" });
 
+		const completeColumn = this.plugin.settings.completeColumn.trim() || "Archive";
+		const isAlreadyArchived = idea.status === completeColumn;
+		if (!isAlreadyArchived) {
+			const currentProject = idea.projectId
+				? workspace.projects.find((p) => p.id === idea.projectId) ?? null
+				: null;
+			const doneBtn = cardActions.createEl("button", {
+				cls: "skyline-card-done-btn",
+				attr: {
+					type: "button",
+					"aria-label": `Make "${idea.title}" a task and move to ${completeColumn}`,
+					title: `Make task and move to ${completeColumn}`,
+				},
+			});
+			const doneIcon = doneBtn.createSpan({ cls: "skyline-card-done-icon" });
+			setIcon(doneIcon, "check");
+			doneBtn.createSpan({ text: "Done" });
+			doneBtn.addEventListener("click", (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				void this.plugin.vaultService.convertNoteToTaskAndArchive(idea, currentProject);
+			});
+		}
+
 		if (!isPrioritiesView && idea.inPriorities) {
 			const pinBadge = cardActions.createSpan({
 				cls: "skyline-card-pin-indicator",
@@ -3113,6 +3143,20 @@ export class SkylineView extends ItemView {
 					).open();
 				});
 		});
+
+		const archiveTarget = this.plugin.settings.completeColumn.trim() || "Archive";
+		if (idea.status !== archiveTarget) {
+			menu.addItem((mi) => {
+				mi.setTitle(`Done: make task and move to ${archiveTarget}`)
+					.setIcon("check-square")
+					.onClick(() => {
+						void this.plugin.vaultService.convertNoteToTaskAndArchive(
+							idea,
+							currentProject
+						);
+					});
+			});
+		}
 
 		menu.addItem((mi) => {
 			mi.setTitle("Move to project or group...")

@@ -3,6 +3,7 @@ import {
 	getMonthCalendarDates,
 	getMonthStartIso,
 	getYearOverviewDates,
+	groupTasksByDueDate,
 	shiftCalendarAnchor,
 } from "./calendarRanges";
 import { applySkylineColourStyle, skylineColourClass } from "./colours";
@@ -20,11 +21,14 @@ import {
 import {
 	CalendarSegment,
 	CalendarSubView,
+	ResolvedTask,
 	SkylineIdea,
 	SkylineProject,
 	SkylineSettings,
+	SkylineTask,
 	SkylineTimebox,
 	SkylineWorkspaceModel,
+	TaskStatus,
 	TimeboxOccurrence,
 	UNASSIGNED_LABEL,
 	UNASSIGNED_ROW_KEY,
@@ -85,6 +89,8 @@ export interface CalendarRenderCallbacks {
 	onOpenPlayPicker: (occurrence: TimeboxOccurrence) => void;
 	onOpenIdeaNote: (ideaPath: string) => void;
 	onOpenLinkedNote: (notePath: string, sourcePath?: string) => void;
+	onOpenTaskModal: (task: SkylineTask) => void;
+	onToggleTaskStatus: (task: SkylineTask, nextStatus: TaskStatus) => void;
 }
 
 function parseIsoParts(dateIso: string): { year: number; month: number; day: number; dow: number } {
@@ -254,6 +260,7 @@ export function renderCalendarView(params: {
 				? getMonthCalendarDates(anchorDateIso)
 				: getYearOverviewDates(anchorDateIso);
 		const segmentsByDay = buildCalendarSegments(workspace.timeboxes, overviewDates, viewTz);
+		const tasksByDay = groupTasksByDueDate(workspace.tasks, overviewDates);
 		return subView === "month"
 			? renderMonthOverview({
 					surface,
@@ -261,6 +268,7 @@ export function renderCalendarView(params: {
 					todayIso,
 					dates: overviewDates,
 					segmentsByDay,
+					tasksByDay,
 					ideaById,
 					callbacks,
 				})
@@ -269,6 +277,7 @@ export function renderCalendarView(params: {
 					anchorDateIso,
 					todayIso,
 					segmentsByDay,
+					tasksByDay,
 					callbacks,
 				});
 	}
@@ -286,6 +295,31 @@ export function renderCalendarView(params: {
 		});
 		dayHead.createSpan({ text: info.weekday, cls: "skyline-cal-day-weekday" });
 		dayHead.createSpan({ text: info.dayNum, cls: "skyline-cal-day-num" });
+	}
+
+	// All-day strip for tasks due on visible dates
+	const tasksByDay = groupTasksByDueDate(workspace.tasks, visibleDates);
+	if (tasksByDay.size > 0) {
+		const tasksStrip = surface.createDiv({
+			cls: `skyline-cal-allday-row is-${subView}`,
+		});
+		tasksStrip.createDiv({ text: "Tasks", cls: "skyline-cal-allday-gutter" });
+		for (const iso of visibleDates) {
+			const isToday = iso === todayIso;
+			const cell = tasksStrip.createDiv({
+				cls: `skyline-cal-allday-cell ${isToday ? "is-today" : ""}`,
+			});
+			const dayTasks = tasksByDay.get(iso) ?? [];
+			for (const resolved of dayTasks) {
+				renderCalendarTaskPill({
+					parent: cell,
+					resolved,
+					todayIso,
+					callbacks,
+					compact: false,
+				});
+			}
+		}
 	}
 
 	// Scrollable 24-hour grid
@@ -505,16 +539,83 @@ function renderCompactCalendarSpan(params: {
 	});
 }
 
+const MAX_MONTH_VISIBLE_TASKS = 3;
+
+function renderCalendarTaskPill(params: {
+	parent: HTMLElement;
+	resolved: ResolvedTask;
+	todayIso: string;
+	callbacks: CalendarRenderCallbacks;
+	compact: boolean;
+}): void {
+	const { parent, resolved, todayIso, callbacks, compact } = params;
+	const { task, project, idea } = resolved;
+	const isDone = task.status === "done";
+	const isOverdue = !isDone && Boolean(task.due) && task.due! < todayIso;
+
+	const tooltipParts = [`Task: ${task.title}`];
+	if (task.due) tooltipParts.push(`Due: ${task.due}`);
+	if (isDone) tooltipParts.push("Done");
+	else if (isOverdue) tooltipParts.push("Overdue");
+	if (task.priority) tooltipParts.push(`Priority: ${task.priority}`);
+	if (project) tooltipParts.push(`Project: ${project.title}`);
+	else if (idea) tooltipParts.push(`Note: ${idea.title}`);
+
+	const pill = parent.createDiv({
+		cls: `skyline-cal-task-pill ${compact ? "is-compact" : ""} ${
+			isDone ? "is-done" : ""
+		} ${isOverdue ? "is-overdue" : ""} ${skylineColourClass(task.colour)}`,
+		attr: {
+			title: tooltipParts.join(" | "),
+			role: "button",
+			tabindex: "0",
+		},
+	});
+	applySkylineColourStyle(pill, task.colour);
+
+	const checkBtn = pill.createEl("button", {
+		cls: `skyline-cal-task-check ${isDone ? "is-done" : ""}`,
+		attr: {
+			type: "button",
+			"aria-label": isDone ? `Mark "${task.title}" to do` : `Mark "${task.title}" done`,
+			title: isDone ? "Mark to do" : "Mark done",
+		},
+	});
+	setIcon(checkBtn, isDone ? "check-circle-2" : "circle");
+	checkBtn.addEventListener("click", (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		callbacks.onToggleTaskStatus(task, isDone ? "todo" : "done");
+	});
+
+	pill.createSpan({ text: task.title, cls: "skyline-cal-task-title" });
+
+	pill.addEventListener("click", (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		callbacks.onOpenTaskModal(task);
+	});
+	pill.addEventListener("keydown", (event) => {
+		if (event.key === "Enter" || event.key === " ") {
+			event.preventDefault();
+			event.stopPropagation();
+			callbacks.onOpenTaskModal(task);
+		}
+	});
+}
+
 function renderMonthOverview(params: {
 	surface: HTMLElement;
 	anchorDateIso: string;
 	todayIso: string;
 	dates: string[];
 	segmentsByDay: Map<string, CalendarSegment[]>;
+	tasksByDay: Map<string, ResolvedTask[]>;
 	ideaById: Map<string, SkylineIdea>;
 	callbacks: CalendarRenderCallbacks;
 }): HTMLElement {
-	const { surface, anchorDateIso, todayIso, dates, segmentsByDay, ideaById, callbacks } = params;
+	const { surface, anchorDateIso, todayIso, dates, segmentsByDay, tasksByDay, ideaById, callbacks } =
+		params;
 	const scrollEl = surface.createDiv({ cls: "skyline-cal-scroll skyline-cal-overview-scroll" });
 	const weekdaysEl = scrollEl.createDiv({ cls: "skyline-cal-month-weekdays" });
 	for (const weekday of MONDAY_FIRST_WEEKDAYS) {
@@ -566,9 +667,34 @@ function renderMonthOverview(params: {
 			renderCompactCalendarSpan({ parent: contentEl, span, ideaById, callbacks });
 		}
 
-		const overflowRow = layout.usedLaneCount + 2;
+		const tasksRow = layout.usedLaneCount + 2;
+		let weekHasTasks = false;
+		const hiddenTasksByDay = new Array<number>(weekDates.length).fill(0);
 		for (let col = 0; col < weekDates.length; col++) {
-			const hiddenCount = layout.overflowByDay[col] ?? 0;
+			const dateIso = weekDates[col]!;
+			const dayTasks = tasksByDay.get(dateIso) ?? [];
+			if (dayTasks.length === 0) continue;
+			weekHasTasks = true;
+			const visibleTasks = dayTasks.slice(0, MAX_MONTH_VISIBLE_TASKS);
+			hiddenTasksByDay[col] = Math.max(0, dayTasks.length - visibleTasks.length);
+
+			const tasksWrap = contentEl.createDiv({ cls: "skyline-cal-month-tasks" });
+			tasksWrap.style.gridColumn = String(col + 1);
+			tasksWrap.style.gridRow = String(tasksRow);
+			for (const resolved of visibleTasks) {
+				renderCalendarTaskPill({
+					parent: tasksWrap,
+					resolved,
+					todayIso,
+					callbacks,
+					compact: true,
+				});
+			}
+		}
+
+		const overflowRow = layout.usedLaneCount + (weekHasTasks ? 3 : 2);
+		for (let col = 0; col < weekDates.length; col++) {
+			const hiddenCount = (layout.overflowByDay[col] ?? 0) + (hiddenTasksByDay[col] ?? 0);
 			if (hiddenCount <= 0) continue;
 			const dateIso = weekDates[col]!;
 			const moreBtn = contentEl.createEl("button", {
@@ -591,9 +717,10 @@ function renderYearOverview(params: {
 	anchorDateIso: string;
 	todayIso: string;
 	segmentsByDay: Map<string, CalendarSegment[]>;
+	tasksByDay: Map<string, ResolvedTask[]>;
 	callbacks: CalendarRenderCallbacks;
 }): HTMLElement {
-	const { surface, anchorDateIso, todayIso, segmentsByDay, callbacks } = params;
+	const { surface, anchorDateIso, todayIso, segmentsByDay, tasksByDay, callbacks } = params;
 	const scrollEl = surface.createDiv({ cls: "skyline-cal-scroll skyline-cal-overview-scroll" });
 	const yearGrid = scrollEl.createDiv({ cls: "skyline-cal-year-grid" });
 	const year = parseIsoParts(anchorDateIso).year;
@@ -612,7 +739,13 @@ function renderYearOverview(params: {
 		const monthDates = getMonthCalendarDates(monthIso);
 		const eventCount = monthDates
 			.filter((dateIso) => getMonthStartIso(dateIso) === monthIso)
-			.reduce((count, dateIso) => count + (segmentsByDay.get(dateIso)?.length ?? 0), 0);
+			.reduce(
+				(count, dateIso) =>
+					count +
+					(segmentsByDay.get(dateIso)?.length ?? 0) +
+					(tasksByDay.get(dateIso)?.length ?? 0),
+				0
+			);
 		if (eventCount > 0) {
 			header.createSpan({ text: String(eventCount), cls: "skyline-count-pill" });
 		}
@@ -625,15 +758,23 @@ function renderYearOverview(params: {
 		for (const dateIso of monthDates) {
 			const date = parseIsoParts(dateIso);
 			const isOutside = getMonthStartIso(dateIso) !== monthIso;
-			const count = segmentsByDay.get(dateIso)?.length ?? 0;
+			const segCount = segmentsByDay.get(dateIso)?.length ?? 0;
+			const taskCount = tasksByDay.get(dateIso)?.length ?? 0;
+			const totalCount = segCount + taskCount;
+			const details: string[] = [];
+			if (segCount > 0) details.push(`${segCount} scheduled`);
+			if (taskCount > 0) {
+				details.push(`${taskCount} ${taskCount === 1 ? "task" : "tasks"} due`);
+			}
+			const summary = details.join(", ");
 			const dayBtn = daysGrid.createEl("button", {
 				text: String(date.day),
 				cls: `skyline-cal-year-day ${isOutside ? "is-outside" : ""} ${
 					dateIso === todayIso ? "is-today" : ""
-				} ${count > 0 ? "has-events" : ""}`,
+				} ${totalCount > 0 ? "has-events" : ""} ${taskCount > 0 ? "has-tasks" : ""}`,
 				attr: {
-					"aria-label": `Open ${dateIso} in Day view${count > 0 ? `, ${count} scheduled` : ""}`,
-					title: count > 0 ? `${dateIso}: ${count} scheduled` : dateIso,
+					"aria-label": `Open ${dateIso} in Day view${summary ? `, ${summary}` : ""}`,
+					title: summary ? `${dateIso}: ${summary}` : dateIso,
 				},
 			});
 			dayBtn.addEventListener("click", () => callbacks.onOpenDay(dateIso));

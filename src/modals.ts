@@ -358,10 +358,20 @@ export class QuickAddTaskModal extends Modal {
 			window.setTimeout(() => text.inputEl.focus(), 20);
 		});
 
+		let linkedDropdown: HTMLSelectElement | null = null;
+		let clearLinkedBtnEl: HTMLElement | null = null;
+		const syncClearLinkedBtn = (): void => {
+			if (!clearLinkedBtnEl) return;
+			const isNone = this.selectedIdeaId === null;
+			clearLinkedBtnEl.toggleClass("is-disabled", isNone);
+			clearLinkedBtnEl.setAttribute("aria-disabled", isNone ? "true" : "false");
+		};
+
 		new Setting(contentEl)
 			.setName("Linked note")
 			.setDesc("Project is derived automatically from the linked note.")
 			.addDropdown((dropdown) => {
+				linkedDropdown = dropdown.selectEl;
 				dropdown.addOption(STANDALONE_IDEA_VALUE, "None (standalone task)");
 				for (const idea of this.ideas) {
 					dropdown.addOption(idea.id, formatIdeaOptionLabel(idea, projectById));
@@ -369,7 +379,20 @@ export class QuickAddTaskModal extends Modal {
 				dropdown.setValue(this.selectedIdeaId ?? STANDALONE_IDEA_VALUE);
 				dropdown.onChange((val) => {
 					this.selectedIdeaId = val === STANDALONE_IDEA_VALUE ? null : val;
+					syncClearLinkedBtn();
 				});
+			})
+			.addExtraButton((btn) => {
+				clearLinkedBtnEl = btn.extraSettingsEl;
+				btn.setIcon("x")
+					.setTooltip("Reset linked note to none")
+					.onClick(() => {
+						if (this.selectedIdeaId === null) return;
+						this.selectedIdeaId = null;
+						if (linkedDropdown) linkedDropdown.value = STANDALONE_IDEA_VALUE;
+						syncClearLinkedBtn();
+					});
+				syncClearLinkedBtn();
 			});
 
 		new Setting(contentEl).setName("Bucket").addDropdown((dropdown) => {

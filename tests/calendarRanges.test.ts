@@ -3,11 +3,13 @@ import {
 	getMonthCalendarDates,
 	getMonthStartIso,
 	getYearOverviewDates,
+	groupTasksByDueDate,
 	shiftCalendarAnchor,
 	shiftIsoMonth,
 	shiftIsoYear,
 } from "../src/calendarRanges";
 import { getIsoWeekday } from "../src/timezone";
+import { ResolvedTask, SkylineTask } from "../src/types";
 
 describe("Calendar month and year ranges", () => {
 	it("navigates months and years while clamping to valid dates", () => {
@@ -38,5 +40,44 @@ describe("Calendar month and year ranges", () => {
 		expect(dates[0]! < "2026-01-01").toBe(true);
 		expect(dates[dates.length - 1]! > "2026-12-31").toBe(true);
 		expect(new Set(dates).size).toBe(dates.length);
+	});
+
+	it("groups due tasks by date and sorts active, priority, then title", () => {
+		const makeTask = (overrides: Partial<SkylineTask>): ResolvedTask => ({
+			task: {
+				id: overrides.id ?? "task_1",
+				path: overrides.path ?? "Skyline/Tasks/task.md",
+				title: overrides.title ?? "Task",
+				status: overrides.status ?? "todo",
+				bucket: overrides.bucket ?? "next",
+				ideaId: null,
+				priority: overrides.priority ?? "",
+				colour: "",
+				due: overrides.due ?? null,
+				completed: null,
+				customProperties: [],
+			},
+			idea: null,
+			project: null,
+		});
+
+		const tasks: ResolvedTask[] = [
+			makeTask({ id: "t1", title: "No due date", due: null }),
+			makeTask({ id: "t2", title: "Done high", due: "2026-12-15", status: "done", priority: "high" }),
+			makeTask({ id: "t3", title: "Low task", due: "2026-12-15", priority: "low" }),
+			makeTask({ id: "t4", title: "High B", due: "2026-12-15", priority: "high" }),
+			makeTask({ id: "t5", title: "High A", due: "2026-12-15", priority: "high" }),
+			makeTask({ id: "t6", title: "Outside range", due: "2026-12-25", priority: "medium" }),
+		];
+
+		const grouped = groupTasksByDueDate(tasks, ["2026-12-14", "2026-12-15"]);
+		expect(grouped.size).toBe(1);
+		expect(grouped.get("2026-12-15")?.map((r) => r.task.title)).toEqual([
+			"High A",
+			"High B",
+			"Low task",
+			"Done high",
+		]);
+		expect(grouped.has("2026-12-25")).toBe(false);
 	});
 });

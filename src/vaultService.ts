@@ -995,6 +995,68 @@ export class VaultService {
 		return file;
 	}
 
+	/**
+	 * Converts a Note into a linked Task in `<root>/<tasksFolder>/` and moves the
+	 * Note to the archive/complete column of its project.
+	 */
+	async convertNoteToTaskAndArchive(
+		idea: SkylineIdea,
+		currentProject: SkylineProject | null
+	): Promise<TFile | null> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
+		if (!(abstractFile instanceof TFile)) {
+			new Notice(`Could not find note "${idea.title}".`);
+			return null;
+		}
+
+		const settings = this.getSettings();
+		const allowed = getProjectWorkflowColumns(settings, currentProject?.folderName ?? null);
+		const preferred = settings.completeColumn.trim() || "Archive";
+		const archiveColumn = allowed.includes(preferred)
+			? preferred
+			: allowed.includes("Archive")
+				? "Archive"
+				: (allowed[allowed.length - 1] ?? preferred);
+
+		const tasksFolder = this.buildTasksFolderPath();
+		await this.ensureFolder(tasksFolder);
+
+		const baseTitle = sanitizeSegment(idea.title) || "Task";
+		let taskTitle = baseTitle;
+		let suffix = 2;
+		while (this.app.vault.getAbstractFileByPath(normalizePath(`${tasksFolder}/${taskTitle}.md`))) {
+			taskTitle = `${baseTitle} ${suffix}`;
+			suffix++;
+		}
+
+		const resolvedIdeaId = await this.ensureIdeaId(idea.id);
+		const taskFile = await this.createTask({
+			title: taskTitle,
+			status: "todo",
+			bucket: idea.due ? "due-soon" : "next",
+			ideaId: resolvedIdeaId,
+			priority: idea.priority,
+			colour: idea.colour,
+			due: idea.due ?? undefined,
+		});
+
+		await this.app.fileManager.processFrontMatter(
+			abstractFile,
+			(fm: Record<string, unknown>) => {
+				fm["status"] = archiveColumn;
+				if (!fm["completed"]) {
+					fm["completed"] = todayIsoDate();
+				}
+				if (idea.inPriorities) {
+					delete fm["in_priorities"];
+				}
+			}
+		);
+
+		new Notice(`Created task "${taskFile.basename}" and moved "${idea.title}" to ${archiveColumn}.`);
+		return taskFile;
+	}
+
 	async setTaskStatus(task: SkylineTask, targetStatus: TaskStatus): Promise<boolean> {
 		if (task.status === targetStatus) return false;
 		const abstractFile = this.app.vault.getAbstractFileByPath(task.path);
