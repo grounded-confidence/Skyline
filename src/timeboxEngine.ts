@@ -370,6 +370,13 @@ export function evaluateActiveTimeboxState(
 				.filter((id): id is string => Boolean(id))
 		)
 	);
+	const activeTaskIds = Array.from(
+		new Set(
+			activeIdeaOccurrences
+				.map((o) => o.timebox.taskId)
+				.filter((id): id is string => Boolean(id))
+		)
+	);
 
 	const projectHours = evaluateProjectHoursAt(timeboxes, nowUtcMs, viewTz);
 
@@ -377,6 +384,7 @@ export function evaluateActiveTimeboxState(
 		viewTimezone: viewTz,
 		activeIdeaOccurrences,
 		activeIdeaIds,
+		activeTaskIds,
 		projectHours,
 		activePlayOccurrences,
 		appliedOverride: override,

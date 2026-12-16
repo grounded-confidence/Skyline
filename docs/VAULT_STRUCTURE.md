@@ -19,6 +19,7 @@ Check **Settings → Skyline** before migrating. The defaults are:
 | Workflow columns | `Inbox`, `Draft`, `Organised`, `Archive` | Valid Idea statuses, in board order. |
 | Complete column | `Archive` | Entering this column stamps an Idea's `completed` date. |
 | Priorities membership | Not pinned | Ideas appear in Priorities only when `in_priorities: true`. Any workflow status can be pinned. |
+| Next task limit | `3` | Advisory reminder only. `0` disables it. Focus switching also helps keep one Task in progress. |
 | Project workflow columns | No overrides | Every Project and the Unassigned row uses all global columns unless given a subset. |
 | Hidden columns | None | Global Idea statuses filtered from both views. |
 | Hidden projects | None | Project folders and their linked Tasks filtered from both views. |
@@ -280,6 +281,7 @@ type: timebox
 id: tb_launch_focus_01
 mode: idea
 idea_id: idea_launch_short_01
+task_id: task_book_venue_01
 date: 2026-12-12
 start_time: 09:00
 end_time: 10:30
@@ -333,6 +335,7 @@ Open time for a suitable idea.
 | `repeat_days` | One-off: omit; recurring: yes | Any of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`. YAML list or comma-separated string. |
 | `skipped_dates` | No | Source-local occurrence dates to skip, useful for calendar exceptions. |
 | `idea_id` | Required for `idea` mode; optional for other modes | Exact ID of the linked Idea. Only `mode: idea` enables Idea focus filtering; other modes treat it as a quick-access attachment. |
+| `task_id` | No; `idea` mode only | Optional exact ID of one active Task belonging to `idea_id`. It gives the block a single-action Focus target. Omit it for whole-note Focus and choose a linked Task when starting. |
 | `note` | No | Optional attached vault note (wikilink such as `[[Trips/Herat 2026]]` or vault path). |
 | `included_projects` | `projects` mode only | Project IDs to include; use literal `unassigned` for root-level Ideas. |
 | `excluded_projects` | `projects` mode only | Project IDs to exclude; `unassigned` is also accepted. |
@@ -342,6 +345,7 @@ Import rules:
 - Times are local to the TimeBox's `timezone`, not UTC timestamps. For UTC source events, use `timezone: UTC` or convert them deliberately.
 - Project Hours must have at least one included or excluded Project to be useful. Includes restrict focus to those Projects; excludes allow everything else. Do not put the same ID in both lists.
 - `idea_id` is required for `idea` mode and optional as an attachment on `event`, `play`, and `projects` modes. `note` is an optional vault note link on any mode. Project rule lists belong only to `projects` mode.
+- `task_id` belongs only to `idea` mode and must reference a Task whose own `idea_id` exactly matches the TimeBox's `idea_id`. Do not link standalone Tasks or completed Tasks. A missing, completed, or mismatched Task is invalid and does not fall back to whole-note task filtering. If whole-note and task-specific Focus blocks overlap, their valid task visibility is combined.
 - `skipped_dates` uses the occurrence's date in the TimeBox timezone. This matters for overnight events.
 - Weekly recurrence is supported directly. For monthly/yearly rules, recurrence counts/end dates, or complex calendar exceptions, ask before approximating or splitting the series. Do not silently discard them.
 
@@ -355,14 +359,17 @@ Project  1 ---- 0..*  Idea  1 ---- 0..*  Task
 Project Hours TimeBoxes reference Project IDs or "unassigned"
 ```
 
+A Note Focus TimeBox may additionally reference one Task through `task_id`. That Task must belong to the same Idea as the TimeBox. This optional relationship never moves a Task or changes its derived Project.
+
 For a fully linked migration:
 
 1. Give every Project note a unique `id`.
 2. Set each project-owned Idea's `project_id` to its Project note's `id`.
 3. Give every linked Idea a unique `id`.
 4. Set each linked Task's and Idea-focus TimeBox's `idea_id` to that Idea's `id`.
-5. Set Project Hours `included_projects` and `excluded_projects` to Project IDs, or the literal `unassigned`.
-6. Give every TimeBox a unique `tb_` ID and keep all IDs unchanged when renaming or moving notes.
+5. For task-specific Note Focus, set its optional `task_id` to an active Task whose `idea_id` matches the TimeBox.
+6. Set Project Hours `included_projects` and `excluded_projects` to Project IDs, or the literal `unassigned`.
+7. Give every TimeBox a unique `tb_` ID and keep all IDs unchanged when renaming or moving notes.
 
 A valid stored `project_id` takes precedence over an Idea's folder. If the stored ID is missing or unknown, Skyline falls back to the folder. Therefore, when an agent moves an Idea to another Project, it must update `project_id` as well as the path. For an unassigned Idea, it must remove `project_id`.
 
@@ -380,7 +387,7 @@ An agent or person migrating an existing vault should follow this order:
 6. **Preserve content.** Keep Markdown bodies, unknown frontmatter, tags, aliases, and attachment locations. Add or change only the fields required by the approved mapping.
 7. **Avoid data loss.** Never overwrite a destination file. Resolve same-name collisions explicitly. Keep existing IDs unless they collide; never reuse an ID for two entities.
 8. **Preserve links.** Prefer moving or renaming through Obsidian so it can update links. If using filesystem tools, update affected wikilinks, Markdown links, embeds, and link aliases, then verify them in Obsidian.
-9. **Create relationships after IDs exist.** Write Project and Idea IDs before writing `project_id`, Task or Idea-focus `idea_id`, and Project Hours rule lists.
+9. **Create relationships after IDs exist.** Write Project, Idea, and Task IDs before writing `project_id`, Task or Idea-focus `idea_id`, optional Note Focus `task_id`, and Project Hours rule lists.
 10. **Report and verify.** Provide the final mapping and any skipped or ambiguous notes or events. Reload Skyline and check Priorities, Ideas, and Calendar, including recurring events and timezone conversion.
 
 Do not automatically migrate every vault note. Reference material, templates, daily notes, and attachment folders can remain outside the Skyline root. Do not convert Markdown checklists into Task notes unless the user asks for that extra transformation.
@@ -405,7 +412,7 @@ After approval:
 3. Give linked Ideas unique idea_ IDs and allowed statuses. Set project_id to the parent Project ID or remove it for unassigned Ideas. Set in_priorities: true only when I requested pinning. Update both path and project_id when moving an Idea.
 4. Give Tasks unique task_ IDs and status todo, in-progress, or done. Use idea_id for an optional parent Idea; never add project_id or project to a Task.
 5. Give every TimeBox type: timebox and a unique tb_ ID. Write valid start_time and end_time in HH:mm. One-off events require date in YYYY-MM-DD. Use local wall times and an IANA timezone, or omit timezone to use my default. If end_time is not later than start_time, Skyline treats it as overnight.
-6. Use mode: event for general events, mode: idea with the linked Idea's exact idea_id, mode: projects with included_projects and/or excluded_projects containing Project IDs or the literal unassigned, and mode: play for open slots. Keep fields from other modes out of each note.
+6. Use mode: event for general events, mode: idea with the linked Idea's exact idea_id, mode: projects with included_projects and/or excluded_projects containing Project IDs or the literal unassigned, and mode: play for open slots. For task-specific Note Focus, add optional task_id only when it names an active Task with the same idea_id. Keep fields from other modes out of each note.
 7. For recurrence, use repeat_days containing only mon, tue, wed, thu, fri, sat, or sun. A recurring date is the source-local first eligible occurrence. Put skipped source-local occurrence dates in skipped_dates. Map calendar exceptions such as EXDATE carefully, including overnight events.
 8. For UTC events use timezone: UTC or convert deliberately. Do not silently drop monthly/yearly recurrence, counts, end dates, or other unsupported rules; ask me before splitting or approximating them.
 9. Prefer Obsidian moves so links update. Otherwise update affected wikilinks, Markdown links, embeds, and aliases. Never overwrite a destination, duplicate an ID, or silently discard an item. Do not convert checklists into Tasks unless I request it.
@@ -425,6 +432,7 @@ Finish with:
 - [ ] Every Project-owned Idea is below the intended Project folder.
 - [ ] Every moved Idea has a correct or removed `project_id`.
 - [ ] Every linked Idea has an `id`, and each Task's or Idea-focus TimeBox's `idea_id` matches it exactly.
+- [ ] Every optional Note Focus `task_id` names an active Task with the same `idea_id`; other TimeBox modes do not contain `task_id`.
 - [ ] No Task contains `project_id` or `project`.
 - [ ] Every TimeBox has a unique `tb_` ID, valid mode and local start/end times, and a date for one-off events.
 - [ ] Recurrences use valid weekdays, exceptions use source-local skipped dates, and timezones have been checked.

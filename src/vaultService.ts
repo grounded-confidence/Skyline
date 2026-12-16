@@ -119,6 +119,7 @@ export interface CreateTimeboxInput {
 	timezone: string;
 	repeatDays?: WeekdayKey[];
 	ideaId?: string | null;
+	taskId?: string | null;
 	notePath?: string | null;
 	includedProjects?: string[];
 	excludedProjects?: string[];
@@ -137,12 +138,15 @@ export interface UpdateTimeboxInput {
 	repeatDays?: WeekdayKey[];
 	skippedDates?: string[];
 	ideaId?: string | null;
+	taskId?: string | null;
 	notePath?: string | null;
 	includedProjects?: string[];
 	excludedProjects?: string[];
 }
 
 export class VaultService {
+	private readonly taskIdUpgrades = new Map<string, Promise<string>>();
+
 	constructor(
 		private readonly app: App,
 		private readonly getSettings: () => SkylineSettings
@@ -946,6 +950,42 @@ export class VaultService {
 		return newId;
 	}
 
+	/** Upgrades a synthetic `path:` Task ID before it is stored in a Focus or TimeBox link. */
+	async ensureTaskId(taskId: string): Promise<string> {
+		if (!taskId.startsWith("path:")) return taskId;
+		const filePath = taskId.slice("path:".length);
+		const pending = this.taskIdUpgrades.get(filePath);
+		if (pending) return pending;
+
+		const upgrade = this.upgradeTaskId(filePath, taskId);
+		this.taskIdUpgrades.set(filePath, upgrade);
+		try {
+			return await upgrade;
+		} finally {
+			if (this.taskIdUpgrades.get(filePath) === upgrade) {
+				this.taskIdUpgrades.delete(filePath);
+			}
+		}
+	}
+
+	private async upgradeTaskId(filePath: string, fallbackId: string): Promise<string> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(filePath);
+		if (!(abstractFile instanceof TFile)) return fallbackId;
+		const cachedId: unknown = this.app.metadataCache.getFileCache(abstractFile)?.frontmatter?.["id"];
+		if (typeof cachedId === "string" && cachedId.trim()) return cachedId.trim();
+
+		let resolvedId = generateEntityId("task");
+		await this.app.fileManager.processFrontMatter(abstractFile, (fm: Record<string, unknown>) => {
+			const existingId = fm["id"];
+			if (typeof existingId === "string" && existingId.trim()) {
+				resolvedId = existingId.trim();
+			} else {
+				fm["id"] = resolvedId;
+			}
+		});
+		return resolvedId;
+	}
+
 	/**
 	 * Creates a Task note in `<root>/<tasksFolder>/`.
 	 * Strictly never writes `project_id` or `project` onto a Task.
@@ -1199,6 +1239,10 @@ export class VaultService {
 		}
 
 		const resolvedIdeaId = input.ideaId ? await this.ensureIdeaId(input.ideaId) : null;
+		const resolvedTaskId =
+			input.mode === "idea" && resolvedIdeaId && input.taskId?.trim()
+				? await this.ensureTaskId(input.taskId.trim())
+				: null;
 		const formattedNoteLink = this.formatFrontmatterNoteLink(input.notePath);
 		const initialBody = input.notes?.trim() ? `\n${input.notes.trim()}\n` : "\n";
 		const file = await this.app.vault.create(candidatePath, initialBody);
@@ -1225,6 +1269,9 @@ export class VaultService {
 			}
 			if (resolvedIdeaId) {
 				fm["idea_id"] = resolvedIdeaId;
+			}
+			if (resolvedTaskId) {
+				fm["task_id"] = resolvedTaskId;
 			}
 			if (formattedNoteLink) {
 				fm["note"] = formattedNoteLink;
@@ -1266,6 +1313,11 @@ export class VaultService {
 					? await this.ensureIdeaId(updates.ideaId)
 					: null
 				: undefined;
+		const effectiveIdeaId = resolvedIdeaId !== undefined ? resolvedIdeaId : timebox.ideaId;
+		const resolvedTaskId =
+			nextMode === "idea" && effectiveIdeaId && updates.taskId?.trim()
+				? await this.ensureTaskId(updates.taskId.trim())
+				: null;
 
 		await this.app.fileManager.processFrontMatter(
 			abstractFile,
@@ -1330,8 +1382,21 @@ export class VaultService {
 				}
 
 				if (resolvedIdeaId !== undefined) {
-					if (resolvedIdeaId) fm["idea_id"] = resolvedIdeaId;
-					else delete fm["idea_id"];
+					if (resolvedIdeaId) {
+						fm["idea_id"] = resolvedIdeaId;
+						if (updates.ideaId !== timebox.ideaId && updates.taskId === undefined) {
+							delete fm["task_id"];
+						}
+					} else {
+						delete fm["idea_id"];
+						delete fm["task_id"];
+					}
+				}
+				if (nextMode !== "idea") {
+					delete fm["task_id"];
+				} else if (updates.taskId !== undefined) {
+					if (resolvedTaskId) fm["task_id"] = resolvedTaskId;
+					else delete fm["task_id"];
 				}
 				if (updates.notePath !== undefined) {
 					const formatted = this.formatFrontmatterNoteLink(updates.notePath);
@@ -1394,6 +1459,7 @@ export class VaultService {
 				title: idea.title,
 				mode: "idea",
 				ideaId: resolvedIdeaId,
+				taskId: null,
 			});
 			new Notice(`Assigned "${idea.title}" to Play block.`);
 			return;
@@ -1408,6 +1474,7 @@ export class VaultService {
 			endTime: timebox.endTime,
 			timezone: timebox.timezone || sourceTimezone,
 			ideaId: resolvedIdeaId,
+			taskId: null,
 		});
 		new Notice(`Assigned "${idea.title}" for ${sourceDateIso}.`);
 	}

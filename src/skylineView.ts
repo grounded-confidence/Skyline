@@ -10,6 +10,16 @@ import {
 } from "obsidian";
 import { addDaysIso, buildWorkspaceModel, groupCollapseKey } from "./boardBuilder";
 import { CustomColourModal } from "./colourPicker";
+import { CaptureThoughtModal, FocusTaskPickerModal, SwitchFocusModal } from "./focusModals";
+import { renderFocusSession, updateFocusCountdown } from "./focusRenderer";
+import {
+	createFocusSession,
+	extendFocusSession,
+	formatFocusTimer,
+	getWorkInProgressSummary,
+	resolveTimeboxTask,
+	toggleFocusPause,
+} from "./focusSession";
 import {
 	applySkylineColourStyle,
 	isCustomHexColour,
@@ -56,6 +66,7 @@ import {
 	TaskBucket,
 	TaskStatus,
 	TimeboxFilterOverride,
+	TimeboxOccurrence,
 	UNASSIGNED_LABEL,
 	UNASSIGNED_ROW_KEY,
 } from "./types";
@@ -72,6 +83,8 @@ export class SkylineView extends ItemView {
 	private calendarAnchorDateIso: string;
 	private hasScrolledCalendarOnce = false;
 	private timeboxOverride: TimeboxFilterOverride = "auto";
+	/** Hide the Focus surface temporarily without discarding its persisted session. */
+	private focusViewHidden = false;
 	private searchQuery = "";
 	/** Focused row key (e.g. "project:proj_123" or "unassigned"), or null for full overview */
 	private focusedRowKey: string | null = null;
@@ -96,6 +109,7 @@ export class SkylineView extends ItemView {
 	private refreshTimer: number | null = null;
 	private renderComponent: Component | null = null;
 	private renderGeneration = 0;
+	private focusStartPending = false;
 
 	private rootContainerEl: HTMLElement | null = null;
 	private boardScrollEl: HTMLElement | null = null;
@@ -132,6 +146,13 @@ export class SkylineView extends ItemView {
 		this.render();
 	}
 
+	returnToFocus(): void {
+		if (!this.plugin.settings.focusSession) return;
+		this.focusViewHidden = false;
+		this.activeView = "priorities";
+		this.render();
+	}
+
 	private setCalendarSubView(nextSubView: CalendarSubView): void {
 		this.calendarSubView = nextSubView;
 		if (!Platform.isMobile) {
@@ -160,8 +181,17 @@ export class SkylineView extends ItemView {
 		this.registerEvent(
 			this.app.vault.on("rename", () => this.scheduleRefresh())
 		);
-		// Refresh every minute so live Project Hours and active time-box focus stay current.
-		this.registerInterval(window.setInterval(() => this.render(), 60_000));
+		// Avoid rebuilding the Focus UI. Its timer updates independently once per second.
+		this.registerInterval(
+			window.setInterval(() => {
+				if (this.plugin.settings.focusSession && !this.focusViewHidden) {
+					this.updateFocusCountdown();
+				} else {
+					this.render();
+				}
+			}, 60_000)
+		);
+		this.registerInterval(window.setInterval(() => this.updateFocusCountdown(), 1_000));
 		this.registerDomEvent(activeDocument, "keydown", (e: KeyboardEvent) => {
 			if (e.key === "Escape" && this.selectedIdeaPaths.size > 0) {
 				this.selectedIdeaPaths.clear();
@@ -266,7 +296,58 @@ export class SkylineView extends ItemView {
 			return;
 		}
 
+		const focusSession = this.plugin.settings.focusSession;
+		const focusedTask = focusSession
+			? workspace.allTasks.find(
+					(resolved) =>
+						resolved.task.id === focusSession.taskId && resolved.task.status !== "done"
+				)
+			: undefined;
+		if (focusSession) {
+			if (focusedTask && !this.focusViewHidden) {
+				container.addClass("is-focus-active");
+				this.boardScrollEl = null;
+				renderFocusSession({
+					container,
+					resolved: focusedTask,
+					session: focusSession,
+					renderGeneration: currentGen,
+					isCurrentRender: (generation) => generation === this.renderGeneration,
+					callbacks: {
+						onShowBoard: () => this.showBoardFromFocus(),
+						onComplete: () => void this.completeFocusedTask(focusedTask),
+						onTogglePause: () => void this.toggleFocusedSessionPause(),
+						onExtend: () => void this.extendFocusedSession(),
+						onChooseNext: () => void this.leaveFocusSession(true, focusedTask),
+						onOpenNote: (path) => void this.plugin.vaultService.openItem(path, true),
+						onCapture: () => this.openDistractionCapture(),
+						loadNoteBody: (path) => this.plugin.vaultService.readNoteBody(path),
+					},
+				});
+				return;
+			}
+			if (!focusedTask) {
+				this.plugin.settings.focusSession = null;
+				this.focusViewHidden = false;
+				void this.plugin.saveSettingsWithoutRefresh();
+			}
+		}
+		container.removeClass("is-focus-active");
+
 		this.renderToolbar(container, workspace);
+		if (focusSession && focusedTask && this.focusViewHidden) {
+			const returnBar = container.createDiv({ cls: "skyline-focus-return-bar" });
+			returnBar.createSpan({
+				text: `Focus: ${focusedTask.task.title}`,
+				cls: "skyline-focus-return-label",
+			});
+			const returnBtn = returnBar.createEl("button", {
+				text: "Return to Focus",
+				cls: "skyline-btn-ghost",
+				attr: { type: "button" },
+			});
+			returnBtn.addEventListener("click", () => this.returnToFocus());
+		}
 
 		if (this.activeView !== "calendar") {
 			this.renderLiveTimeboxBanner(container, workspace);
@@ -306,6 +387,7 @@ export class SkylineView extends ItemView {
 							this.plugin.settings,
 							workspace.projects,
 							workspace.allIdeas,
+							workspace.allTasks,
 							prefill,
 							() => this.render()
 						).open();
@@ -317,6 +399,7 @@ export class SkylineView extends ItemView {
 							this.plugin.settings,
 							workspace.projects,
 							workspace.allIdeas,
+							workspace.allTasks,
 							{ existing: timebox, occurrenceDateIso },
 							() => this.render()
 						).open();
@@ -332,6 +415,9 @@ export class SkylineView extends ItemView {
 							occurrence,
 							() => this.render()
 						).open();
+					},
+					onStartTimeboxFocus: (occurrence) => {
+						this.startTimeboxFocus(occurrence, workspace);
 					},
 					onOpenIdeaNote: (ideaPath) => {
 						void this.plugin.vaultService.openItem(ideaPath);
@@ -375,6 +461,264 @@ export class SkylineView extends ItemView {
 				}
 			}
 		}
+	}
+
+	private updateFocusCountdown(): void {
+		const session = this.plugin.settings.focusSession;
+		if (!session || !this.rootContainerEl) return;
+		updateFocusCountdown(this.rootContainerEl, session, Date.now());
+	}
+
+	private openDistractionCapture(): void {
+		const returnLeaf = this.app.workspace.getMostRecentLeaf();
+		new CaptureThoughtModal(this.app, this.plugin.vaultService, this.plugin.settings, () => {
+			if (returnLeaf) this.app.workspace.setActiveLeaf(returnLeaf, { focus: true });
+			this.render();
+		}).open();
+	}
+
+	private startTimeboxFocus(
+		occurrence: TimeboxOccurrence,
+		workspace: SkylineWorkspaceModel
+	): void {
+		const { timebox } = occurrence;
+		const selectedTask = resolveTimeboxTask(timebox, workspace.allTasks);
+		if (timebox.taskId && !selectedTask) {
+			new Notice("The selected task is missing, completed, or linked to a different note.");
+			return;
+		}
+		if (selectedTask) {
+			this.requestStartFocus(selectedTask, workspace, occurrence);
+			return;
+		}
+
+		const candidates = workspace.allTasks.filter(
+			(resolved) =>
+				resolved.task.status !== "done" && resolved.task.ideaId === timebox.ideaId
+		);
+		if (candidates.length === 0) {
+			new Notice("Add an active task linked to this note before starting Focus.");
+			return;
+		}
+		if (candidates.length === 1) {
+			this.requestStartFocus(candidates[0]!, workspace, occurrence);
+			return;
+		}
+		new FocusTaskPickerModal(this.app, candidates, (resolved) => {
+			this.requestStartFocus(resolved, workspace, occurrence);
+		}).open();
+	}
+
+	private requestStartFocus(
+		resolved: ResolvedTask,
+		workspace: SkylineWorkspaceModel,
+		occurrence?: TimeboxOccurrence
+	): void {
+		if (resolved.task.status === "done") return;
+		const currentSession = this.plugin.settings.focusSession;
+		if (currentSession?.taskId === resolved.task.id) {
+			this.focusViewHidden = false;
+			this.activeView = "priorities";
+			this.render();
+			return;
+		}
+
+		const otherInProgress = workspace.allTasks.filter(
+			(candidate) =>
+				candidate.task.status === "in-progress" && candidate.task.id !== resolved.task.id
+		);
+		const currentTitle = workspace.allTasks.find(
+			(candidate) => candidate.task.id === currentSession?.taskId
+		)?.task.title;
+		const currentTitles = otherInProgress.map((candidate) => candidate.task.title);
+		if (
+			currentTitle &&
+			currentSession?.taskId !== resolved.task.id &&
+			!currentTitles.includes(currentTitle)
+		) {
+			currentTitles.push(currentTitle);
+		}
+
+		const start = () => this.commitStartFocus(resolved, workspace, occurrence);
+		if (otherInProgress.length > 0 || (currentSession && currentSession.taskId !== resolved.task.id)) {
+			new SwitchFocusModal(this.app, resolved.task.title, currentTitles, start).open();
+			return;
+		}
+		void start().catch((error) => {
+			new Notice(error instanceof Error ? error.message : String(error));
+		});
+	}
+
+	private async commitStartFocus(
+		resolved: ResolvedTask,
+		workspace: SkylineWorkspaceModel,
+		occurrence?: TimeboxOccurrence
+	): Promise<void> {
+		if (this.focusStartPending) return;
+		this.focusStartPending = true;
+		const previousSession = this.plugin.settings.focusSession;
+		const previousHidden = this.focusViewHidden;
+		const previousView = this.activeView;
+		const previousOverride = this.timeboxOverride;
+		const changedStatuses: { task: SkylineTask; status: TaskStatus }[] = [];
+		try {
+			const stableTaskId = await this.plugin.vaultService.ensureTaskId(resolved.task.id);
+			resolved.task.id = stableTaskId;
+			for (const candidate of workspace.allTasks) {
+				if (candidate.task.status === "in-progress" && candidate.task.id !== stableTaskId) {
+					changedStatuses.push({ task: candidate.task, status: candidate.task.status });
+					await this.plugin.vaultService.updateTask(candidate.task, { status: "todo" });
+				}
+			}
+			if (resolved.task.status !== "in-progress") {
+				changedStatuses.push({ task: resolved.task, status: resolved.task.status });
+				await this.plugin.vaultService.updateTask(resolved.task, { status: "in-progress" });
+			}
+			this.plugin.settings.focusSession = createFocusSession(
+				stableTaskId,
+				Date.now(),
+				occurrence
+			);
+			await this.plugin.saveSettingsWithoutRefresh();
+			this.focusViewHidden = false;
+			this.activeView = "priorities";
+			this.timeboxOverride = "auto";
+			this.render();
+		} catch (error) {
+			const recoveryErrors: string[] = [];
+			for (const changed of changedStatuses.reverse()) {
+				try {
+					await this.plugin.vaultService.updateTask(changed.task, { status: changed.status });
+				} catch (recoveryError) {
+					recoveryErrors.push(
+						recoveryError instanceof Error ? recoveryError.message : String(recoveryError)
+					);
+				}
+			}
+			this.plugin.settings.focusSession = previousSession;
+			this.focusViewHidden = previousHidden;
+			this.activeView = previousView;
+			this.timeboxOverride = previousOverride;
+			try {
+				await this.plugin.saveSettingsWithoutRefresh();
+			} catch (recoveryError) {
+				recoveryErrors.push(
+					recoveryError instanceof Error ? recoveryError.message : String(recoveryError)
+				);
+			}
+			this.render();
+			if (recoveryErrors.length > 0) {
+				const original = error instanceof Error ? error.message : String(error);
+				throw new Error(`${original} Recovery also failed: ${recoveryErrors.join("; ")}`);
+			}
+			throw error;
+		} finally {
+			this.focusStartPending = false;
+		}
+	}
+
+	private showBoardFromFocus(): void {
+		this.focusViewHidden = true;
+		this.activeView = "priorities";
+		this.render();
+	}
+
+	private async leaveFocusSession(
+		moveCurrentToTodo: boolean,
+		focusedTask?: ResolvedTask
+	): Promise<void> {
+		const previousSession = this.plugin.settings.focusSession;
+		const previousHidden = this.focusViewHidden;
+		const previousView = this.activeView;
+		let changedTask = false;
+		try {
+			if (moveCurrentToTodo && focusedTask && focusedTask.task.status === "in-progress") {
+				await this.plugin.vaultService.updateTask(focusedTask.task, { status: "todo" });
+				changedTask = true;
+			}
+			this.plugin.settings.focusSession = null;
+			this.focusViewHidden = false;
+			this.activeView = "priorities";
+			await this.plugin.saveSettings();
+		} catch (error) {
+			const messages = [error instanceof Error ? error.message : String(error)];
+			if (changedTask && focusedTask) {
+				try {
+					await this.plugin.vaultService.updateTask(focusedTask.task, {
+						status: "in-progress",
+					});
+				} catch (recoveryError) {
+					messages.push(recoveryError instanceof Error ? recoveryError.message : String(recoveryError));
+				}
+			}
+			this.plugin.settings.focusSession = previousSession;
+			this.focusViewHidden = previousHidden;
+			this.activeView = previousView;
+			try {
+				await this.plugin.saveSettingsWithoutRefresh();
+			} catch (recoveryError) {
+				messages.push(recoveryError instanceof Error ? recoveryError.message : String(recoveryError));
+			}
+			new Notice(messages.join(" Recovery also failed: "));
+			this.render();
+		}
+	}
+
+	private async completeFocusedTask(resolved: ResolvedTask): Promise<void> {
+		const previousSession = this.plugin.settings.focusSession;
+		const previousStatus = resolved.task.status;
+		let changedTask = false;
+		try {
+			await this.plugin.vaultService.updateTask(resolved.task, { status: "done" });
+			changedTask = true;
+			this.plugin.settings.focusSession = null;
+			this.focusViewHidden = false;
+			this.activeView = "priorities";
+			await this.plugin.saveSettings();
+		} catch (error) {
+			const messages = [error instanceof Error ? error.message : String(error)];
+			if (changedTask) {
+				try {
+					await this.plugin.vaultService.updateTask(resolved.task, { status: previousStatus });
+				} catch (recoveryError) {
+					messages.push(recoveryError instanceof Error ? recoveryError.message : String(recoveryError));
+				}
+			}
+			this.plugin.settings.focusSession = previousSession;
+			try {
+				await this.plugin.saveSettingsWithoutRefresh();
+			} catch (recoveryError) {
+				messages.push(recoveryError instanceof Error ? recoveryError.message : String(recoveryError));
+			}
+			new Notice(messages.join(" Recovery also failed: "));
+			this.render();
+		}
+	}
+
+	private async toggleFocusedSessionPause(): Promise<void> {
+		const session = this.plugin.settings.focusSession;
+		if (!session) return;
+		this.plugin.settings.focusSession = toggleFocusPause(session, Date.now());
+		try {
+			await this.plugin.saveSettingsWithoutRefresh();
+		} catch (error) {
+			this.plugin.settings.focusSession = session;
+			new Notice(error instanceof Error ? error.message : String(error));
+		}
+		this.render();
+	}
+
+	private async extendFocusedSession(): Promise<void> {
+		const session = this.plugin.settings.focusSession;
+		if (!session) return;
+		this.plugin.settings.focusSession = extendFocusSession(session, Date.now());
+		try {
+			await this.plugin.saveSettingsWithoutRefresh();
+		} catch (error) {
+			this.plugin.settings.focusSession = session;
+			new Notice(error instanceof Error ? error.message : String(error));
+		}
+		this.render();
 	}
 
 	private renderFirstRunSetup(container: HTMLElement): void {
@@ -765,6 +1109,7 @@ export class SkylineView extends ItemView {
 						this.plugin.settings,
 						workspace.projects,
 						workspace.allIdeas,
+						workspace.allTasks,
 						{
 							date,
 							startTime: `${String(startHour).padStart(2, "0")}:00`,
@@ -964,6 +1309,20 @@ export class SkylineView extends ItemView {
 		const hasActiveIdea = activeIdeas.length > 0;
 		const hasProjectHours = state.projectHours.isActive;
 		const activePlay = state.activePlayOccurrences[0] ?? null;
+		const taskFocusOccurrence = state.activeIdeaOccurrences.find((occurrence) =>
+			Boolean(resolveTimeboxTask(occurrence.timebox, workspace.allTasks))
+		);
+		const startFocusOccurrence =
+			taskFocusOccurrence ??
+			state.activeIdeaOccurrences.find((occurrence) => {
+				if (occurrence.timebox.taskId) return false;
+				return workspace.allTasks.some(
+					(resolved) =>
+						resolved.task.status !== "done" &&
+						resolved.task.ideaId === occurrence.timebox.ideaId
+				);
+			}) ??
+			null;
 
 		if (!hasActiveIdea && !hasProjectHours && !activePlay) {
 			return;
@@ -975,7 +1334,14 @@ export class SkylineView extends ItemView {
 		setIcon(icon, hasActiveIdea ? "target" : activePlay ? "sparkles" : "clock");
 
 		const parts: string[] = [];
-		if (hasActiveIdea) {
+		if (taskFocusOccurrence) {
+			const selected = resolveTimeboxTask(taskFocusOccurrence.timebox, workspace.allTasks);
+			const timer = formatFocusTimer(
+				createFocusSession(selected?.task.id ?? "timer", Date.now(), taskFocusOccurrence),
+				Date.now()
+			);
+			parts.push(`Now: ${selected?.task.title ?? taskFocusOccurrence.timebox.title} · ${timer}`);
+		} else if (hasActiveIdea) {
 			const names = activeIdeas.map((i) => i.title).join(", ");
 			parts.push(
 				this.timeboxOverride === "auto"
@@ -998,6 +1364,17 @@ export class SkylineView extends ItemView {
 		left.createSpan({ text: parts.join(" | "), cls: "skyline-tb-banner-text" });
 
 		const actions = banner.createDiv({ cls: "skyline-tb-banner-actions" });
+
+		if (startFocusOccurrence) {
+			const startFocusBtn = actions.createEl("button", {
+				text: "Start focus",
+				cls: "skyline-btn-primary skyline-tb-banner-btn",
+				attr: { type: "button" },
+			});
+			startFocusBtn.addEventListener("click", () => {
+				this.startTimeboxFocus(startFocusOccurrence, workspace);
+			});
+		}
 
 		if (activePlay) {
 			const pickBtn = actions.createEl("button", {
@@ -1063,6 +1440,32 @@ export class SkylineView extends ItemView {
 		todayIso: string,
 		renderGen: number
 	): void {
+		const wip = getWorkInProgressSummary(
+			workspace.allTasks,
+			this.plugin.settings.nextTaskLimit
+		);
+		if (wip.hasTooManyInProgress || wip.hasTooManyNext) {
+			const nudge = container.createDiv({ cls: "skyline-wip-nudge" });
+			const messages: string[] = [];
+			if (wip.hasTooManyInProgress) {
+				messages.push(`${wip.inProgress.length} tasks in progress. Choose one to focus.`);
+			}
+			if (wip.hasTooManyNext) {
+				messages.push(`Next has ${wip.next.length} tasks. Suggested limit: ${wip.nextLimit}.`);
+			}
+			nudge.createSpan({ text: messages.join(" "), cls: "skyline-wip-nudge-text" });
+			if (wip.hasTooManyInProgress) {
+				const focusBtn = nudge.createEl("button", {
+					text: "Focus one",
+					cls: "skyline-btn-ghost",
+					attr: { type: "button" },
+				});
+				focusBtn.addEventListener("click", () => {
+					this.requestStartFocus(wip.inProgress[0]!, workspace);
+				});
+			}
+		}
+
 		const split = container.createDiv({ cls: "skyline-priorities-split" });
 		this.boardScrollEl = split;
 
@@ -1430,6 +1833,22 @@ export class SkylineView extends ItemView {
 			text: `${rankNumber}. ${task.title}`,
 			cls: "skyline-task-title",
 		});
+
+		if (!isDone) {
+			const focusBtn = topRow.createEl("button", {
+				cls: "clickable-icon skyline-task-focus-btn",
+				attr: {
+					type: "button",
+					"aria-label": `Focus on ${task.title}`,
+					title: "Start single-action Focus",
+				},
+			});
+			setIcon(focusBtn, "play");
+			focusBtn.addEventListener("click", (event) => {
+				event.stopPropagation();
+				this.requestStartFocus(resolved, workspace);
+			});
+		}
 
 		const moreBtn = topRow.createEl("button", {
 			cls: "clickable-icon skyline-card-menu-btn",
@@ -3293,6 +3712,7 @@ export class SkylineView extends ItemView {
 						this.plugin.settings,
 						workspace.projects,
 						workspace.allIdeas,
+						workspace.allTasks,
 						{
 							mode: "idea",
 							ideaId: idea.id,
@@ -3481,6 +3901,16 @@ export class SkylineView extends ItemView {
 	): void {
 		const { task, idea } = resolved;
 		const menu = new Menu();
+
+		if (task.status !== "done") {
+			menu.addItem((item) => {
+				item
+					.setTitle("Focus on this task")
+					.setIcon("play")
+					.onClick(() => this.requestStartFocus(resolved, workspace));
+			});
+			menu.addSeparator();
+		}
 
 		const buckets: { label: string; value: TaskBucket }[] = [
 			{ label: "Bucket: Due Soon", value: "due-soon" },

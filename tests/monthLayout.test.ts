@@ -18,6 +18,7 @@ function makeTimebox(overrides: Partial<SkylineTimebox>): SkylineTimebox {
 		repeatDays: [],
 		skippedDates: [],
 		ideaId: null,
+		taskId: null,
 		notePath: null,
 		includedProjects: [],
 		excludedProjects: [],

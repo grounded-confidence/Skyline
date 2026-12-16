@@ -87,6 +87,7 @@ export interface CalendarRenderCallbacks {
 	}) => void;
 	onOpenEditModal: (timebox: SkylineTimebox, occurrenceDateIso: string) => void;
 	onOpenPlayPicker: (occurrence: TimeboxOccurrence) => void;
+	onStartTimeboxFocus: (occurrence: TimeboxOccurrence) => void;
 	onOpenIdeaNote: (ideaPath: string) => void;
 	onOpenLinkedNote: (notePath: string, sourcePath?: string) => void;
 	onOpenTaskModal: (task: SkylineTask) => void;
@@ -253,6 +254,7 @@ export function renderCalendarView(params: {
 
 	const ideaById = new Map<string, SkylineIdea>(workspace.allIdeas.map((idea) => [idea.id, idea]));
 	const projectById = new Map<string, SkylineProject>(workspace.projects.map((project) => [project.id, project]));
+	const taskById = new Map(workspace.allTasks.map((resolved) => [resolved.task.id, resolved]));
 
 	if (subView === "month" || subView === "year") {
 		const overviewDates =
@@ -270,6 +272,7 @@ export function renderCalendarView(params: {
 					segmentsByDay,
 					tasksByDay,
 					ideaById,
+					taskById,
 					callbacks,
 				})
 			: renderYearOverview({
@@ -377,6 +380,7 @@ export function renderCalendarView(params: {
 				segment: seg,
 				ideaById,
 				projectById,
+				taskById,
 				callbacks,
 			});
 		}
@@ -425,9 +429,20 @@ function resolveTimeboxAttachments(
 
 function segmentDisplayTitle(
 	segment: CalendarSegment,
-	ideaById: Map<string, SkylineIdea>
+	ideaById: Map<string, SkylineIdea>,
+	taskById: Map<string, ResolvedTask>
 ): string {
 	const timebox = segment.occurrence.timebox;
+	if (timebox.mode === "idea" && timebox.taskId) {
+		const selected = taskById.get(timebox.taskId);
+		if (
+			selected &&
+			selected.task.status !== "done" &&
+			selected.task.ideaId === timebox.ideaId
+		) {
+			return selected.task.title;
+		}
+	}
 	if (timebox.mode === "idea" && timebox.ideaId) {
 		return ideaById.get(timebox.ideaId)?.title ?? timebox.title;
 	}
@@ -466,11 +481,12 @@ function renderCompactCalendarSpan(params: {
 	parent: HTMLElement;
 	span: MonthWeekSpan;
 	ideaById: Map<string, SkylineIdea>;
+	taskById: Map<string, ResolvedTask>;
 	callbacks: CalendarRenderCallbacks;
 }): void {
-	const { parent, span, ideaById, callbacks } = params;
+	const { parent, span, ideaById, taskById, callbacks } = params;
 	const timebox = span.occurrence.timebox;
-	const title = segmentDisplayTitle(span.firstSegment, ideaById);
+	const title = segmentDisplayTitle(span.firstSegment, ideaById, taskById);
 	const attachments = resolveTimeboxAttachments(timebox, ideaById);
 	const primaryAttachment = attachments[0] ?? null;
 	const { startLabel, endLabel } = formatCompactSpanTimes(span);
@@ -497,6 +513,22 @@ function renderCompactCalendarSpan(params: {
 		eventEl.createSpan({ text: startLabel, cls: "skyline-cal-compact-event-time" });
 	}
 	eventEl.createSpan({ text: title, cls: "skyline-cal-compact-event-title" });
+	if (timebox.mode === "idea") {
+		const focusBtn = eventEl.createEl("button", {
+			cls: "skyline-cal-compact-event-link",
+			attr: {
+				type: "button",
+				title: "Start single-action Focus",
+				"aria-label": `Start Focus for ${title}`,
+			},
+		});
+		setIcon(focusBtn, "play");
+		focusBtn.addEventListener("click", (event) => {
+			event.preventDefault();
+			event.stopPropagation();
+			callbacks.onStartTimeboxFocus(span.occurrence);
+		});
+	}
 	for (const att of attachments) {
 		const showLabel = span.colSpan >= 2 && att.label !== title;
 		const linkBtn = eventEl.createEl("button", {
@@ -612,10 +644,20 @@ function renderMonthOverview(params: {
 	segmentsByDay: Map<string, CalendarSegment[]>;
 	tasksByDay: Map<string, ResolvedTask[]>;
 	ideaById: Map<string, SkylineIdea>;
+	taskById: Map<string, ResolvedTask>;
 	callbacks: CalendarRenderCallbacks;
 }): HTMLElement {
-	const { surface, anchorDateIso, todayIso, dates, segmentsByDay, tasksByDay, ideaById, callbacks } =
-		params;
+	const {
+		surface,
+		anchorDateIso,
+		todayIso,
+		dates,
+		segmentsByDay,
+		tasksByDay,
+		ideaById,
+		taskById,
+		callbacks,
+	} = params;
 	const scrollEl = surface.createDiv({ cls: "skyline-cal-scroll skyline-cal-overview-scroll" });
 	const weekdaysEl = scrollEl.createDiv({ cls: "skyline-cal-month-weekdays" });
 	for (const weekday of MONDAY_FIRST_WEEKDAYS) {
@@ -664,7 +706,7 @@ function renderMonthOverview(params: {
 
 		const layout = buildMonthWeekLayout(weekDates, segmentsByDay);
 		for (const span of layout.visibleSpans) {
-			renderCompactCalendarSpan({ parent: contentEl, span, ideaById, callbacks });
+			renderCompactCalendarSpan({ parent: contentEl, span, ideaById, taskById, callbacks });
 		}
 
 		const tasksRow = layout.usedLaneCount + 2;
@@ -788,9 +830,10 @@ function renderCalendarSegment(params: {
 	segment: CalendarSegment;
 	ideaById: Map<string, SkylineIdea>;
 	projectById: Map<string, SkylineProject>;
+	taskById: Map<string, ResolvedTask>;
 	callbacks: CalendarRenderCallbacks;
 }): void {
-	const { parent, segment, ideaById, projectById, callbacks } = params;
+	const { parent, segment, ideaById, projectById, taskById, callbacks } = params;
 	const { occurrence } = segment;
 	const tb = occurrence.timebox;
 
@@ -835,6 +878,21 @@ function renderCalendarSegment(params: {
 	const topRow = block.createDiv({ cls: "skyline-cal-event-top" });
 	topRow.createSpan({ text: timeStr, cls: "skyline-cal-event-time" });
 	const topActions = topRow.createDiv({ cls: "skyline-cal-event-top-actions" });
+	if (tb.mode === "idea") {
+		const focusBtn = topActions.createEl("button", {
+			cls: "skyline-cal-event-open-btn",
+			attr: {
+				type: "button",
+				title: "Start a single-action Focus session",
+				"aria-label": `Start Focus for ${tb.title}`,
+			},
+		});
+		setIcon(focusBtn, "play");
+		focusBtn.addEventListener("click", (evt) => {
+			evt.stopPropagation();
+			callbacks.onStartTimeboxFocus(occurrence);
+		});
+	}
 	if (primaryAttachment) {
 		const openBtn = topActions.createEl("button", {
 			cls: "skyline-cal-event-open-btn",
@@ -862,7 +920,7 @@ function renderCalendarSegment(params: {
 		const idea = tb.ideaId ? ideaById.get(tb.ideaId) : null;
 		const project = idea?.projectId ? projectById.get(idea.projectId) : null;
 		const titleEl = block.createDiv({
-			text: idea ? idea.title : tb.title,
+			text: segmentDisplayTitle(segment, ideaById, taskById),
 			cls: "skyline-cal-event-title",
 		});
 		if (idea) {

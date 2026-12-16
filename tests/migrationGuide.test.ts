@@ -31,6 +31,7 @@ describe("Bundled vault structure and migration guide", () => {
 			"timezone",
 			"repeat_days",
 			"skipped_dates",
+			"task_id",
 			"included_projects",
 			"excluded_projects",
 		]) {

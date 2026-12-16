@@ -1,5 +1,7 @@
 import { addIcon, Plugin, removeIcon, TFile, WorkspaceLeaf } from "obsidian";
 import { buildWorkspaceModel } from "./boardBuilder";
+import { CaptureThoughtModal } from "./focusModals";
+import { normaliseFocusSession } from "./focusSession";
 import { VaultStructureGuideModal } from "./guideModal";
 import { SKYLINE_ICON_ID, SKYLINE_ICON_SVG } from "./icon";
 import { ProjectModal, QuickAddIdeaModal, QuickAddTaskModal } from "./modals";
@@ -84,6 +86,7 @@ export default class SkylinePlugin extends Plugin {
 					this.settings,
 					ws.projects,
 					ws.allIdeas,
+					ws.allTasks,
 					{},
 					() => this.refreshAllViews()
 				).open();
@@ -133,6 +136,35 @@ export default class SkylinePlugin extends Plugin {
 					{},
 					() => this.refreshAllViews()
 				).open();
+			},
+		});
+
+		this.addCommand({
+			id: "capture-thought",
+			name: "Capture thought and return",
+			callback: () => {
+				const returnLeaf = this.app.workspace.getMostRecentLeaf();
+				new CaptureThoughtModal(this.app, this.vaultService, this.settings, () => {
+					if (returnLeaf) this.app.workspace.setActiveLeaf(returnLeaf, { focus: true });
+					this.refreshAllViews();
+				}).open();
+			},
+		});
+
+		this.addCommand({
+			id: "return-to-focus",
+			name: "Return to current Focus session",
+			checkCallback: (checking) => {
+				if (!this.settings.focusSession) return false;
+				if (!checking) {
+					void (async () => {
+						await this.activateBoardView("priorities");
+						for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_SKYLINE)) {
+							if (leaf.view instanceof SkylineView) leaf.view.returnToFocus();
+						}
+					})();
+				}
+				return true;
 			},
 		});
 
@@ -345,6 +377,17 @@ export default class SkylinePlugin extends Plugin {
 		) {
 			this.settings.dueSoonDays = DEFAULT_SETTINGS.dueSoonDays;
 		}
+
+		if (
+			typeof this.settings.nextTaskLimit !== "number" ||
+			!Number.isFinite(this.settings.nextTaskLimit) ||
+			this.settings.nextTaskLimit < 0
+		) {
+			this.settings.nextTaskLimit = DEFAULT_SETTINGS.nextTaskLimit;
+		} else {
+			this.settings.nextTaskLimit = Math.floor(this.settings.nextTaskLimit);
+		}
+		this.settings.focusSession = normaliseFocusSession(this.settings.focusSession);
 
 		if (typeof this.settings.tasksFolder !== "string" || !this.settings.tasksFolder.trim()) {
 			this.settings.tasksFolder = DEFAULT_SETTINGS.tasksFolder;

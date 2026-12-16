@@ -28,7 +28,7 @@ Skyline combines both while keeping your vault 100% plain Markdown, with no prop
 | **Project (row)** | A top-level folder directly under your configured **Root folder** (default `Skyline/`). An optional Project note stores its outcome, colour, and active or archived state. |
 | **Note (card)** | Any plain Markdown note in a Project, nested subfolder, or directly in the root. Its `status` selects a workflow column. Plain notes without frontmatter are supported. |
 | **Task** | A Markdown note in the reserved **Tasks folder** (default `Skyline/Tasks/`). Tasks support manual buckets, priorities, due dates, checklists, and links to a parent Note or Project. |
-| **TimeBox** | A Markdown note in the reserved **Timeboxes folder** (default `Skyline/Timeboxes/`). Supports Events, Note Focus, Project Hours (Include/Exclude), and open Play blocks with per-block IANA timezones. |
+| **TimeBox** | A Markdown note in the reserved **Timeboxes folder** (default `Skyline/Timeboxes/`). Supports Events, Note Focus with an optional Task, Project Hours (Include/Exclude), and open Play blocks with per-block IANA timezones. |
 | **Group** | Any nested subfolder inside a Project folder (for example, `Content/YouTube/Shorts`). Shared across stages and rendered as a collapsible tree inside each cell. |
 | **Workflow status (column)** | Frontmatter `status` property (`Inbox`, `Draft`, `Organised`, `Archive` by default). Individual Projects can be restricted to a subset in settings. Task statuses are separate: `todo`, `in-progress`, and `done`. |
 | **Unassigned** | Notes located directly inside the root folder, outside any Project folder. |
@@ -88,9 +88,10 @@ The same source is available in the repository as the [Vault structure and migra
 
 ## Features
 
-- **Priorities view**: Focus on active Tasks grouped by manual task buckets alongside pinned Priority notes, with a two-pane task detail editor that lets you edit both task details and attached notes side by side.
+- **Priorities view**: Focus on active Tasks grouped by manual task buckets alongside pinned Priority notes, with a two-pane task detail editor that lets you edit both task details and attached notes side by side. Gentle reminders help you keep one Task in progress and limit Next to three Tasks by default.
+- **Single-action Focus and distraction capture**: Start Focus from a Task or Note Focus calendar block to see only the current Task, its working note, next checklist step, and optional timer. Complete, pause, switch, or extend the session, and capture stray thoughts without losing your place.
 - **Notes swimlane matrix**: View all projects, nested subfolder group trees, and workflow stages on one page.
-- **Calendar / TimeBox view (Day, Week, Month, and Year)**: Schedule single-day or multiday Events, Note Focus sessions, recurring Project Hours (`Include` / `Exclude` / `Neither` per project), and open Play blocks stored as plain Markdown notes in `Skyline/Timeboxes/`. Time-boxes in another timezone convert automatically to your default view timezone, live Project Hours and active Note Focus filter Priorities and Notes (with toolbar overrides), and the Play Picker helps choose an eligible note for open time. Tasks with due dates also appear on their due day and can be completed from the Calendar.
+- **Calendar / TimeBox view (Day, Week, Month, and Year)**: Schedule single-day or multiday Events, Note Focus sessions with an optional Task, recurring Project Hours (`Include` / `Exclude` / `Neither` per project), and open Play blocks stored as plain Markdown notes in `Skyline/Timeboxes/`. Time-boxes in another timezone convert automatically to your default view timezone, live Project Hours and active Note Focus filter Priorities and Notes (with toolbar overrides), and the Play Picker helps choose an eligible note for open time. Tasks with due dates also appear on their due day and can be completed from the Calendar.
 - **Comprehensive card properties**: Displays explicit priority pills (`High`, `Medium`, `Low`), `start` and `due` dates (with overdue/today highlights), effort `estimate`, checklist progress (`done/total`), `completed` date, frontmatter and inline `#tags`, and custom Obsidian properties.
 - **Note content toggle (`Content: Off / On`)**: Switch cards between compact **title + properties** and rendered Markdown note bodies directly from the toolbar (or peek at an individual card's content anytime). Checklist boxes can be toggled directly on cards, updating the original note and progress count.
 - **Desktop drag-and-drop, multi-select, and mobile tap-to-move**:
@@ -115,9 +116,19 @@ Open Skyline from the **left ribbon icon** (`Open Skyline`) or via the Command P
 - `Skyline: New task`: Create a new task linked to a note or project.
 - `Skyline: New project`: Create a new project folder and project note under your Skyline root folder.
 - `Skyline: New time-box`: Schedule a new event, Note Focus, Project Hours, or Play block.
+- `Skyline: Capture thought and return`: Save an Unassigned note or Later task and return to the previous workspace leaf.
+- `Skyline: Return to current Focus session`: Resume the single-action Focus view after opening a working note.
 - `Skyline: Open vault structure and migration guide`: Read the bundled offline guide and copy the migration-agent prompt.
 - `Skyline: Toggle note content on cards`: Switch between showing rendered Markdown note content or just title and properties.
 - `Skyline: Toggle active note in Priorities`: Pin or unpin the currently active note in Priorities.
+
+### Single-action Focus
+
+Click the play button on any active Task card, or on a Note Focus calendar block. Focus shows one Task, its working note, the next unchecked checklist step, and an optional countdown. Use **Complete task**, **Pause**, **+15 min**, or **Choose next task** as needed. **Show board** leaves the Focus view without clearing the session or the Task's in-progress status. Use the small **Return to Focus** bar, command palette, or Task play button to resume with the same timer.
+
+A Note Focus time-box can optionally select one Task. If it has no Task, Skyline asks you to choose from the note's active linked Tasks when starting Focus. Starting a block before or after its scheduled time creates an untimed session. Extending a session changes only that session's timer, not the calendar block.
+
+**Capture thought** saves a distraction as an Unassigned note or a Later task and returns you to your previous work. Starting a different Task asks before switching and returns other in-progress Tasks to To do. The Next limit is advisory and never prevents you from adding or moving Tasks.
 
 ### Card Ordering
 
@@ -133,7 +144,7 @@ Cards inside each cell or group are automatically ordered by:
 Under **Settings -> Skyline**:
 
 - **Appearance and theme**: Select a built-in Light/Dark palette or match Obsidian, and optionally override individual theme colours.
-- **Workspace folders and defaults**: Configure the Root folder (default `Skyline`), Tasks folder (`Tasks`), Timeboxes folder (`Timeboxes`), default view, default priority, and default timezone.
+- **Workspace folders and defaults**: Configure the Root folder (default `Skyline`), Tasks folder (`Tasks`), Timeboxes folder (`Timeboxes`), default view, default priority, default timezone, and advisory Next task limit (default `3`; `0` disables the reminder).
 - **Workflow columns**: Add, rename, reorder, hide, or remove global stages and choose which stage stamps `completed` dates.
 - **Projects**: Show or hide Projects (including their linked Tasks) and restrict individual Projects or Unassigned notes to a subset of global workflow columns.
 

@@ -386,6 +386,27 @@ export function buildWorkspaceModel(
 			? new Set(activeTimeboxState.activeIdeaIds.filter((id) => ideaById.has(id)))
 			: new Set<string>();
 	const isIdeaFocusActive = activeFocusedIdeaIds.size > 0;
+	const activeFocusedTaskIds = new Set<string>();
+	const activeBroadIdeaIds = new Set<string>();
+	if (timeboxOverride === "auto") {
+		const resolvedTaskById = new Map(resolvedAll.map((resolved) => [resolved.task.id, resolved]));
+		for (const occurrence of activeTimeboxState.activeIdeaOccurrences) {
+			const { ideaId, taskId } = occurrence.timebox;
+			if (!ideaId || !activeFocusedIdeaIds.has(ideaId)) continue;
+			if (!taskId) {
+				activeBroadIdeaIds.add(ideaId);
+				continue;
+			}
+			const resolved = resolvedTaskById.get(taskId);
+			if (
+				resolved &&
+				resolved.task.status !== "done" &&
+				resolved.task.ideaId === ideaId
+			) {
+				activeFocusedTaskIds.add(taskId);
+			}
+		}
+	}
 	const applyProjectHours =
 		timeboxOverride !== "all" && activeTimeboxState.projectHours.isActive;
 
@@ -424,7 +445,8 @@ export function buildWorkspaceModel(
 	);
 	const visibleTasks = tasks.filter((resolved) => {
 		if (isIdeaFocusActive) {
-			return resolved.task.ideaId !== null && activeFocusedIdeaIds.has(resolved.task.ideaId);
+			if (resolved.task.ideaId && activeBroadIdeaIds.has(resolved.task.ideaId)) return true;
+			return activeFocusedTaskIds.has(resolved.task.id);
 		}
 		if (resolved.project === null) {
 			return allowUnassigned;
@@ -456,6 +478,7 @@ export function buildWorkspaceModel(
 		ideas,
 		allIdeas: parsedIdeas,
 		tasks: visibleTasks,
+		allTasks: resolvedAll,
 		timeboxes: parsedTimeboxes,
 		activeTimeboxState,
 		ideasBoard: { ...ideasBoard, rootExists: folders.rootExists },

@@ -4,6 +4,16 @@ All notable changes to **Skyline** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Single-action Focus**: Start from any active Task card or Note Focus calendar block. A quiet, mobile-ready view shows only the current Task, working note, next unchecked checklist step, optional countdown, and essential controls. Pause, resume, complete, switch tasks, extend a timed session by 15 minutes, or show the board without losing the session.
+- **Task-specific Note Focus time-boxes**: Optional `task_id` frontmatter links a Note Focus block to one Task belonging to its `idea_id`. Starting Focus during the block uses its scheduled end time; starting early or late creates an untimed session, while ordinary whole-note Focus remains supported.
+- **Distraction capture**: `Skyline: Capture thought and return` saves an Unassigned note or standalone Later task and restores the previous workspace leaf. The same capture action is available inside Focus.
+- **Gentle work-in-progress guidance**: Starting Focus asks before switching and returns other in-progress Tasks to To do. A quiet reminder appears when multiple Tasks are in progress or Next exceeds the configurable limit, which defaults to three and can be disabled with zero.
+- **Focus return command**: `Skyline: Return to current Focus session` restores the active session after opening a working note elsewhere in Obsidian.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

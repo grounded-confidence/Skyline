@@ -68,6 +68,21 @@ export const NEEDS_ATTENTION_COLUMN = "Needs attention";
 export const UNASSIGNED_ROW_KEY = "unassigned";
 export const UNASSIGNED_LABEL = "Unassigned";
 
+export interface SkylineFocusSession {
+	/** Task currently receiving single-action Focus. */
+	taskId: string;
+	/** Optional Note Focus time-box that supplied the session timer. */
+	timeboxId: string | null;
+	/** Source-local occurrence date for recurring time-boxes. */
+	occurrenceDateIso: string | null;
+	startedAtMs: number;
+	/** UTC end timestamp, or null for an untimed session. */
+	endAtMs: number | null;
+	paused: boolean;
+	/** Remaining time captured when pausing a timed session. */
+	pausedRemainingMs: number | null;
+}
+
 export interface SkylineSettings {
 	/** Root folder containing project folders (e.g. "Skyline"). Empty string means vault root. */
 	rootFolder: string;
@@ -101,6 +116,10 @@ export interface SkylineSettings {
 	prioritiesProjectSchedules: Record<string, ProjectPrioritySchedule>;
 	/** Tasks due within this many days appear under Due Soon. */
 	dueSoonDays: number;
+	/** Advisory maximum number of active tasks in Next. Zero disables the warning. */
+	nextTaskLimit: number;
+	/** Current single-action Focus session, if any. Task notes remain the source of truth for status. */
+	focusSession: SkylineFocusSession | null;
 	/** Default priority assigned when creating new items. */
 	defaultPriority: Priority;
 	/** Whether archived projects appear on the boards. */
@@ -134,6 +153,8 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
 	prioritiesFocusProjects: [],
 	prioritiesProjectSchedules: {},
 	dueSoonDays: 7,
+	nextTaskLimit: 3,
+	focusSession: null,
 	defaultPriority: "medium",
 	showArchivedProjects: false,
 	showNoteContent: false,
@@ -309,6 +330,8 @@ export interface SkylineTimebox {
 	skippedDates: string[];
 	/** Linked Idea ID (required for `idea` mode; optional attachment for other modes). */
 	ideaId: string | null;
+	/** Optional linked Task ID for single-action Focus in `idea` mode. */
+	taskId: string | null;
 	/** Optional attached vault note path or wikilink target (`note` frontmatter). */
 	notePath: string | null;
 	/** Project IDs (or `"unassigned"`) marked Included when `mode === "projects"`. */
@@ -371,6 +394,8 @@ export interface ActiveTimeboxState {
 	activeIdeaOccurrences: TimeboxOccurrence[];
 	/** Active Idea IDs right now (deduplicated). */
 	activeIdeaIds: string[];
+	/** Explicitly selected Task IDs from active Note Focus occurrences. */
+	activeTaskIds: string[];
 	/** Project Hours filter active right now. */
 	projectHours: ProjectHoursFilter;
 	/** Active open Play occurrences right now. */
@@ -387,6 +412,8 @@ export interface SkylineWorkspaceModel {
 	/** All parsed ideas unfiltered by active time-boxes or search (used by Calendar and Play Picker). */
 	allIdeas: SkylineIdea[];
 	tasks: ResolvedTask[];
+	/** All resolved tasks before visibility and search filtering. */
+	allTasks: ResolvedTask[];
 	timeboxes: SkylineTimebox[];
 	activeTimeboxState: ActiveTimeboxState;
 	ideasBoard: IdeasBoardModel;

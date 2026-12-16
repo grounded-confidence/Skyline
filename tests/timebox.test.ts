@@ -139,6 +139,32 @@ describe("Timeboxes folder and parser", () => {
 		expect(activeDuringPlay.activeIdeaIds).toEqual([]);
 		expect(activeDuringPlay.activePlayOccurrences).toHaveLength(1);
 	});
+
+	it("parses task_id only for Note Focus time-boxes", () => {
+		const entry: RawNoteEntry = {
+			path: "Skyline/Timeboxes/Write introduction.md",
+			basename: "Write introduction",
+			frontmatter: {
+				type: "timebox",
+				id: "tb_intro",
+				mode: "idea",
+				date: "2026-12-10",
+				start_time: "09:00",
+				end_time: "10:00",
+				idea_id: "idea_launch",
+				task_id: "task_intro",
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+		expect(parseTimeboxNote(entry, BASE_SETTINGS)?.taskId).toBe("task_intro");
+		expect(
+			parseTimeboxNote(
+				{ ...entry, frontmatter: { ...entry.frontmatter, mode: "event" } },
+				BASE_SETTINGS
+			)?.taskId
+		).toBeNull();
+	});
 });
 
 describe("Calendar timezone projection and recurrence", () => {
@@ -158,6 +184,7 @@ describe("Calendar timezone projection and recurrence", () => {
 			repeatDays: [],
 			skippedDates: [],
 			ideaId: null,
+			taskId: null,
 			notePath: null,
 			includedProjects: [],
 			excludedProjects: [],
@@ -198,6 +225,7 @@ describe("Calendar timezone projection and recurrence", () => {
 			repeatDays: ["sat"],
 			skippedDates: ["2026-12-12"],
 			ideaId: null,
+			taskId: null,
 			notePath: null,
 			includedProjects: [],
 			excludedProjects: [],
@@ -282,6 +310,7 @@ describe("Calendar timezone projection and recurrence", () => {
 			repeatDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
 			skippedDates: [],
 			ideaId: null,
+			taskId: null,
 			notePath: null,
 			includedProjects: [],
 			excludedProjects: [],
@@ -467,6 +496,74 @@ describe("Live Project Hours and Idea Focus filtering", () => {
 		expect(ws.ideasBoard.rows.map((r) => r.name)).toEqual(["Work"]);
 	});
 
+	it("filters to a valid task_id without hiding other tasks during an overlapping whole-note Focus", () => {
+		const extraTask: RawNoteEntry = {
+			path: "Skyline/Tasks/Check sources.md",
+			basename: "Check sources",
+			frontmatter: {
+				type: "task",
+				id: "task_w2",
+				idea_id: "idea_work_1",
+				status: "todo",
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+		const taskScopedEntries = [...entries, extraTask].map((entry) =>
+			entry.basename === "Focus Q4"
+				? { ...entry, frontmatter: { ...entry.frontmatter, task_id: "task_w1" } }
+				: entry
+		);
+		const wed1030 = zonedWallTimeToUtcMs("2026-12-09", 10 * 60 + 30, "America/New_York");
+		const scoped = buildWorkspaceModel(
+			taskScopedEntries,
+			makeFolders(["Work", "Personal"]),
+			BASE_SETTINGS,
+			{ todayIso: "2026-12-09", nowUtcMs: wed1030 }
+		);
+		expect(scoped.tasks.map((resolved) => resolved.task.id)).toEqual(["task_w1"]);
+		expect(scoped.allTasks).toHaveLength(3);
+
+		const overlappingBroadFocus: RawNoteEntry = {
+			path: "Skyline/Timeboxes/Whole note.md",
+			basename: "Whole note",
+			frontmatter: {
+				type: "timebox",
+				id: "tb_whole_note",
+				mode: "idea",
+				date: "2026-12-09",
+				start_time: "10:00",
+				end_time: "11:00",
+				timezone: "America/New_York",
+				idea_id: "idea_work_1",
+			},
+			subtasksTotal: 0,
+			subtasksDone: 0,
+		};
+		const overlapping = buildWorkspaceModel(
+			[...taskScopedEntries, overlappingBroadFocus],
+			makeFolders(["Work", "Personal"]),
+			BASE_SETTINGS,
+			{ todayIso: "2026-12-09", nowUtcMs: wed1030 }
+		);
+		expect(overlapping.tasks.map((resolved) => resolved.task.id)).toEqual(["task_w1", "task_w2"]);
+	});
+
+	it("does not fall back to whole-note tasks when task_id is invalid", () => {
+		const invalidEntries = entries.map((entry) =>
+			entry.basename === "Focus Q4"
+				? { ...entry, frontmatter: { ...entry.frontmatter, task_id: "task_missing" } }
+				: entry
+		);
+		const wed1030 = zonedWallTimeToUtcMs("2026-12-09", 10 * 60 + 30, "America/New_York");
+		const ws = buildWorkspaceModel(invalidEntries, makeFolders(["Work", "Personal"]), BASE_SETTINGS, {
+			todayIso: "2026-12-09",
+			nowUtcMs: wed1030,
+		});
+		expect(ws.activeTimeboxState.activeIdeaIds).toEqual(["idea_work_1"]);
+		expect(ws.tasks).toEqual([]);
+	});
+
 	it("parses estimates and filters Play Picker candidates against active exclusions and block duration", () => {
 		expect(parseEstimateToMinutes("30m")).toBe(30);
 		expect(parseEstimateToMinutes("1.5h")).toBe(90);
@@ -493,6 +590,7 @@ describe("Live Project Hours and Idea Focus filtering", () => {
 				repeatDays: [],
 				skippedDates: [],
 				ideaId: null,
+				taskId: null,
 				notePath: null,
 				includedProjects: [],
 				excludedProjects: [],

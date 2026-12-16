@@ -18,6 +18,9 @@ src/
 ├── themes.ts         # Material 3 theme presets (2 light, 2 dark) and custom theme colour variable resolver
 ├── timezone.ts       # Pure IANA timezone conversion and midnight-splitting utilities (Intl.DateTimeFormat)
 ├── timeboxEngine.ts  # Recurrence expansion, overlap layout, live Project Hours / Idea Focus filter, Play Picker ranking
+├── focusSession.ts   # Pure Focus timer state, stable task resolution, checklist extraction, and WIP summaries
+├── focusRenderer.ts  # Quiet single-action Focus surface and in-place countdown updates
+├── focusModals.ts    # Distraction capture, Focus task picker, and switch confirmation
 ├── parser.ts         # Path hierarchy resolver and frontmatter parsers for Project, Idea, Task, and TimeBox notes
 ├── boardBuilder.ts   # Relational task.idea.project derivation, live time-box filtering, group trees, and view models
 ├── calendarRanges.ts  # Month/year range construction and clamped calendar navigation
@@ -94,13 +97,22 @@ buildWorkspaceModel()
         ├── Reconciles idea.projectId (explicit ID first, folder fallback second)
         ├── Computes linkedTaskCount / linkedTaskDoneCount per Idea
         ├── Resolves tasks via deriveTaskProject()
-        └── Produces IdeasBoardModel (Page 2) + PrioritiesModel (Page 1)
+        └── Produces IdeasBoardModel (Page 2) + PrioritiesModel (Page 1) + unfiltered allTasks/allIdeas
         │
         ▼
 SkylineView.render()
         ├── Priorities View (default): Split Tasks pane (Due Soon, Next, Later, Done buckets) + active Ideas columns (Draft, Organised)
         └── Ideas View: Left-column project matrix + collapsible nested group trees + Focus view
 ```
+
+### Single-action Focus and work-in-progress guidance
+
+- Task cards and Note Focus calendar occurrences start a persisted `SkylineFocusSession`. Starting asks before switching and returns other in-progress Tasks to `todo`; the selected Task becomes `in-progress`. WIP summaries always use unfiltered `allTasks`, so search and visibility controls cannot hide competing commitments.
+- A Note Focus TimeBox may store `task_id` only when `mode: idea`. The Task must be active and linked to the same `idea_id`. Invalid links never fall back to showing every linked Task. Overlapping whole-note and task-specific occurrences use union semantics: whole-note occurrences allow all linked Tasks, while valid task-specific occurrences add their selected Tasks.
+- Synthetic `path:` Task IDs are upgraded to stable `task_...` frontmatter IDs before persisting a Focus session or TimeBox relationship. The existing `task.idea.project` invariant remains unchanged.
+- Focus runtime state in `data.json` contains only the selected Task, optional occurrence identity, and timer state. Vault Markdown remains authoritative for Tasks, Notes, relationships, and statuses. Extending a session changes its runtime timer only, never the scheduled calendar block.
+- `focusRenderer.ts` loads the working note body on demand and displays only its first unchecked checklist item, falling back to the Task note. The one-second countdown changes its text in place instead of rebuilding the view. Opening a note does not clear the session; `Skyline: Return to current Focus session` restores it.
+- Distraction capture creates either an Unassigned note in its first allowed column or a standalone Later Task, then restores the previous workspace leaf. The Next task limit is advisory and defaults to three; zero disables its reminder.
 
 ### Why `MetadataCache` Matters
 
@@ -115,7 +127,7 @@ Obsidian parses YAML frontmatter and Markdown task list items (`cache.listItems`
 3. **Regular Markdown file compatibility**: Any plain Markdown note created outside Skyline under `rootFolder` works automatically without requiring frontmatter:
    - Regular notes inside `tasksFolder` (without a conflicting `type`) are parsed as Tasks with a default status of `todo`.
    - Regular notes in a project folder, group folder, or directly in `rootFolder` (excluding `type: project`, `type: task`, and `archived: true`) are parsed as Ideas defaulting to the first configured workflow column (`settings.columns[0]`).
-   - Synthetic `path:` IDs are upgraded lazily to stable `idea_...` frontmatter IDs when an idea is moved or linked to a task.
+   - Synthetic `path:` IDs are upgraded lazily to stable `idea_...` or `task_...` frontmatter IDs when relationships require them. Task IDs are also upgraded before starting Focus or linking a task-specific TimeBox.
 4. **Group derivation**: All folder segments between `<Project>` and `<Idea>.md` form `groupPath` (for example, `YouTube/Shorts`). Notes directly inside `<Project>` have `groupPath = ""` (ungrouped).
 5. **Cell tree visibility**:
    - A cell with zero grouped items renders a flat card stack (or a dotted `+ Add idea` trigger in Ideas view / dashed `Empty` dropzone in Priorities view).

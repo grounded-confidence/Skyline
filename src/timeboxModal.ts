@@ -3,6 +3,7 @@ import { renderColourPickerControl } from "./colourPicker";
 import { applySkylineTheme } from "./themes";
 import {
 	ProjectHourRuleState,
+	ResolvedTask,
 	SkylineColour,
 	SkylineIdea,
 	SkylineProject,
@@ -43,6 +44,7 @@ export interface TimeboxModalDefaults {
 	endTime?: string;
 	timezone?: string;
 	ideaId?: string | null;
+	taskId?: string | null;
 	notePath?: string | null;
 }
 
@@ -107,12 +109,15 @@ export class TimeboxModal extends Modal {
 	private timezone: string;
 	private repeatDays: Set<WeekdayKey>;
 	private ideaId: string;
+	private taskId: string;
 	private notePath: string;
 	private projectRules: Map<string, ProjectHourRuleState>;
 	private notes = "";
 
 	private titleInputEl: HTMLInputElement | null = null;
 	private modeSectionEl: HTMLElement | null = null;
+	private saveButtonEl: HTMLButtonElement | null = null;
+	private submitting = false;
 
 	constructor(
 		app: App,
@@ -120,6 +125,7 @@ export class TimeboxModal extends Modal {
 		private readonly settings: SkylineSettings,
 		private readonly projects: SkylineProject[],
 		private readonly ideas: SkylineIdea[],
+		private readonly tasks: ResolvedTask[],
 		private readonly defaults: TimeboxModalDefaults,
 		private readonly onSuccess: () => void
 	) {
@@ -140,6 +146,7 @@ export class TimeboxModal extends Modal {
 		this.endTime = existing?.endTime ?? defaults.endTime ?? "10:00";
 		this.repeatDays = new Set<WeekdayKey>(existing?.repeatDays ?? []);
 		this.ideaId = existing?.ideaId ?? defaults.ideaId ?? "";
+		this.taskId = existing?.taskId ?? defaults.taskId ?? "";
 		this.notePath = existing?.notePath ?? defaults.notePath ?? "";
 
 		this.projectRules = new Map<string, ProjectHourRuleState>();
@@ -160,6 +167,8 @@ export class TimeboxModal extends Modal {
 
 	private computeDefaultTitle(): string {
 		if (this.mode === "idea") {
+			const task = this.tasks.find((resolved) => resolved.task.id === this.taskId);
+			if (task) return task.task.title;
 			const idea = this.ideas.find((i) => i.id === this.ideaId);
 			return idea ? idea.title : "Focus session";
 		}
@@ -249,6 +258,7 @@ export class TimeboxModal extends Modal {
 			});
 			btn.addEventListener("click", () => {
 				this.mode = item.key;
+				if (this.mode !== "idea") this.taskId = "";
 				for (const b of modeButtons) b.removeClass("is-active");
 				btn.addClass("is-active");
 				this.syncAutoTitle();
@@ -447,6 +457,7 @@ export class TimeboxModal extends Modal {
 			cls: "mod-cta",
 			attr: { type: "button" },
 		});
+		this.saveButtonEl = saveBtn;
 		saveBtn.addEventListener("click", () => {
 			void this.handleSubmit();
 		});
@@ -460,9 +471,7 @@ export class TimeboxModal extends Modal {
 
 		const setting = new Setting(container)
 			.setName("Note")
-			.setDesc(
-				"One note per time-box. While active, Priorities focuses on this note and all its linked tasks."
-			)
+			.setDesc("While active, Priorities shows this note and its linked tasks.")
 			.addDropdown((dd) => {
 				dd.addOption("", "Select a note...");
 				const sortedIdeas = [...this.ideas].sort((a, b) =>
@@ -476,6 +485,7 @@ export class TimeboxModal extends Modal {
 				dd.setValue(this.ideaId);
 				dd.onChange((val) => {
 					this.ideaId = val;
+					this.taskId = "";
 					this.syncAutoTitle();
 					this.renderModeSection();
 				});
@@ -488,6 +498,32 @@ export class TimeboxModal extends Modal {
 					void this.vaultService.openItem(selectedIdea.path);
 				});
 			});
+
+			const linkedTasks = this.tasks
+				.filter(
+					(resolved) =>
+						resolved.task.ideaId === selectedIdea.id && resolved.task.status !== "done"
+				)
+				.sort((a, b) => a.task.title.localeCompare(b.task.title));
+			if (this.taskId && !linkedTasks.some((resolved) => resolved.task.id === this.taskId)) {
+				this.taskId = "";
+			}
+			if (linkedTasks.length > 0) {
+				new Setting(container)
+					.setName("Task (optional)")
+					.setDesc("Choose one task for a single-action Focus session.")
+					.addDropdown((dd) => {
+						dd.addOption("", "Whole note, choose when starting");
+						for (const resolved of linkedTasks) {
+							dd.addOption(resolved.task.id, resolved.task.title);
+						}
+						dd.setValue(this.taskId);
+						dd.onChange((value) => {
+							this.taskId = value;
+							this.syncAutoTitle();
+						});
+					});
+			}
 		}
 	}
 
@@ -659,6 +695,7 @@ export class TimeboxModal extends Modal {
 	}
 
 	private async handleSubmit(): Promise<void> {
+		if (this.submitting) return;
 		const startMins = parseTimeToMinutes(this.startTime);
 		const endMins = parseTimeToMinutes(this.endTime);
 		if (startMins === null || endMins === null) {
@@ -701,6 +738,8 @@ export class TimeboxModal extends Modal {
 
 		const repeatDays = WEEKDAY_KEYS.filter((d) => this.repeatDays.has(d));
 		const cleanTitle = this.title.trim() || this.computeDefaultTitle();
+		this.submitting = true;
+		if (this.saveButtonEl) this.saveButtonEl.disabled = true;
 
 		try {
 			if (this.defaults.existing) {
@@ -715,6 +754,7 @@ export class TimeboxModal extends Modal {
 					timezone: this.timezone,
 					repeatDays,
 					ideaId: this.ideaId || null,
+					taskId: this.mode === "idea" ? this.taskId || null : null,
 					notePath: this.notePath.trim() || null,
 					includedProjects,
 					excludedProjects,
@@ -732,6 +772,7 @@ export class TimeboxModal extends Modal {
 					timezone: this.timezone,
 					repeatDays,
 					ideaId: this.ideaId || null,
+					taskId: this.mode === "idea" ? this.taskId || null : null,
 					notePath: this.notePath.trim() || null,
 					includedProjects,
 					excludedProjects,
@@ -743,6 +784,9 @@ export class TimeboxModal extends Modal {
 			this.onSuccess();
 		} catch (err) {
 			new Notice(err instanceof Error ? err.message : String(err));
+		} finally {
+			this.submitting = false;
+			if (this.saveButtonEl) this.saveButtonEl.disabled = false;
 		}
 	}
 }
