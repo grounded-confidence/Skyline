@@ -437,7 +437,9 @@ export class QuickAddTaskModal extends Modal {
 
 		new Setting(contentEl)
 			.setName("Start date")
-			.setDesc("Shown on Calendar in the task colour. Appears in Priorities starting this day.")
+			.setDesc(
+				"Shown on Calendar in the task colour. Appears in Later when far away, Next when approaching, and Due Soon on the start day."
+			)
 			.addText((text) => {
 				text.inputEl.type = "date";
 				text.onChange((val) => {

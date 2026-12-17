@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWorkspaceModel, isTaskVisibleInPriorities } from "../src/boardBuilder";
+import { buildWorkspaceModel, classifyTaskBucket } from "../src/boardBuilder";
 import {
 	getMonthCalendarDates,
 	getMonthStartIso,
@@ -123,17 +123,28 @@ describe("Calendar month and year ranges", () => {
 		]);
 	});
 
-	it("shows tasks in Priorities starting on their start date while keeping them on Calendar", () => {
+	it("places tasks with start dates into Later, Next when approaching, and Due Soon on start day", () => {
 		const entries: RawNoteEntry[] = [
 			{
-				path: "Skyline/Tasks/Future task.md",
-				basename: "Future task",
+				path: "Skyline/Tasks/Far future task.md",
+				basename: "Far future task",
 				frontmatter: {
 					type: "task",
 					status: "todo",
-					bucket: "next",
+					bucket: "later",
+					start: "2026-12-30",
+				},
+				subtasksTotal: 0,
+				subtasksDone: 0,
+			},
+			{
+				path: "Skyline/Tasks/Upcoming task.md",
+				basename: "Upcoming task",
+				frontmatter: {
+					type: "task",
+					status: "todo",
+					bucket: "later",
 					start: "2026-12-20",
-					due: "2026-12-25",
 				},
 				subtasksTotal: 0,
 				subtasksDone: 0,
@@ -144,7 +155,7 @@ describe("Calendar month and year ranges", () => {
 				frontmatter: {
 					type: "task",
 					status: "todo",
-					bucket: "next",
+					bucket: "later",
 					start: "2026-12-17",
 				},
 				subtasksTotal: 0,
@@ -152,30 +163,20 @@ describe("Calendar month and year ranges", () => {
 			},
 		];
 
-		const beforeStart = buildWorkspaceModel(
+		const ws = buildWorkspaceModel(
 			entries,
 			{ rootExists: true, projectNames: [], projectGroups: new Map() },
-			{ ...DEFAULT_SETTINGS },
+			{ ...DEFAULT_SETTINGS, dueSoonDays: 7 },
 			{ todayIso: "2026-12-17" }
 		);
-		expect(beforeStart.tasks).toHaveLength(2);
-		expect(beforeStart.priorities.nextTasks.map((r) => r.task.title)).toEqual(["Started task"]);
-		expect(beforeStart.priorities.totalActiveTasks).toBe(1);
+		expect(ws.priorities.laterTasks.map((r) => r.task.title)).toEqual(["Far future task"]);
+		expect(ws.priorities.nextTasks.map((r) => r.task.title)).toEqual(["Upcoming task"]);
+		expect(ws.priorities.dueSoonTasks.map((r) => r.task.title)).toEqual(["Started task"]);
+		expect(ws.priorities.totalActiveTasks).toBe(3);
 
-		const onStartDay = buildWorkspaceModel(
-			entries,
-			{ rootExists: true, projectNames: [], projectGroups: new Map() },
-			{ ...DEFAULT_SETTINGS },
-			{ todayIso: "2026-12-20" }
-		);
-		expect(onStartDay.priorities.nextTasks.map((r) => r.task.title)).toEqual([
-			"Future task",
-			"Started task",
-		]);
-		expect(onStartDay.priorities.totalActiveTasks).toBe(2);
-
-		const futureTask = beforeStart.tasks.find((r) => r.task.title === "Future task")!.task;
-		expect(isTaskVisibleInPriorities(futureTask, "2026-12-19")).toBe(false);
-		expect(isTaskVisibleInPriorities(futureTask, "2026-12-20")).toBe(true);
+		const upcoming = ws.tasks.find((r) => r.task.title === "Upcoming task")!.task;
+		expect(classifyTaskBucket(upcoming, "2026-12-10", 7)).toBe("later");
+		expect(classifyTaskBucket(upcoming, "2026-12-17", 7)).toBe("next");
+		expect(classifyTaskBucket(upcoming, "2026-12-20", 7)).toBe("due-soon");
 	});
 });

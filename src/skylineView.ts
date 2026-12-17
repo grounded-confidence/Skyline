@@ -359,7 +359,6 @@ export class SkylineView extends ItemView {
 						onOpenNote: (path) => void this.plugin.vaultService.openItem(path, true),
 						onOpenLink: (href, sourcePath, newLeaf) =>
 							void this.app.workspace.openLinkText(href, sourcePath, newLeaf),
-						onAddNote: () => this.openNewNoteModal(workspace),
 						loadNoteBody: (path) => this.plugin.vaultService.readNoteBody(path),
 						saveNoteBody: (path, body) =>
 							this.plugin.vaultService.writeNoteBody(path, body),
@@ -3706,7 +3705,7 @@ export class SkylineView extends ItemView {
 	): Promise<void> {
 		const itemIndex = Number(checkbox.dataset.skylineChecklistIndex);
 		if (!Number.isInteger(itemIndex) || itemIndex < 0 || checkbox.disabled) return;
-		const checked = !checkbox.checked;
+		const checked = checkbox.checked;
 		checkbox.disabled = true;
 		try {
 			const updated = await this.plugin.vaultService.setChecklistItemStatus(

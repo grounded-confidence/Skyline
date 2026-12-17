@@ -2632,25 +2632,39 @@
 	padding: 12px 14px 22px;
 }
 
+.skyline-cal-overview-scroll.is-month-overview {
+	display: flex;
+	flex-direction: column;
+	padding: 8px 12px 10px;
+}
+
 .skyline-cal-month-weekdays,
 .skyline-cal-month-week-bg,
 .skyline-cal-month-week-content {
 	display: grid;
-	grid-template-columns: repeat(7, minmax(108px, 1fr));
-	min-width: 756px;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	width: 100%;
+	min-width: 0;
 }
 
 .skyline-cal-month-grid {
 	display: flex;
 	flex-direction: column;
-	min-width: 756px;
+	width: 100%;
+	min-width: 0;
 	border-top: 1px solid var(--background-modifier-border);
+}
+
+.skyline-cal-overview-scroll.is-month-overview .skyline-cal-month-grid {
+	flex: 1;
+	min-height: 0;
 }
 
 .skyline-cal-month-weekdays {
 	position: sticky;
-	top: -12px;
+	top: -8px;
 	z-index: 6;
+	flex-shrink: 0;
 	border: 1px solid var(--background-modifier-border);
 	border-bottom: none;
 	background: var(--background-secondary);
@@ -2666,7 +2680,8 @@
 
 .skyline-cal-month-week {
 	position: relative;
-	min-height: 126px;
+	flex: 1 0 0;
+	min-height: 82px;
 }
 
 .skyline-cal-month-week-bg {
@@ -3774,8 +3789,20 @@
 	color: var(--text-on-accent);
 }
 
-.skyline-themed-modal[data-skyline-theme]:not([data-skyline-theme="auto"]) .setting-item {
+.skyline-themed-modal[data-skyline-theme]:not([data-skyline-theme="auto"]) .setting-item,
+.skyline-settings-root[data-skyline-theme]:not([data-skyline-theme="auto"]) .setting-item {
+	background-color: transparent;
 	border-top-color: var(--background-modifier-border);
+}
+
+.skyline-settings-root[data-skyline-theme]:not([data-skyline-theme="auto"]) {
+	padding: 16px;
+	border-radius: 16px;
+}
+
+.skyline-themed-modal[data-skyline-theme]:not([data-skyline-theme="auto"]) .checkbox-container.is-enabled,
+.skyline-settings-root[data-skyline-theme]:not([data-skyline-theme="auto"]) .checkbox-container.is-enabled {
+	background-color: var(--interactive-accent);
 }
 
 .skyline-themed-modal[data-skyline-theme]:not([data-skyline-theme="auto"]) input[type="text"],
@@ -3783,7 +3810,10 @@
 .skyline-themed-modal[data-skyline-theme]:not([data-skyline-theme="auto"]) input[type="time"],
 .skyline-themed-modal[data-skyline-theme]:not([data-skyline-theme="auto"]) input[type="number"],
 .skyline-themed-modal[data-skyline-theme]:not([data-skyline-theme="auto"]) textarea,
-.skyline-themed-modal[data-skyline-theme]:not([data-skyline-theme="auto"]) select.dropdown {
+.skyline-themed-modal[data-skyline-theme]:not([data-skyline-theme="auto"]) select.dropdown,
+.skyline-settings-root[data-skyline-theme]:not([data-skyline-theme="auto"]) input[type="text"],
+.skyline-settings-root[data-skyline-theme]:not([data-skyline-theme="auto"]) input[type="number"],
+.skyline-settings-root[data-skyline-theme]:not([data-skyline-theme="auto"]) select.dropdown {
 	background-color: var(--background-modifier-form-field);
 	border-color: var(--background-modifier-border);
 	color: var(--text-normal);

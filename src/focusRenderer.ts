@@ -16,7 +16,6 @@ export interface FocusRenderCallbacks {
 	onChooseNext: () => void;
 	onOpenNote: (path: string) => void;
 	onOpenLink: (href: string, sourcePath: string, newLeaf: boolean) => void;
-	onAddNote: () => void;
 	loadNoteBody: (path: string) => Promise<string>;
 	saveNoteBody: (path: string, body: string) => Promise<void>;
 	onToggleChecklistItem: (path: string, itemIndex: number, checked: boolean) => Promise<boolean>;
@@ -198,16 +197,6 @@ export function renderFocusSession(params: {
 		attr: { type: "button" },
 	});
 	chooseNextBtn.addEventListener("click", callbacks.onChooseNext);
-
-	const secondaryActions = main.createDiv({ cls: "skyline-focus-secondary-actions" });
-	const addNoteBtn = secondaryActions.createEl("button", {
-		cls: "skyline-btn-ghost",
-		attr: { type: "button" },
-	});
-	const addNoteIcon = addNoteBtn.createSpan({ cls: "skyline-btn-icon" });
-	setIcon(addNoteIcon, "file-plus");
-	addNoteBtn.createSpan({ text: "Add note" });
-	addNoteBtn.addEventListener("click", callbacks.onAddNote);
 
 	// Embedded working note pane (beside Focus controls on wide screens, below on narrow screens)
 	const workingNotePath = idea?.path ?? task.path;
@@ -398,7 +387,8 @@ export function renderFocusSession(params: {
 				e.stopPropagation();
 				const itemIndex = Number(checkbox.dataset.skylineChecklistIndex);
 				if (!Number.isInteger(itemIndex) || itemIndex < 0 || checkbox.disabled) return;
-				const checked = !checkbox.checked;
+				// Browser already flipped `checkbox.checked` before firing `click`; `preventDefault` reverts it afterwards.
+				const checked = checkbox.checked;
 				checkbox.disabled = true;
 				void (async () => {
 					try {

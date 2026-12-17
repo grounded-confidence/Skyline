@@ -140,25 +140,27 @@ export function addDaysIso(iso: string, days: number): string {
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Returns true when a task should appear in Priorities on `todayIso`.
- * Completed tasks always appear in Done; active tasks with a future `start` date
- * enter Priorities starting on their start day.
+ * Returns the Priorities bucket for an active task (`due-soon`, `next`, or `later`),
+ * or `null` for completed tasks (which belong in `doneTasks`).
+ *
+ * When a task has a `start` date and `todayIso` is provided:
+ * - `start` beyond `todayIso + dueSoonDays` -> `"later"`
+ * - `start` within `dueSoonDays` (`todayIso < start <= soonCutoff`) -> `"next"`
+ * - `start` on or before `todayIso` -> `"due-soon"` when stored in `"later"`, otherwise `task.bucket`
  */
-export function isTaskVisibleInPriorities(task: SkylineTask, todayIso: string): boolean {
-	if (task.status === "done") return true;
-	const start = task.start?.trim() ?? "";
-	if (start && ISO_DATE_PATTERN.test(start) && start > todayIso) {
-		return false;
-	}
-	return true;
-}
-
-/**
- * Returns the user-chosen Priorities bucket for an active task (`due-soon`, `next`, or
- * `later`, defaulting to `later`), or `null` for completed tasks (which belong in `doneTasks`).
- */
-export function classifyTaskBucket(task: SkylineTask): TaskBucket | null {
+export function classifyTaskBucket(
+	task: SkylineTask,
+	todayIso?: string,
+	dueSoonDays = 7
+): TaskBucket | null {
 	if (task.status === "done") return null;
+	const start = task.start?.trim() ?? "";
+	if (todayIso && start && ISO_DATE_PATTERN.test(start)) {
+		const soonCutoff = addDaysIso(todayIso, Math.max(0, dueSoonDays));
+		if (start > soonCutoff) return "later";
+		if (start > todayIso) return "next";
+		return task.bucket === "later" ? "due-soon" : task.bucket;
+	}
 	return task.bucket;
 }
 
@@ -683,8 +685,7 @@ function buildPriorities(
 	const doneTasks: ResolvedTask[] = [];
 
 	for (const resolved of tasks) {
-		if (!isTaskVisibleInPriorities(resolved.task, todayIso)) continue;
-		const bucket = classifyTaskBucket(resolved.task);
+		const bucket = classifyTaskBucket(resolved.task, todayIso, settings.dueSoonDays);
 		if (bucket === "due-soon") dueSoonTasks.push(resolved);
 		else if (bucket === "next") nextTasks.push(resolved);
 		else if (bucket === "later") laterTasks.push(resolved);

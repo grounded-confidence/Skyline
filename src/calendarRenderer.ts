@@ -667,7 +667,9 @@ function renderMonthOverview(params: {
 		taskById,
 		callbacks,
 	} = params;
-	const scrollEl = surface.createDiv({ cls: "skyline-cal-scroll skyline-cal-overview-scroll" });
+	const scrollEl = surface.createDiv({
+		cls: "skyline-cal-scroll skyline-cal-overview-scroll is-month-overview",
+	});
 	const weekdaysEl = scrollEl.createDiv({ cls: "skyline-cal-month-weekdays" });
 	for (const weekday of MONDAY_FIRST_WEEKDAYS) {
 		weekdaysEl.createDiv({ text: weekday, cls: "skyline-cal-month-weekday" });

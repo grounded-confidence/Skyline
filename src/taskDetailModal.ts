@@ -476,7 +476,7 @@ export class TaskDetailModal extends Modal {
 		}
 		const itemIndex = Number(checkbox.dataset.skylineChecklistIndex);
 		if (!Number.isInteger(itemIndex) || itemIndex < 0 || checkbox.disabled) return;
-		const checked = !checkbox.checked;
+		const checked = checkbox.checked;
 		checkbox.disabled = true;
 		try {
 			const updated = await this.vaultService.setChecklistItemStatus(
