@@ -19,12 +19,47 @@ import { VaultService } from "./vaultService";
 const UNASSIGNED_VALUE = "__unassigned__";
 const STANDALONE_IDEA_VALUE = "__standalone__";
 
-function formatIdeaOptionLabel(
+export function formatIdeaOptionLabel(
 	idea: SkylineIdea,
 	projectById: Map<string, SkylineProject>
 ): string {
 	const proj = idea.projectId ? projectById.get(idea.projectId) : null;
-	return proj ? `${proj.title} / ${idea.title}` : `${UNASSIGNED_LABEL} / ${idea.title}`;
+	const base = proj ? `${proj.title} / ${idea.title}` : `${UNASSIGNED_LABEL} / ${idea.title}`;
+	return idea.status ? `${base} (${idea.status})` : base;
+}
+
+export interface LinkableNoteOption {
+	id: string;
+	label: string;
+}
+
+/** Builds a sorted list of both project notes and regular notes for note-linking dropdowns. */
+export function buildLinkableNoteOptions(
+	ideas: SkylineIdea[],
+	projects: SkylineProject[]
+): LinkableNoteOption[] {
+	const projectById = new Map(projects.map((p) => [p.id, p]));
+	const options: LinkableNoteOption[] = [];
+
+	for (const project of projects) {
+		if (!project.path) continue;
+		options.push({
+			id: project.id,
+			label: `${project.title} (Project)`,
+		});
+	}
+
+	for (const idea of ideas) {
+		options.push({
+			id: idea.id,
+			label: formatIdeaOptionLabel(idea, projectById),
+		});
+	}
+
+	options.sort((a, b) =>
+		a.label.localeCompare(b.label, undefined, { sensitivity: "base", numeric: true })
+	);
+	return options;
 }
 
 export interface QuickAddIdeaDefaults {
@@ -345,8 +380,6 @@ export class QuickAddTaskModal extends Modal {
 
 		new Setting(contentEl).setName("New task").setHeading();
 
-		const projectById = new Map(this.projects.map((p) => [p.id, p]));
-
 		new Setting(contentEl).setName("Title").addText((text) => {
 			text.setPlaceholder("Action item to complete");
 			text.inputEl.addClass("skyline-input-full");
@@ -377,8 +410,8 @@ export class QuickAddTaskModal extends Modal {
 			.addDropdown((dropdown) => {
 				linkedDropdown = dropdown.selectEl;
 				dropdown.addOption(STANDALONE_IDEA_VALUE, "None (standalone task)");
-				for (const idea of this.ideas) {
-					dropdown.addOption(idea.id, formatIdeaOptionLabel(idea, projectById));
+				for (const option of buildLinkableNoteOptions(this.ideas, this.projects)) {
+					dropdown.addOption(option.id, option.label);
 				}
 				dropdown.setValue(this.selectedIdeaId ?? STANDALONE_IDEA_VALUE);
 				dropdown.onChange((val) => {

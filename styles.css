@@ -3789,6 +3789,32 @@
 	color: var(--text-on-accent);
 }
 
+.skyline-themed-modal .setting-item-info {
+	min-width: 110px;
+	flex: 1 1 110px;
+}
+
+.skyline-themed-modal .setting-item-control {
+	min-width: 0;
+	flex: 0 1 65%;
+}
+
+.skyline-themed-modal .setting-item-control select.dropdown {
+	max-width: 100%;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.skyline-task-detail-fields .setting-item {
+	flex-wrap: wrap;
+	gap: 6px 12px;
+}
+
+.skyline-task-detail-fields .setting-item-control {
+	max-width: 100%;
+}
+
 .skyline-themed-modal[data-skyline-theme]:not([data-skyline-theme="auto"]) .setting-item,
 .skyline-settings-root[data-skyline-theme]:not([data-skyline-theme="auto"]) .setting-item {
 	background-color: transparent;

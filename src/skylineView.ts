@@ -368,11 +368,17 @@ export class SkylineView extends ItemView {
 							this.plugin.vaultService.promoteChecklistItemToTask(
 								focusedTask.idea
 									? focusedTask.idea
-									: {
-											path: focusedTask.task.path,
-											id: focusedTask.task.ideaId,
-											priority: focusedTask.task.priority,
-										},
+									: focusedTask.project?.path
+										? {
+												path: focusedTask.project.path,
+												id: focusedTask.project.id,
+												priority: focusedTask.task.priority,
+											}
+										: {
+												path: focusedTask.task.path,
+												id: focusedTask.task.ideaId,
+												priority: focusedTask.task.priority,
+											},
 								itemIndex
 							),
 					},

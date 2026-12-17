@@ -199,8 +199,8 @@ export function renderFocusSession(params: {
 	chooseNextBtn.addEventListener("click", callbacks.onChooseNext);
 
 	// Embedded working note pane (beside Focus controls on wide screens, below on narrow screens)
-	const workingNotePath = idea?.path ?? task.path;
-	const workingNoteTitle = idea?.title ?? task.title;
+	const workingNotePath = idea?.path ?? (project?.path || task.path);
+	const workingNoteTitle = idea?.title ?? (project?.path ? project.title : task.title);
 	const notePane = layout.createEl("aside", { cls: "skyline-focus-note-pane" });
 	const noteHeader = notePane.createDiv({ cls: "skyline-focus-note-header" });
 	const noteTitleGroup = noteHeader.createDiv({ cls: "skyline-focus-note-title-group" });

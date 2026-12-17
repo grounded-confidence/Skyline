@@ -1,5 +1,6 @@
 import { App, FuzzySuggestModal, Modal, Notice, setIcon, Setting, TFile } from "obsidian";
 import { renderColourPickerControl } from "./colourPicker";
+import { buildLinkableNoteOptions } from "./modals";
 import { applyActiveSkylineTheme, applySkylineTheme } from "./themes";
 import {
 	ProjectHourRuleState,
@@ -465,7 +466,6 @@ export class TimeboxModal extends Modal {
 	}
 
 	private renderIdeaFocusSetting(container: HTMLElement): void {
-		const projectById = new Map(this.projects.map((p) => [p.id, p]));
 		const selectedIdea = this.ideaId
 			? this.ideas.find((i) => i.id === this.ideaId) ?? null
 			: null;
@@ -475,13 +475,8 @@ export class TimeboxModal extends Modal {
 			.setDesc("While active, Priorities shows this note and its linked tasks.")
 			.addDropdown((dd) => {
 				dd.addOption("", "Select a note...");
-				const sortedIdeas = [...this.ideas].sort((a, b) =>
-					a.title.localeCompare(b.title)
-				);
-				for (const idea of sortedIdeas) {
-					const proj = idea.projectId ? projectById.get(idea.projectId) : null;
-					const label = proj ? `${proj.title} / ${idea.title}` : idea.title;
-					dd.addOption(idea.id, label);
+				for (const option of buildLinkableNoteOptions(this.ideas, this.projects)) {
+					dd.addOption(option.id, option.label);
 				}
 				dd.setValue(this.ideaId);
 				dd.onChange((val) => {

@@ -1,5 +1,6 @@
 import { App, Component, MarkdownRenderer, Modal, Notice, setIcon, Setting } from "obsidian";
 import { renderColourPickerControl } from "./colourPicker";
+import { buildLinkableNoteOptions, LinkableNoteOption } from "./modals";
 import { applySkylineTheme } from "./themes";
 import {
 	Priority,
@@ -15,14 +16,6 @@ import {
 import { VaultService } from "./vaultService";
 
 const STANDALONE_IDEA_VALUE = "__standalone__";
-
-function formatIdeaOptionLabel(
-	idea: SkylineIdea,
-	projectById: Map<string, SkylineProject>
-): string {
-	const proj = idea.projectId ? projectById.get(idea.projectId) : null;
-	return proj ? `${proj.title} / ${idea.title}` : `${UNASSIGNED_LABEL} / ${idea.title}`;
-}
 
 export class TaskDetailModal extends Modal {
 	private titleText: string;
@@ -48,7 +41,7 @@ export class TaskDetailModal extends Modal {
 
 	private readonly ideaById: Map<string, SkylineIdea>;
 	private readonly projectById: Map<string, SkylineProject>;
-	private readonly sortedIdeas: SkylineIdea[];
+	private readonly linkableOptions: LinkableNoteOption[];
 
 	constructor(
 		app: App,
@@ -71,11 +64,7 @@ export class TaskDetailModal extends Modal {
 
 		this.projectById = new Map(projects.map((p) => [p.id, p]));
 		this.ideaById = new Map(ideas.map((i) => [i.id, i]));
-		this.sortedIdeas = [...ideas].sort((a, b) =>
-			formatIdeaOptionLabel(a, this.projectById).localeCompare(
-				formatIdeaOptionLabel(b, this.projectById)
-			)
-		);
+		this.linkableOptions = buildLinkableNoteOptions(ideas, projects);
 	}
 
 	private getSelectedIdea(): SkylineIdea | null {
@@ -160,10 +149,14 @@ export class TaskDetailModal extends Modal {
 			.addDropdown((dropdown) => {
 				linkedDropdown = dropdown.selectEl;
 				dropdown.addOption(STANDALONE_IDEA_VALUE, "None (standalone task)");
-				for (const idea of this.sortedIdeas) {
-					dropdown.addOption(idea.id, formatIdeaOptionLabel(idea, this.projectById));
+				for (const option of this.linkableOptions) {
+					dropdown.addOption(option.id, option.label);
 				}
-				if (this.selectedIdeaId && !this.ideaById.has(this.selectedIdeaId)) {
+				if (
+					this.selectedIdeaId &&
+					!this.ideaById.has(this.selectedIdeaId) &&
+					!this.projectById.has(this.selectedIdeaId)
+				) {
 					dropdown.addOption(this.selectedIdeaId, this.selectedIdeaId);
 				}
 				dropdown.setValue(this.selectedIdeaId ?? STANDALONE_IDEA_VALUE);
@@ -236,16 +229,52 @@ export class TaskDetailModal extends Modal {
 		});
 	}
 
+	private getSelectedLinkedTarget(): {
+		id: string;
+		title: string;
+		path: string;
+		status: string;
+		priority: Priority;
+		project: SkylineProject | null;
+		isProject: boolean;
+	} | null {
+		if (!this.selectedIdeaId) return null;
+		const idea = this.ideaById.get(this.selectedIdeaId);
+		if (idea) {
+			return {
+				id: idea.id,
+				title: idea.title,
+				path: idea.path,
+				status: idea.status,
+				priority: idea.priority,
+				project: this.getDerivedProject(idea),
+				isProject: false,
+			};
+		}
+		const project = this.projectById.get(this.selectedIdeaId);
+		if (project && project.path) {
+			return {
+				id: project.id,
+				title: project.title,
+				path: project.path,
+				status: "Project",
+				priority: "",
+				project,
+				isProject: true,
+			};
+		}
+		return null;
+	}
+
 	private updateProjectHint(): void {
 		if (!this.projectHintEl) return;
-		const idea = this.getSelectedIdea();
-		if (!idea) {
+		const target = this.getSelectedLinkedTarget();
+		if (!target) {
 			this.projectHintEl.setText("Project is derived automatically from the linked note.");
 			return;
 		}
-		const project = this.getDerivedProject(idea);
 		this.projectHintEl.setText(
-			project ? `Project: ${project.title}` : `Project: ${UNASSIGNED_LABEL}`
+			target.project ? `Project: ${target.project.title}` : `Project: ${UNASSIGNED_LABEL}`
 		);
 	}
 
@@ -257,11 +286,11 @@ export class TaskDetailModal extends Modal {
 		this.unloadNoteComponent();
 		pane.empty();
 
-		const idea = this.getSelectedIdea();
+		const target = this.getSelectedLinkedTarget();
 		const header = pane.createDiv({ cls: "skyline-task-note-header" });
 		const headerLeft = header.createDiv({ cls: "skyline-task-note-header-left" });
 
-		if (!idea) {
+		if (!target) {
 			headerLeft.createSpan({
 				text: "Attached note",
 				cls: "skyline-task-detail-section-title",
@@ -282,22 +311,21 @@ export class TaskDetailModal extends Modal {
 			return;
 		}
 
-		const project = this.getDerivedProject(idea);
 		const titleRow = headerLeft.createDiv({ cls: "skyline-task-note-title-row" });
 		const noteIcon = titleRow.createSpan({ cls: "skyline-task-note-title-icon" });
-		setIcon(noteIcon, "lightbulb");
+		setIcon(noteIcon, target.isProject ? "folder" : "lightbulb");
 		titleRow.createSpan({
-			text: idea.title,
+			text: target.title,
 			cls: "skyline-task-note-title",
-			attr: { title: idea.path },
+			attr: { title: target.path },
 		});
 
 		const metaRow = headerLeft.createDiv({ cls: "skyline-task-note-meta" });
-		if (project) {
-			metaRow.createSpan({ text: project.title, cls: "skyline-badge" });
+		if (target.project && !target.isProject) {
+			metaRow.createSpan({ text: target.project.title, cls: "skyline-badge" });
 		}
-		if (idea.status) {
-			metaRow.createSpan({ text: idea.status, cls: "skyline-badge" });
+		if (target.status) {
+			metaRow.createSpan({ text: target.status, cls: "skyline-badge" });
 		}
 
 		const actions = header.createDiv({ cls: "skyline-task-note-actions" });
@@ -329,20 +357,20 @@ export class TaskDetailModal extends Modal {
 		openBtn.addEventListener("click", (e: MouseEvent) => {
 			const openInNewTab = e.metaKey || e.ctrlKey;
 			this.close();
-			void this.vaultService.openItem(idea.path, openInNewTab);
+			void this.vaultService.openItem(target.path, openInNewTab);
 		});
 
 		const bodyWrap = pane.createDiv({ cls: "skyline-task-note-body" });
 
-		if (this.linkedNoteLoadedPath !== idea.path) {
+		if (this.linkedNoteLoadedPath !== target.path) {
 			bodyWrap.createDiv({
 				text: "Loading attached note...",
 				cls: "skyline-task-note-loading",
 			});
-			const loadedBody = await this.vaultService.readNoteBody(idea.path);
+			const loadedBody = await this.vaultService.readNoteBody(target.path);
 			if (this.isClosed || this.linkedNoteGeneration !== generation) return;
 			this.linkedNoteBody = loadedBody;
-			this.linkedNoteLoadedPath = idea.path;
+			this.linkedNoteLoadedPath = target.path;
 			this.linkedNoteDirty = false;
 			bodyWrap.empty();
 		}
@@ -393,7 +421,7 @@ export class TaskDetailModal extends Modal {
 			this.app,
 			this.linkedNoteBody,
 			previewEl,
-			idea.path,
+			target.path,
 			comp
 		);
 		if (this.isClosed || this.linkedNoteGeneration !== generation) {
@@ -431,43 +459,43 @@ export class TaskDetailModal extends Modal {
 			});
 
 		previewEl.addEventListener("click", (e: MouseEvent) => {
-			const target = e.target as HTMLElement | null;
-			if (!target) return;
+			const clickEl = e.target as HTMLElement | null;
+			if (!clickEl) return;
 
-			const promoteBtn = target.closest<HTMLButtonElement>(
+			const promoteBtn = clickEl.closest<HTMLButtonElement>(
 				"button.skyline-checklist-promote-btn"
 			);
 			if (promoteBtn) {
 				e.preventDefault();
 				e.stopPropagation();
-				void this.promoteAttachedChecklistItem(idea, promoteBtn);
+				void this.promoteAttachedChecklistItem(target, promoteBtn);
 				return;
 			}
 
-			const checkbox = target.closest<HTMLInputElement>(
+			const checkbox = clickEl.closest<HTMLInputElement>(
 				'.task-list-item > input[type="checkbox"]'
 			);
 			if (checkbox) {
 				e.preventDefault();
 				e.stopPropagation();
-				void this.toggleAttachedChecklistItem(idea, checkbox);
+				void this.toggleAttachedChecklistItem(target, checkbox);
 				return;
 			}
 
-			const link = target.closest<HTMLAnchorElement>("a.internal-link");
+			const link = clickEl.closest<HTMLAnchorElement>("a.internal-link");
 			if (link) {
 				e.preventDefault();
 				e.stopPropagation();
 				const href = link.dataset.href ?? link.getAttribute("href") ?? "";
 				if (href) {
-					void this.app.workspace.openLinkText(href, idea.path, e.metaKey || e.ctrlKey);
+					void this.app.workspace.openLinkText(href, target.path, e.metaKey || e.ctrlKey);
 				}
 			}
 		});
 	}
 
 	private async toggleAttachedChecklistItem(
-		idea: SkylineIdea,
+		noteTarget: { path: string },
 		checkbox: HTMLInputElement
 	): Promise<void> {
 		if (this.linkedNoteDirty) {
@@ -480,7 +508,7 @@ export class TaskDetailModal extends Modal {
 		checkbox.disabled = true;
 		try {
 			const updated = await this.vaultService.setChecklistItemStatus(
-				idea.path,
+				noteTarget.path,
 				itemIndex,
 				checked
 			);
@@ -489,7 +517,7 @@ export class TaskDetailModal extends Modal {
 				return;
 			}
 			checkbox.checked = checked;
-			this.linkedNoteBody = await this.vaultService.readNoteBody(idea.path);
+			this.linkedNoteBody = await this.vaultService.readNoteBody(noteTarget.path);
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
 			new Notice(`Could not update checklist item: ${msg}`);
@@ -499,7 +527,7 @@ export class TaskDetailModal extends Modal {
 	}
 
 	private async promoteAttachedChecklistItem(
-		idea: SkylineIdea,
+		noteTarget: { path: string; id: string; priority: Priority },
 		button: HTMLButtonElement
 	): Promise<void> {
 		if (this.linkedNoteDirty) {
@@ -513,11 +541,14 @@ export class TaskDetailModal extends Modal {
 		button.disabled = true;
 		if (checkbox) checkbox.disabled = true;
 		try {
-			const { title } = await this.vaultService.promoteChecklistItemToTask(idea, itemIndex);
+			const { title } = await this.vaultService.promoteChecklistItemToTask(
+				noteTarget,
+				itemIndex
+			);
 			if (checkbox) checkbox.checked = true;
 			if (li) li.classList.add("is-checked");
 			button.remove();
-			this.linkedNoteBody = await this.vaultService.readNoteBody(idea.path);
+			this.linkedNoteBody = await this.vaultService.readNoteBody(noteTarget.path);
 			this.onSaved?.();
 			new Notice(`Added task "${title}" and marked done in note.`);
 		} catch (err) {

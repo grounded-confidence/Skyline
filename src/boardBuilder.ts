@@ -172,8 +172,10 @@ export function deriveTaskProject(
 ): SkylineProject | null {
 	if (!task.ideaId) return null;
 	const idea = ideaById.get(task.ideaId);
-	if (!idea || !idea.projectId) return null;
-	return projectById.get(idea.projectId) ?? null;
+	if (idea) {
+		return idea.projectId ? projectById.get(idea.projectId) ?? null : null;
+	}
+	return projectById.get(task.ideaId) ?? null;
 }
 
 interface MutableGroupNode {
