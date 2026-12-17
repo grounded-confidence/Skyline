@@ -13,7 +13,7 @@ import { SkylineView, VIEW_TYPE_SKYLINE } from "./skylineView";
 import { normaliseCustomThemeColours, normaliseThemePreset } from "./themes";
 import { TimeboxModal } from "./timeboxModal";
 import { isValidTimezone } from "./timezone";
-import { ActiveViewMode, DEFAULT_SETTINGS, SkylineSettings } from "./types";
+import { ActiveViewMode, DEFAULT_SETTINGS, NoteSortBy, SkylineSettings } from "./types";
 import { todayIsoDate, VaultService } from "./vaultService";
 
 export default class SkylinePlugin extends Plugin {
@@ -386,6 +386,27 @@ export default class SkylinePlugin extends Plugin {
 			this.settings.nextTaskLimit = DEFAULT_SETTINGS.nextTaskLimit;
 		} else {
 			this.settings.nextTaskLimit = Math.floor(this.settings.nextTaskLimit);
+		}
+		if (
+			typeof this.settings.maxNotesPerCell !== "number" ||
+			!Number.isFinite(this.settings.maxNotesPerCell) ||
+			this.settings.maxNotesPerCell < 0
+		) {
+			this.settings.maxNotesPerCell = DEFAULT_SETTINGS.maxNotesPerCell;
+		} else {
+			this.settings.maxNotesPerCell = Math.floor(this.settings.maxNotesPerCell);
+		}
+		const validSortOptions: readonly NoteSortBy[] = [
+			"priority",
+			"date-added-desc",
+			"date-added-asc",
+			"date-modified-desc",
+			"due-asc",
+			"name-asc",
+			"name-desc",
+		];
+		if (!validSortOptions.includes(this.settings.noteSortBy)) {
+			this.settings.noteSortBy = DEFAULT_SETTINGS.noteSortBy;
 		}
 		this.settings.focusSession = normaliseFocusSession(this.settings.focusSession);
 

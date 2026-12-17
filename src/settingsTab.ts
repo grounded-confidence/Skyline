@@ -1,4 +1,5 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import { NOTE_SORT_OPTIONS } from "./boardBuilder";
 import { normaliseHexColour } from "./colours";
 import type SkylinePlugin from "./main";
 import { DeleteProjectModal } from "./modals";
@@ -17,6 +18,7 @@ import {
 	ActiveViewMode,
 	DEFAULT_CUSTOM_THEME_COLOURS,
 	NEEDS_ATTENTION_COLUMN,
+	NoteSortBy,
 	Priority,
 	SkylineCustomThemeColours,
 	SkylineThemePreset,
@@ -249,6 +251,36 @@ export class SkylineSettingTab extends PluginSettingTab {
 						this.plugin.settings.nextTaskLimit = parsed;
 						await this.plugin.saveSettings();
 					}
+				});
+			});
+
+		new Setting(card)
+			.setName("Max notes per project column")
+			.setDesc("Maximum number of notes shown in each project column. Use 0 to show all.")
+			.addText((text) => {
+				text.inputEl.type = "number";
+				text.inputEl.min = "0";
+				text.setValue(String(this.plugin.settings.maxNotesPerCell));
+				text.onChange(async (value) => {
+					const parsed = Number.parseInt(value, 10);
+					if (!Number.isNaN(parsed) && parsed >= 0) {
+						this.plugin.settings.maxNotesPerCell = parsed;
+						await this.plugin.saveSettings();
+					}
+				});
+			});
+
+		new Setting(card)
+			.setName("Sort notes by")
+			.setDesc("Order used to rank notes and choose which top notes appear first.")
+			.addDropdown((dropdown) => {
+				for (const opt of NOTE_SORT_OPTIONS) {
+					dropdown.addOption(opt.value, opt.label);
+				}
+				dropdown.setValue(this.plugin.settings.noteSortBy);
+				dropdown.onChange(async (value) => {
+					this.plugin.settings.noteSortBy = value as NoteSortBy;
+					await this.plugin.saveSettings();
 				});
 			});
 

@@ -8,7 +8,13 @@ import {
 	WorkspaceLeaf,
 	setIcon,
 } from "obsidian";
-import { addDaysIso, buildWorkspaceModel, groupCollapseKey } from "./boardBuilder";
+import {
+	addDaysIso,
+	buildWorkspaceModel,
+	groupCollapseKey,
+	limitCellForDisplay,
+	NOTE_SORT_OPTIONS,
+} from "./boardBuilder";
 import { CustomColourModal } from "./colourPicker";
 import { CaptureThoughtModal, FocusTaskPickerModal, SwitchFocusModal } from "./focusModals";
 import { renderFocusSession, updateFocusCountdown } from "./focusRenderer";
@@ -57,6 +63,7 @@ import {
 	CalendarSubView,
 	GroupTreeNode,
 	NEEDS_ATTENTION_COLUMN,
+	NoteSortBy,
 	Priority,
 	ResolvedTask,
 	SkylineIdea,
@@ -96,6 +103,8 @@ export class SkylineView extends ItemView {
 	private collapsedTaskBuckets = new Set<TaskBucket | "done">(["later", "done"]);
 	/** Per-card content preview overrides when global `showNoteContent` is off */
 	private expandedCardPaths = new Set<string>();
+	/** Matrix cells (`rowKey::column`) temporarily expanded past `maxNotesPerCell` */
+	private expandedCells = new Set<string>();
 	/** Paths of notes currently selected for bulk actions */
 	private selectedIdeaPaths = new Set<string>();
 	/** Optional note ID filtering the Priorities Tasks pane */
@@ -957,6 +966,29 @@ export class SkylineView extends ItemView {
 					this.render();
 				});
 			}
+
+			// Sort notes dropdown
+			const sortWrap = right.createDiv({ cls: "skyline-sort-wrap" });
+			const sortIcon = sortWrap.createSpan({ cls: "skyline-sort-icon" });
+			setIcon(sortIcon, "arrow-up-down");
+			const sortSelect = sortWrap.createEl("select", {
+				cls: "dropdown skyline-sort-select",
+				attr: {
+					"aria-label": "Sort notes by",
+					title: "Sort notes by",
+				},
+			});
+			for (const opt of NOTE_SORT_OPTIONS) {
+				sortSelect.createEl("option", { value: opt.value, text: opt.label });
+			}
+			sortSelect.value = this.plugin.settings.noteSortBy;
+			sortSelect.addEventListener("change", () => {
+				void (async () => {
+					this.plugin.settings.noteSortBy = sortSelect.value as NoteSortBy;
+					await this.plugin.saveSettingsWithoutRefresh();
+					this.render();
+				})();
+			});
 
 			// Toggle: Note content on Idea cards
 			const showContent = this.plugin.settings.showNoteContent;
@@ -2807,10 +2839,61 @@ export class SkylineView extends ItemView {
 			return;
 		}
 
-		this.renderCellContents(cellEl, row, cell, workspace, renderGen);
+		const maxNotes = this.plugin.settings.maxNotesPerCell;
+		const cellExpandKey = `${row.key}::${cell.column}`;
+		const isCellExpanded = this.expandedCells.has(cellExpandKey);
+		const shouldLimit = maxNotes > 0 && !isCellExpanded && cell.totalCount > maxNotes;
+
+		if (shouldLimit) {
+			const { visibleCell, hiddenCount } = limitCellForDisplay(
+				cell,
+				maxNotes,
+				this.plugin.settings.noteSortBy
+			);
+			this.renderCellContents(cellEl, row, visibleCell, workspace, renderGen);
+			if (hiddenCount > 0) {
+				const moreBtn = cellEl.createEl("button", {
+					cls: "skyline-cell-expand-btn",
+					text: `Show ${hiddenCount} more`,
+					attr: {
+						type: "button",
+						"aria-label": `Show ${hiddenCount} more notes in ${row.name} (${cell.column})`,
+					},
+				});
+				moreBtn.addEventListener("click", (e) => {
+					e.stopPropagation();
+					this.expandedCells.add(cellExpandKey);
+					this.render();
+				});
+			}
+		} else {
+			this.renderCellContents(cellEl, row, cell, workspace, renderGen);
+			if (maxNotes > 0 && isCellExpanded && cell.totalCount > maxNotes) {
+				const lessBtn = cellEl.createEl("button", {
+					cls: "skyline-cell-expand-btn",
+					text: "Show less",
+					attr: {
+						type: "button",
+						"aria-label": `Show fewer notes in ${row.name} (${cell.column})`,
+					},
+				});
+				lessBtn.addEventListener("click", (e) => {
+					e.stopPropagation();
+					this.expandedCells.delete(cellExpandKey);
+					this.render();
+				});
+			}
+		}
 
 		if (!cell.isNeedsAttentionColumn) {
-			this.renderInlineAddControl(cellEl, inlineKey, row.project, "", cell.column);
+			this.renderInlineAddControl(
+				cellEl,
+				inlineKey,
+				row.project,
+				"",
+				cell.column,
+				`Add note in ${row.name} (${cell.column})`
+			);
 		}
 	}
 
@@ -3038,7 +3121,8 @@ export class SkylineView extends ItemView {
 		inlineKey: string,
 		project: SkylineProject | null,
 		groupPath: string,
-		status: string
+		status: string,
+		ariaLabel: string
 	): void {
 		if (this.activeInlineAddKey === inlineKey) {
 			this.renderInlineAddForm(cellEl, project, groupPath, status);
@@ -3047,6 +3131,7 @@ export class SkylineView extends ItemView {
 
 		const addTrigger = cellEl.createEl("button", {
 			cls: "skyline-inline-add-trigger",
+			attr: { "aria-label": ariaLabel },
 		});
 		const icon = addTrigger.createSpan({ cls: "skyline-btn-icon" });
 		setIcon(icon, "plus");

@@ -388,6 +388,7 @@ export function parseIdeaNote(entry: RawNoteEntry, settings: ParseSettings): Sky
 		customProperties: extractCustomProperties(fm),
 		linkedTaskCount: 0,
 		linkedTaskDoneCount: 0,
+		ctime: entry.ctime ?? 0,
 		mtime: entry.mtime ?? 0,
 	};
 }

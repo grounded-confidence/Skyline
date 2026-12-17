@@ -230,6 +230,7 @@ export class VaultService {
 				inlineTags,
 				subtasksTotal,
 				subtasksDone,
+				ctime: file.stat?.ctime ?? 0,
 				mtime: file.stat?.mtime ?? 0,
 			});
 		}

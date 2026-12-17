@@ -11,6 +11,7 @@ import {
 	GroupTreeNode,
 	IdeasBoardModel,
 	NEEDS_ATTENTION_COLUMN,
+	NoteSortBy,
 	PrioritiesModel,
 	Priority,
 	RawNoteEntry,
@@ -47,13 +48,58 @@ function compareDueAscending(a: string | null, b: string | null): number {
 	return 0;
 }
 
-/** Idea ordering: priority, then due date ascending, then title. */
-export function compareIdeas(a: SkylineIdea, b: SkylineIdea): number {
-	const prioDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
-	if (prioDiff !== 0) return prioDiff;
-	const dueDiff = compareDueAscending(a.due, b.due);
-	if (dueDiff !== 0) return dueDiff;
-	return COLLATOR.compare(a.title, b.title);
+export const NOTE_SORT_OPTIONS: ReadonlyArray<{ value: NoteSortBy; label: string }> = [
+	{ value: "priority", label: "Priority" },
+	{ value: "date-added-desc", label: "Date added (newest)" },
+	{ value: "date-added-asc", label: "Date added (oldest)" },
+	{ value: "date-modified-desc", label: "Recently updated" },
+	{ value: "due-asc", label: "Due date" },
+	{ value: "name-asc", label: "Name (A to Z)" },
+	{ value: "name-desc", label: "Name (Z to A)" },
+];
+
+/** Compares two notes according to the chosen sort order. */
+export function compareIdeas(
+	a: SkylineIdea,
+	b: SkylineIdea,
+	sortBy: NoteSortBy = "priority"
+): number {
+	switch (sortBy) {
+		case "date-added-desc": {
+			const diff = b.ctime - a.ctime;
+			if (diff !== 0) return diff;
+			return COLLATOR.compare(a.title, b.title);
+		}
+		case "date-added-asc": {
+			const diff = a.ctime - b.ctime;
+			if (diff !== 0) return diff;
+			return COLLATOR.compare(a.title, b.title);
+		}
+		case "date-modified-desc": {
+			const diff = b.mtime - a.mtime;
+			if (diff !== 0) return diff;
+			return COLLATOR.compare(a.title, b.title);
+		}
+		case "due-asc": {
+			const dueDiff = compareDueAscending(a.due, b.due);
+			if (dueDiff !== 0) return dueDiff;
+			const prioDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+			if (prioDiff !== 0) return prioDiff;
+			return COLLATOR.compare(a.title, b.title);
+		}
+		case "name-asc":
+			return COLLATOR.compare(a.title, b.title);
+		case "name-desc":
+			return COLLATOR.compare(b.title, a.title);
+		case "priority":
+		default: {
+			const prioDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+			if (prioDiff !== 0) return prioDiff;
+			const dueDiff = compareDueAscending(a.due, b.due);
+			if (dueDiff !== 0) return dueDiff;
+			return COLLATOR.compare(a.title, b.title);
+		}
+	}
 }
 
 /**
@@ -120,13 +166,13 @@ interface MutableGroupNode {
 	childrenMap: Map<string, MutableGroupNode>;
 }
 
-function finalizeGroupNode(node: MutableGroupNode): GroupTreeNode {
+function finalizeGroupNode(node: MutableGroupNode, sortBy: NoteSortBy): GroupTreeNode {
 	const children = Array.from(node.childrenMap.values())
 		.sort((a, b) => COLLATOR.compare(a.name, b.name))
-		.map(finalizeGroupNode)
+		.map((child) => finalizeGroupNode(child, sortBy))
 		.filter((child) => child.subtreeCount > 0);
 
-	const sortedDirect = [...node.directItems].sort(compareIdeas);
+	const sortedDirect = [...node.directItems].sort((a, b) => compareIdeas(a, b, sortBy));
 	const childrenTotal = children.reduce((sum, child) => sum + child.subtreeCount, 0);
 
 	return {
@@ -150,7 +196,8 @@ export function buildCellGroupTree(
 	projectFolderName: string | null,
 	column: string,
 	isNeedsAttentionColumn: boolean,
-	items: SkylineIdea[]
+	items: SkylineIdea[],
+	sortBy: NoteSortBy = "priority"
 ): BoardCell {
 	const rootMap = new Map<string, MutableGroupNode>();
 	const ungrouped: SkylineIdea[] = [];
@@ -187,7 +234,7 @@ export function buildCellGroupTree(
 
 	const groups = Array.from(rootMap.values())
 		.sort((a, b) => COLLATOR.compare(a.name, b.name))
-		.map(finalizeGroupNode)
+		.map((group) => finalizeGroupNode(group, sortBy))
 		.filter((g) => g.subtreeCount > 0);
 
 	return {
@@ -197,8 +244,59 @@ export function buildCellGroupTree(
 		column,
 		isNeedsAttentionColumn,
 		groups,
-		ungroupedItems: ungrouped.sort(compareIdeas),
+		ungroupedItems: ungrouped.sort((a, b) => compareIdeas(a, b, sortBy)),
 		totalCount: items.length,
+	};
+}
+
+function collectGroupIdeas(nodes: GroupTreeNode[], out: SkylineIdea[]): void {
+	for (const node of nodes) {
+		for (const item of node.directItems) {
+			out.push(item);
+		}
+		collectGroupIdeas(node.children, out);
+	}
+}
+
+/**
+ * Returns a display copy of `cell` capped to the top `maxNotes` items according to `sortBy`,
+ * while preserving the true `totalCount` and reporting how many notes were hidden.
+ */
+export function limitCellForDisplay(
+	cell: BoardCell,
+	maxNotes: number,
+	sortBy: NoteSortBy = "priority"
+): { visibleCell: BoardCell; hiddenCount: number } {
+	if (maxNotes <= 0 || cell.totalCount <= maxNotes) {
+		return { visibleCell: cell, hiddenCount: 0 };
+	}
+
+	const allItems: SkylineIdea[] = [];
+	collectGroupIdeas(cell.groups, allItems);
+	for (const item of cell.ungroupedItems) {
+		allItems.push(item);
+	}
+
+	const topItems = allItems
+		.sort((a, b) => compareIdeas(a, b, sortBy))
+		.slice(0, maxNotes);
+
+	const rebuilt = buildCellGroupTree(
+		cell.rowKey,
+		cell.projectId,
+		cell.projectFolderName,
+		cell.column,
+		cell.isNeedsAttentionColumn,
+		topItems,
+		sortBy
+	);
+
+	return {
+		visibleCell: {
+			...rebuilt,
+			totalCount: cell.totalCount,
+		},
+		hiddenCount: Math.max(0, cell.totalCount - topItems.length),
 	};
 }
 
@@ -251,7 +349,8 @@ function buildRow(
 				project?.folderName ?? null,
 				column,
 				isAttention,
-				cellItems
+				cellItems,
+				settings.noteSortBy
 			)
 		);
 	}
@@ -557,7 +656,7 @@ function buildPriorities(
 						nowUtcMs
 					).visible;
 				})
-	).sort(compareIdeas);
+	).sort((a, b) => compareIdeas(a, b, settings.noteSortBy));
 
 	const byTask = (a: ResolvedTask, b: ResolvedTask): number =>
 		comparePriorityTasks(a.task, b.task);

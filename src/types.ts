@@ -29,6 +29,14 @@ export type TaskStatus = "todo" | "in-progress" | "done";
 export type TaskBucket = "due-soon" | "next" | "later";
 export type ActiveViewMode = "priorities" | "ideas" | "calendar";
 export type CalendarSubView = "day" | "week" | "month" | "year";
+export type NoteSortBy =
+	| "priority"
+	| "date-added-desc"
+	| "date-added-asc"
+	| "date-modified-desc"
+	| "due-asc"
+	| "name-asc"
+	| "name-desc";
 export type EntityType = "project" | "idea" | "task" | "timebox";
 export type TimeboxMode = "idea" | "event" | "projects" | "play";
 export type WeekdayKey = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
@@ -126,6 +134,10 @@ export interface SkylineSettings {
 	showArchivedProjects: boolean;
 	/** Whether cards display rendered Markdown note content. */
 	showNoteContent: boolean;
+	/** Maximum number of notes shown per project column on the board. Zero shows all. */
+	maxNotesPerCell: number;
+	/** Ordering used to rank notes on the board and decide which top notes appear first. */
+	noteSortBy: NoteSortBy;
 	/** Material-inspired Skyline theme preset (Obsidian auto, 2 light, 2 dark). */
 	themePreset: SkylineThemePreset;
 	/** Optional custom hex colour overrides applied on top of the active theme preset. */
@@ -158,6 +170,8 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
 	defaultPriority: "medium",
 	showArchivedProjects: false,
 	showNoteContent: false,
+	maxNotesPerCell: 5,
+	noteSortBy: "priority",
 	themePreset: "auto",
 	customThemeColours: { ...DEFAULT_CUSTOM_THEME_COLOURS },
 	collapsedRows: [],
@@ -181,6 +195,8 @@ export interface RawNoteEntry {
 	inlineTags?: string[];
 	subtasksTotal: number;
 	subtasksDone: number;
+	/** Creation timestamp in epoch milliseconds (from vault file stat). */
+	ctime?: number;
 	/** Last modified timestamp in epoch milliseconds (from vault file stat). */
 	mtime?: number;
 }
@@ -227,6 +243,8 @@ export interface SkylineIdea {
 	customProperties: CustomProperty[];
 	linkedTaskCount: number;
 	linkedTaskDoneCount: number;
+	/** Creation timestamp in epoch milliseconds. */
+	ctime: number;
 	/** Last modified timestamp in epoch milliseconds. */
 	mtime: number;
 }
