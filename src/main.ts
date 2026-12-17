@@ -10,7 +10,11 @@ import { normaliseProjectColumnOverrides } from "./projectColumns";
 import { normaliseProjectSchedules } from "./projectSchedule";
 import { SkylineSettingTab } from "./settingsTab";
 import { SkylineView, VIEW_TYPE_SKYLINE } from "./skylineView";
-import { normaliseCustomThemeColours, normaliseThemePreset } from "./themes";
+import {
+	normaliseCustomThemeColours,
+	normaliseThemePreset,
+	setActiveSkylineTheme,
+} from "./themes";
 import { TimeboxModal } from "./timeboxModal";
 import { isValidTimezone } from "./timezone";
 import { ActiveViewMode, DEFAULT_SETTINGS, NoteSortBy, SkylineSettings } from "./types";
@@ -429,14 +433,17 @@ export default class SkylinePlugin extends Plugin {
 		this.settings.collapsedGroups = Array.isArray(this.settings.collapsedGroups)
 			? [...this.settings.collapsedGroups]
 			: [];
+		setActiveSkylineTheme(this.settings);
 	}
 
 	async saveSettings(): Promise<void> {
+		setActiveSkylineTheme(this.settings);
 		await this.saveData(this.settings);
 		this.refreshAllViews();
 	}
 
 	async saveSettingsWithoutRefresh(): Promise<void> {
+		setActiveSkylineTheme(this.settings);
 		await this.saveData(this.settings);
 	}
 

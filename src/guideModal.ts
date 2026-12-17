@@ -1,6 +1,7 @@
 import { App, Component, MarkdownRenderer, Modal, Notice, Setting } from "obsidian";
 import vaultStructureGuide from "../docs/VAULT_STRUCTURE.md";
 import { extractMigrationAgentPrompt } from "./migrationGuide";
+import { applyActiveSkylineTheme } from "./themes";
 
 /** Displays the canonical repository guide from the text bundled into main.js. */
 export class VaultStructureGuideModal extends Modal {
@@ -11,6 +12,7 @@ export class VaultStructureGuideModal extends Modal {
 	}
 
 	async onOpen(): Promise<void> {
+		applyActiveSkylineTheme(this.modalEl);
 		this.setTitle("Vault structure and migration guide");
 		this.modalEl.addClass("skyline-guide-modal");
 		this.contentEl.empty();

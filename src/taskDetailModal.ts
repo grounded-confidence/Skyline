@@ -91,7 +91,7 @@ export class TaskDetailModal extends Modal {
 	onOpen(): void {
 		this.isClosed = false;
 		this.setTitle("Edit task");
-		this.modalEl.addClass("skyline-task-detail-modal");
+		this.modalEl.addClass("skyline-task-detail-modal", "skyline-themed-modal");
 		applySkylineTheme(this.modalEl, this.settings);
 
 		const { contentEl } = this;
@@ -539,6 +539,29 @@ export class TaskDetailModal extends Modal {
 			const openInNewTab = e.metaKey || e.ctrlKey;
 			this.close();
 			void this.vaultService.openItem(this.task.path, openInNewTab);
+		});
+
+		const deleteTaskBtn = leftActions.createEl("button", {
+			text: "Delete task",
+			cls: "mod-warning",
+			attr: { type: "button" },
+		});
+		deleteTaskBtn.addEventListener("click", () => {
+			if (this.isSaving) return;
+			this.isSaving = true;
+			deleteTaskBtn.disabled = true;
+			void (async () => {
+				try {
+					await this.vaultService.deleteTask(this.task);
+					this.close();
+					this.onSaved?.();
+				} catch (err) {
+					this.isSaving = false;
+					if (deleteTaskBtn.isConnected) deleteTaskBtn.disabled = false;
+					const msg = err instanceof Error ? err.message : String(err);
+					new Notice(msg);
+				}
+			})();
 		});
 
 		const rightActions = footer.createDiv({ cls: "skyline-tb-footer-right" });

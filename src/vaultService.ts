@@ -847,6 +847,13 @@ export class VaultService {
 		new Notice(`Deleted note "${idea.title}".`);
 	}
 
+	async deleteTask(task: SkylineTask): Promise<void> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(task.path);
+		if (!(abstractFile instanceof TFile)) return;
+		await this.app.fileManager.trashFile(abstractFile);
+		new Notice(`Deleted task "${task.title}".`);
+	}
+
 	async deleteIdeas(ideas: SkylineIdea[]): Promise<number> {
 		let deletedCount = 0;
 		for (const idea of ideas) {
@@ -1536,7 +1543,7 @@ export class VaultService {
 		await leaf.openFile(abstractFile);
 	}
 
-	/** Toggles a rendered checklist item by its source order in MetadataCache. */
+	/** Toggles a rendered checklist item by its source order in the Markdown body. */
 	async setChecklistItemStatus(
 		path: string,
 		itemIndex: number,
@@ -1544,14 +1551,11 @@ export class VaultService {
 	): Promise<boolean> {
 		const abstractFile = this.app.vault.getAbstractFileByPath(path);
 		if (!(abstractFile instanceof TFile)) return false;
-		const checklistItems = this.app.metadataCache
-			.getFileCache(abstractFile)
-			?.listItems?.filter((item) => item.task !== undefined);
-		const sourceLine = checklistItems?.[itemIndex]?.position.start.line;
-		if (sourceLine === undefined) return false;
 
 		let updated = false;
 		await this.app.vault.process(abstractFile, (raw) => {
+			const sourceLine = findChecklistLineNumbers(raw)[itemIndex];
+			if (sourceLine === undefined) return raw;
 			const next = setChecklistLineStatus(raw, sourceLine, checked);
 			if (next === null) return raw;
 			updated = true;
@@ -1561,14 +1565,14 @@ export class VaultService {
 	}
 
 	/**
-	 * Creates a linked task from a checklist item in `idea` and then marks that checklist item done.
+	 * Creates a linked task from a checklist item in a note and then marks that checklist item done.
 	 * Creating the task first ensures the note is not modified if task creation fails.
 	 */
 	async promoteChecklistItemToTask(
-		idea: SkylineIdea,
+		source: { path: string; id?: string | null; priority?: Priority },
 		itemIndex: number
 	): Promise<{ title: string; file: TFile }> {
-		const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
+		const abstractFile = this.app.vault.getAbstractFileByPath(source.path);
 		if (!(abstractFile instanceof TFile)) {
 			throw new Error("Could not find the source note.");
 		}
@@ -1587,8 +1591,8 @@ export class VaultService {
 			title,
 			status: "todo",
 			bucket: "later",
-			ideaId: idea.id,
-			priority: idea.priority || this.getSettings().defaultPriority,
+			ideaId: source.id ?? null,
+			priority: source.priority || this.getSettings().defaultPriority,
 		});
 
 		await this.app.vault.process(abstractFile, (latest) => {

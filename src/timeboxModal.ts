@@ -1,6 +1,6 @@
 import { App, FuzzySuggestModal, Modal, Notice, setIcon, Setting, TFile } from "obsidian";
 import { renderColourPickerControl } from "./colourPicker";
-import { applySkylineTheme } from "./themes";
+import { applyActiveSkylineTheme, applySkylineTheme } from "./themes";
 import {
 	ProjectHourRuleState,
 	ResolvedTask,
@@ -62,6 +62,7 @@ class AttachmentSuggestModal extends FuzzySuggestModal<AttachmentChoice> {
 		private readonly onSelect: (choice: AttachmentChoice) => void
 	) {
 		super(app);
+		applyActiveSkylineTheme(this.modalEl);
 		this.setPlaceholder("Search notes...");
 
 		const projectById = new Map(projects.map((p) => [p.id, p]));

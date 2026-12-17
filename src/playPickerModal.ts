@@ -1,4 +1,5 @@
 import { App, Modal, Notice, setIcon } from "obsidian";
+import { applyActiveSkylineTheme } from "./themes";
 import { buildPlayCandidates, PlayCandidate, PlayFilterMode } from "./timeboxEngine";
 import {
 	SkylineIdea,
@@ -29,6 +30,7 @@ export class PlayPickerModal extends Modal {
 	}
 
 	onOpen(): void {
+		applyActiveSkylineTheme(this.modalEl);
 		const { contentEl } = this;
 		contentEl.empty();
 		this.modalEl.addClass("skyline-play-modal");

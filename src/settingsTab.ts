@@ -10,6 +10,7 @@ import {
 	normaliseProjectColumnOverrides,
 } from "./projectColumns";
 import {
+	applyActiveSkylineTheme,
 	hasCustomThemeOverrides,
 	SKYLINE_THEME_PALETTES,
 } from "./themes";
@@ -39,6 +40,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 		containerEl.empty();
 		containerEl.addClass("skyline-settings-root");
+		applyActiveSkylineTheme(containerEl, false);
 
 		this.renderThemeSection(containerEl);
 		this.renderWorkspaceSection(containerEl);

@@ -11,14 +11,16 @@ export interface FocusRenderCallbacks {
 	onShowBoard: () => void;
 	onComplete: () => void;
 	onTogglePause: () => void;
+	onStop: () => void;
 	onExtend: () => void;
 	onChooseNext: () => void;
 	onOpenNote: (path: string) => void;
 	onOpenLink: (href: string, sourcePath: string, newLeaf: boolean) => void;
-	onCapture: () => void;
+	onAddNote: () => void;
 	loadNoteBody: (path: string) => Promise<string>;
 	saveNoteBody: (path: string, body: string) => Promise<void>;
 	onToggleChecklistItem: (path: string, itemIndex: number, checked: boolean) => Promise<boolean>;
+	onPromoteChecklistItem: (itemIndex: number) => Promise<{ title: string }>;
 }
 
 function formatElapsedCaption(session: SkylineFocusSession, nowUtcMs: number): string {
@@ -46,86 +48,45 @@ export function updateFocusCountdown(
 	}
 }
 
-export function renderFocusIdleState(params: {
+export function renderFocusEmptyState(params: {
 	container: HTMLElement;
-	suggestedTasks: ResolvedTask[];
-	totalActiveTasks: number;
-	onStartTask: (resolved: ResolvedTask) => void;
-	onPickTask: () => void;
 	onAddTask: () => void;
-	onCapture: () => void;
+	onOpenPriorities: () => void;
 }): void {
-	const {
-		container,
-		suggestedTasks,
-		totalActiveTasks,
-		onStartTask,
-		onPickTask,
-		onAddTask,
-		onCapture,
-	} = params;
+	const { container, onAddTask, onOpenPriorities } = params;
 
 	const surface = container.createDiv({ cls: "skyline-focus-surface is-idle" });
-	const main = surface.createEl("main", { cls: "skyline-focus-main" });
+	const main = surface.createEl("main", { cls: "skyline-focus-idle-main" });
 
-	const nowLabel = main.createDiv({ cls: "skyline-focus-now-label" });
+	const headerGroup = main.createDiv({ cls: "skyline-focus-idle-header" });
+	const nowLabel = headerGroup.createDiv({ cls: "skyline-focus-eyebrow" });
 	const targetIcon = nowLabel.createSpan({ cls: "skyline-btn-icon" });
 	setIcon(targetIcon, "target");
 	nowLabel.createSpan({ text: "Focus" });
 
-	main.createEl("h1", {
-		text: totalActiveTasks > 0 ? "Choose one task to focus on" : "No active tasks yet",
+	headerGroup.createEl("h1", {
+		text: "No active tasks yet",
 		cls: "skyline-focus-task-title",
 	});
+	headerGroup.createEl("p", {
+		text: "Add a task or visit Priorities to organise what to work on next.",
+		cls: "skyline-focus-idle-subtitle",
+	});
 
-	if (suggestedTasks.length > 0) {
-		const list = main.createDiv({ cls: "skyline-focus-idle-list" });
-		for (const resolved of suggestedTasks) {
-			const rowBtn = list.createEl("button", {
-				cls: "skyline-focus-idle-item",
-				attr: { type: "button" },
-			});
-			const playIcon = rowBtn.createSpan({ cls: "skyline-btn-icon skyline-focus-idle-play" });
-			setIcon(playIcon, "play");
-
-			const textWrap = rowBtn.createDiv({ cls: "skyline-focus-idle-text" });
-			textWrap.createSpan({ text: resolved.task.title, cls: "skyline-focus-idle-title" });
-			const meta = [resolved.project?.title, resolved.idea?.title].filter(
-				(value): value is string => Boolean(value)
-			);
-			if (meta.length > 0) {
-				textWrap.createSpan({ text: meta.join(" / "), cls: "skyline-focus-idle-meta" });
-			}
-
-			rowBtn.addEventListener("click", () => onStartTask(resolved));
-		}
-	}
-
-	const actions = main.createDiv({ cls: "skyline-focus-primary-actions" });
-	if (totalActiveTasks > 0) {
-		const pickBtn = actions.createEl("button", {
-			text: "Browse all tasks",
-			cls: "mod-cta skyline-focus-action",
-			attr: { type: "button" },
-		});
-		pickBtn.addEventListener("click", onPickTask);
-	} else {
-		const addBtn = actions.createEl("button", {
-			text: "Add task",
-			cls: "mod-cta skyline-focus-action",
-			attr: { type: "button" },
-		});
-		addBtn.addEventListener("click", onAddTask);
-	}
-
-	const captureBtn = actions.createEl("button", {
-		cls: "skyline-btn-ghost skyline-focus-action",
+	const actions = main.createDiv({ cls: "skyline-focus-idle-actions" });
+	const addBtn = actions.createEl("button", {
+		text: "Add task",
+		cls: "mod-cta skyline-focus-action",
 		attr: { type: "button" },
 	});
-	const captureIcon = captureBtn.createSpan({ cls: "skyline-btn-icon" });
-	setIcon(captureIcon, "inbox");
-	captureBtn.createSpan({ text: "Capture thought" });
-	captureBtn.addEventListener("click", onCapture);
+	addBtn.addEventListener("click", onAddTask);
+
+	const prioBtn = actions.createEl("button", {
+		text: "Open Priorities",
+		cls: "skyline-btn-subtle skyline-focus-action",
+		attr: { type: "button" },
+	});
+	prioBtn.addEventListener("click", onOpenPriorities);
 }
 
 export function renderFocusSession(params: {
@@ -151,21 +112,13 @@ export function renderFocusSession(params: {
 	const { task, idea, project } = resolved;
 
 	const surface = container.createDiv({ cls: "skyline-focus-surface" });
-	const header = surface.createEl("header", { cls: "skyline-focus-header" });
-	const nowLabel = header.createDiv({ cls: "skyline-focus-now-label" });
-	const targetIcon = nowLabel.createSpan({ cls: "skyline-btn-icon" });
-	setIcon(targetIcon, "target");
-	nowLabel.createSpan({ text: "Now" });
-
-	const showBoardBtn = header.createEl("button", {
-		text: "Show board",
-		cls: "skyline-btn-ghost skyline-focus-show-board",
-		attr: { type: "button", "aria-label": "Leave Focus and show the board" },
-	});
-	showBoardBtn.addEventListener("click", callbacks.onShowBoard);
-
 	const layout = surface.createDiv({ cls: "skyline-focus-layout" });
 	const main = layout.createEl("main", { cls: "skyline-focus-main" });
+	const nowBadge = main.createDiv({ cls: "skyline-focus-eyebrow" });
+	const targetIcon = nowBadge.createSpan({ cls: "skyline-btn-icon" });
+	setIcon(targetIcon, "target");
+	nowBadge.createSpan({ text: session.paused ? "Paused" : "Focusing now" });
+
 	const context = [
 		project?.title,
 		idea?.title,
@@ -176,7 +129,8 @@ export function renderFocusSession(params: {
 	main.createEl("h1", { text: task.title, cls: "skyline-focus-task-title" });
 
 	const nowMs = Date.now();
-	const timerEl = main.createDiv({
+	const timerCard = main.createDiv({ cls: "skyline-focus-timer-card" });
+	const timerEl = timerCard.createDiv({
 		text: formatFocusTimer(session, nowMs),
 		cls: `skyline-focus-timer ${session.paused ? "is-paused" : ""}`,
 		attr: { role: "timer", "aria-label": "Focus session timer", "aria-live": "off" },
@@ -185,7 +139,7 @@ export function renderFocusSession(params: {
 		"is-finished",
 		getFocusRemainingMs(session, nowMs) === 0 && !session.paused
 	);
-	main.createDiv({
+	timerCard.createDiv({
 		text: formatElapsedCaption(session, nowMs),
 		cls: "skyline-focus-elapsed",
 	});
@@ -206,11 +160,28 @@ export function renderFocusSession(params: {
 	});
 
 	const pauseBtn = primaryActions.createEl("button", {
-		text: session.paused ? "Resume" : "Pause",
 		cls: "skyline-btn-subtle skyline-focus-action",
 		attr: { type: "button" },
 	});
+	const pauseIcon = pauseBtn.createSpan({ cls: "skyline-btn-icon" });
+	setIcon(pauseIcon, session.paused ? "play" : "pause");
+	pauseBtn.createSpan({ text: session.paused ? "Resume" : "Pause" });
 	pauseBtn.addEventListener("click", callbacks.onTogglePause);
+
+	const stopBtn = primaryActions.createEl("button", {
+		cls: "skyline-btn-subtle skyline-focus-action skyline-focus-stop-btn",
+		attr: {
+			type: "button",
+			title: "Stop Focus session and return to Priorities",
+		},
+	});
+	const stopIcon = stopBtn.createSpan({ cls: "skyline-btn-icon" });
+	setIcon(stopIcon, "square");
+	stopBtn.createSpan({ text: "Stop" });
+	stopBtn.addEventListener("click", () => {
+		stopBtn.disabled = true;
+		callbacks.onStop();
+	});
 
 	if (session.endAtMs !== null || session.pausedRemainingMs !== null) {
 		const extendBtn = primaryActions.createEl("button", {
@@ -229,14 +200,14 @@ export function renderFocusSession(params: {
 	chooseNextBtn.addEventListener("click", callbacks.onChooseNext);
 
 	const secondaryActions = main.createDiv({ cls: "skyline-focus-secondary-actions" });
-	const captureBtn = secondaryActions.createEl("button", {
+	const addNoteBtn = secondaryActions.createEl("button", {
 		cls: "skyline-btn-ghost",
 		attr: { type: "button" },
 	});
-	const captureIcon = captureBtn.createSpan({ cls: "skyline-btn-icon" });
-	setIcon(captureIcon, "inbox");
-	captureBtn.createSpan({ text: "Capture thought" });
-	captureBtn.addEventListener("click", callbacks.onCapture);
+	const addNoteIcon = addNoteBtn.createSpan({ cls: "skyline-btn-icon" });
+	setIcon(addNoteIcon, "file-plus");
+	addNoteBtn.createSpan({ text: "Add note" });
+	addNoteBtn.addEventListener("click", callbacks.onAddNote);
 
 	// Embedded working note pane (beside Focus controls on wide screens, below on narrow screens)
 	const workingNotePath = idea?.path ?? task.path;
@@ -359,11 +330,65 @@ export function renderFocusSession(params: {
 				if (!checkbox.getAttribute("aria-label")) {
 					checkbox.setAttribute("aria-label", `Toggle checklist item ${index + 1}`);
 				}
+				const li = checkbox.parentElement;
+				if (li && !checkbox.checked) {
+					const promoteBtn = createEl("button", {
+						cls: "clickable-icon skyline-checklist-promote-btn",
+						attr: {
+							type: "button",
+							"aria-label": "Mark done in note and add as task",
+							title: "Mark done in note and add as task",
+						},
+					});
+					promoteBtn.dataset.skylineChecklistIndex = String(index);
+					setIcon(promoteBtn, "list-plus");
+					const nestedList = Array.from(li.children).find(
+						(child) => child.tagName === "UL" || child.tagName === "OL"
+					);
+					if (nestedList) {
+						li.insertBefore(promoteBtn, nestedList);
+					} else {
+						li.appendChild(promoteBtn);
+					}
+				}
 			});
 
 		preview.addEventListener("click", (e: MouseEvent) => {
 			const target = e.target as HTMLElement | null;
 			if (!target) return;
+
+			const promoteBtn = target.closest<HTMLButtonElement>(
+				"button.skyline-checklist-promote-btn"
+			);
+			if (promoteBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				const itemIndex = Number(promoteBtn.dataset.skylineChecklistIndex);
+				if (!Number.isInteger(itemIndex) || itemIndex < 0 || promoteBtn.disabled) return;
+				const li = promoteBtn.closest("li.task-list-item");
+				const checkbox = li?.querySelector<HTMLInputElement>(
+					':scope > input[type="checkbox"]'
+				);
+				promoteBtn.disabled = true;
+				if (checkbox) checkbox.disabled = true;
+				void (async () => {
+					try {
+						const { title } = await callbacks.onPromoteChecklistItem(itemIndex);
+						if (checkbox) checkbox.checked = true;
+						if (li) li.classList.add("is-checked");
+						promoteBtn.remove();
+						currentBody = await callbacks.loadNoteBody(workingNotePath);
+						syncNextStep(currentBody);
+						new Notice(`Added task "${title}" and marked done in note.`);
+					} catch (err) {
+						const msg = err instanceof Error ? err.message : String(err);
+						new Notice(`Could not create task: ${msg}`);
+						if (promoteBtn.isConnected) promoteBtn.disabled = false;
+						if (checkbox && checkbox.isConnected) checkbox.disabled = false;
+					}
+				})();
+				return;
+			}
 
 			const checkbox = target.closest<HTMLInputElement>(
 				'.task-list-item > input[type="checkbox"]'

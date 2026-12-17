@@ -109,6 +109,12 @@ const MANAGED_THEME_VARS = [
 	"--interactive-hover",
 	"--interactive-accent",
 	"--interactive-accent-hover",
+	"--color-accent",
+	"--color-accent-1",
+	"--color-accent-2",
+	"--modal-background",
+	"--modal-border-color",
+	"--prompt-border-color",
 	"--text-normal",
 	"--text-muted",
 	"--text-faint",
@@ -168,6 +174,9 @@ export function resolveThemeVariables(
 		vars["--background-primary-alt"] = palette.surfaceContainer;
 		vars["--background-secondary"] = palette.surfaceContainer;
 		vars["--background-secondary-alt"] = palette.surfaceHigh;
+		vars["--modal-background"] = palette.surface;
+		vars["--modal-border-color"] = palette.border;
+		vars["--prompt-border-color"] = palette.border;
 		vars["--skyline-surface-high"] = palette.surfaceHigh;
 		vars["--background-modifier-border"] = palette.border;
 		vars["--background-modifier-border-hover"] = palette.border;
@@ -180,6 +189,9 @@ export function resolveThemeVariables(
 		vars["--interactive-hover"] = palette.surfaceHigh;
 		vars["--interactive-accent"] = palette.accent;
 		vars["--interactive-accent-hover"] = palette.accent;
+		vars["--color-accent"] = palette.accent;
+		vars["--color-accent-1"] = palette.accent;
+		vars["--color-accent-2"] = palette.accent;
 		vars["--text-normal"] = palette.text;
 		vars["--text-muted"] = palette.textMuted;
 		vars["--text-faint"] = palette.textFaint;
@@ -194,7 +206,10 @@ export function resolveThemeVariables(
 	const cText = normaliseHexColour(custom.text);
 	const cBorder = normaliseHexColour(custom.border);
 
-	if (cSurface) vars["--background-primary"] = cSurface;
+	if (cSurface) {
+		vars["--background-primary"] = cSurface;
+		vars["--modal-background"] = cSurface;
+	}
 	if (cContainer) {
 		vars["--background-secondary"] = cContainer;
 		vars["--background-primary-alt"] = cContainer;
@@ -207,11 +222,16 @@ export function resolveThemeVariables(
 	if (cBorder) {
 		vars["--background-modifier-border"] = cBorder;
 		vars["--background-modifier-border-hover"] = cBorder;
+		vars["--modal-border-color"] = cBorder;
+		vars["--prompt-border-color"] = cBorder;
 	}
 	if (cText) vars["--text-normal"] = cText;
 	if (cAccent) {
 		vars["--interactive-accent"] = cAccent;
 		vars["--interactive-accent-hover"] = cAccent;
+		vars["--color-accent"] = cAccent;
+		vars["--color-accent-1"] = cAccent;
+		vars["--color-accent-2"] = cAccent;
 		vars["--text-on-accent"] = getContrastingTextHex(cAccent);
 		const rgb = hexToRgbString(cAccent);
 		if (rgb) {
@@ -241,4 +261,27 @@ export function applySkylineTheme(
 	for (const [key, val] of Object.entries(vars)) {
 		el.style.setProperty(key, val);
 	}
+}
+
+let activeThemeSettings: Pick<SkylineSettings, "themePreset" | "customThemeColours"> = {
+	themePreset: "auto",
+	customThemeColours: { ...DEFAULT_CUSTOM_THEME_COLOURS },
+};
+
+/** Stores the active Skyline theme so detached modals, prompts, and menus inherit it. */
+export function setActiveSkylineTheme(
+	settings: Pick<SkylineSettings, "themePreset" | "customThemeColours">
+): void {
+	activeThemeSettings = {
+		themePreset: normaliseThemePreset(settings.themePreset),
+		customThemeColours: normaliseCustomThemeColours(settings.customThemeColours),
+	};
+}
+
+/** Applies the active Skyline theme and optional modal class to any detached Obsidian overlay. */
+export function applyActiveSkylineTheme(el: HTMLElement, isModal = true): void {
+	if (isModal) {
+		el.addClass("skyline-themed-modal");
+	}
+	applySkylineTheme(el, activeThemeSettings);
 }

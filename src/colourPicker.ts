@@ -4,6 +4,7 @@ import {
 	normaliseHexColour,
 	SKYLINE_COLOUR_OPTIONS,
 } from "./colours";
+import { applyActiveSkylineTheme } from "./themes";
 import { SkylineColour } from "./types";
 
 /**
@@ -86,6 +87,7 @@ export class CustomColourModal extends Modal {
 	}
 
 	onOpen(): void {
+		applyActiveSkylineTheme(this.modalEl);
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.addClass("skyline-modal");

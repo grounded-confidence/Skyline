@@ -2,6 +2,7 @@ import { App, DropdownComponent, Modal, Notice, Setting } from "obsidian";
 import { renderColourPickerControl } from "./colourPicker";
 import { normalizeTags } from "./parser";
 import { getProjectWorkflowColumns } from "./projectColumns";
+import { applyActiveSkylineTheme } from "./themes";
 import {
 	Priority,
 	ProjectStatus,
@@ -82,6 +83,7 @@ export class QuickAddIdeaModal extends Modal {
 	}
 
 	onOpen(): void {
+		applyActiveSkylineTheme(this.modalEl);
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.addClass("skyline-modal");
@@ -336,6 +338,7 @@ export class QuickAddTaskModal extends Modal {
 	}
 
 	onOpen(): void {
+		applyActiveSkylineTheme(this.modalEl);
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.addClass("skyline-modal");
@@ -514,6 +517,7 @@ export class ProjectModal extends Modal {
 	}
 
 	onOpen(): void {
+		applyActiveSkylineTheme(this.modalEl);
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.addClass("skyline-modal");
@@ -641,6 +645,7 @@ export class DeleteProjectModal extends Modal {
 	}
 
 	onOpen(): void {
+		applyActiveSkylineTheme(this.modalEl);
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.addClass("skyline-modal");
@@ -697,6 +702,7 @@ export class TextPromptModal extends Modal {
 	}
 
 	onOpen(): void {
+		applyActiveSkylineTheme(this.modalEl);
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.addClass("skyline-modal");
@@ -781,6 +787,7 @@ export class MoveIdeaModal extends Modal {
 	}
 
 	onOpen(): void {
+		applyActiveSkylineTheme(this.modalEl);
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.addClass("skyline-modal");
@@ -924,6 +931,7 @@ export class BulkMoveNotesModal extends Modal {
 	}
 
 	onOpen(): void {
+		applyActiveSkylineTheme(this.modalEl);
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.addClass("skyline-modal");

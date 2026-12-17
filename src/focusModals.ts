@@ -1,5 +1,6 @@
 import { App, FuzzySuggestModal, Modal, Notice, Setting } from "obsidian";
 import { getProjectWorkflowColumns } from "./projectColumns";
+import { applyActiveSkylineTheme } from "./themes";
 import { ResolvedTask, SkylineSettings } from "./types";
 import { VaultService } from "./vaultService";
 
@@ -19,6 +20,7 @@ export class CaptureThoughtModal extends Modal {
 	}
 
 	onOpen(): void {
+		applyActiveSkylineTheme(this.modalEl);
 		this.contentEl.addClass("skyline-modal", "skyline-capture-modal");
 		new Setting(this.contentEl)
 			.setName("Capture thought")
@@ -110,6 +112,7 @@ export class FocusTaskPickerModal extends FuzzySuggestModal<ResolvedTask> {
 		super(app);
 		this.setPlaceholder("Choose one task for this Focus session");
 		this.modalEl.addClass("skyline-modal");
+		applyActiveSkylineTheme(this.modalEl);
 	}
 
 	getItems(): ResolvedTask[] {
@@ -140,6 +143,7 @@ export class SwitchFocusModal extends Modal {
 	}
 
 	onOpen(): void {
+		applyActiveSkylineTheme(this.modalEl);
 		this.contentEl.addClass("skyline-modal");
 		new Setting(this.contentEl).setName(`Focus on "${this.nextTaskTitle}"?`).setHeading();
 		const current = this.currentTaskTitles.join(", ");
