@@ -119,6 +119,16 @@ const MANAGED_THEME_VARS = [
 	"--text-muted",
 	"--text-faint",
 	"--text-on-accent",
+	"--icon-color",
+	"--icon-color-hover",
+	"--icon-color-focused",
+	"--h1-color",
+	"--h2-color",
+	"--h3-color",
+	"--h4-color",
+	"--h5-color",
+	"--h6-color",
+	"--checkbox-border-color",
 	"--skyline-surface-high",
 	"--skyline-accent-rgb",
 ];
@@ -196,6 +206,16 @@ export function resolveThemeVariables(
 		vars["--text-muted"] = palette.textMuted;
 		vars["--text-faint"] = palette.textFaint;
 		vars["--text-on-accent"] = getContrastingTextHex(palette.accent);
+		vars["--icon-color"] = palette.textMuted;
+		vars["--icon-color-hover"] = palette.text;
+		vars["--icon-color-focused"] = palette.accent;
+		vars["--h1-color"] = palette.text;
+		vars["--h2-color"] = palette.text;
+		vars["--h3-color"] = palette.text;
+		vars["--h4-color"] = palette.text;
+		vars["--h5-color"] = palette.text;
+		vars["--h6-color"] = palette.text;
+		vars["--checkbox-border-color"] = palette.textMuted;
 		const rgb = hexToRgbString(palette.accent);
 		if (rgb) vars["--skyline-accent-rgb"] = rgb;
 	}
@@ -225,7 +245,16 @@ export function resolveThemeVariables(
 		vars["--modal-border-color"] = cBorder;
 		vars["--prompt-border-color"] = cBorder;
 	}
-	if (cText) vars["--text-normal"] = cText;
+	if (cText) {
+		vars["--text-normal"] = cText;
+		vars["--icon-color-hover"] = cText;
+		vars["--h1-color"] = cText;
+		vars["--h2-color"] = cText;
+		vars["--h3-color"] = cText;
+		vars["--h4-color"] = cText;
+		vars["--h5-color"] = cText;
+		vars["--h6-color"] = cText;
+	}
 	if (cAccent) {
 		vars["--interactive-accent"] = cAccent;
 		vars["--interactive-accent-hover"] = cAccent;
@@ -257,6 +286,18 @@ export function applySkylineTheme(
 	);
 
 	el.setAttribute("data-skyline-theme", preset);
+	const palette = SKYLINE_THEME_PALETTES.find((p) => p.id === preset) ?? null;
+	const customSurface = normaliseHexColour(custom.surface);
+	const effectiveMode = customSurface
+		? getContrastingTextHex(customSurface) === "#111318"
+			? "light"
+			: "dark"
+		: palette?.mode ?? null;
+	if (effectiveMode) {
+		el.setAttribute("data-skyline-mode", effectiveMode);
+	} else {
+		el.removeAttribute("data-skyline-mode");
+	}
 	const vars = resolveThemeVariables(preset, custom);
 	for (const [key, val] of Object.entries(vars)) {
 		el.style.setProperty(key, val);
