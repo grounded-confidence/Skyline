@@ -1,6 +1,10 @@
 import { App, Notice, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
 import { FolderSnapshot } from "./boardBuilder";
-import { setChecklistLineStatus } from "./checklist";
+import {
+	extractChecklistLineText,
+	findChecklistLineNumbers,
+	setChecklistLineStatus,
+} from "./checklist";
 import { generateEntityId } from "./id";
 import { normalizeFolderPath, replaceNoteBody, stripFrontmatter } from "./parser";
 import { getProjectWorkflowColumns } from "./projectColumns";
@@ -1542,6 +1546,46 @@ export class VaultService {
 			return next;
 		});
 		return updated;
+	}
+
+	/**
+	 * Creates a linked task from a checklist item in `idea` and then marks that checklist item done.
+	 * Creating the task first ensures the note is not modified if task creation fails.
+	 */
+	async promoteChecklistItemToTask(
+		idea: SkylineIdea,
+		itemIndex: number
+	): Promise<{ title: string; file: TFile }> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
+		if (!(abstractFile instanceof TFile)) {
+			throw new Error("Could not find the source note.");
+		}
+
+		const raw = await this.app.vault.read(abstractFile);
+		const lineNumber = findChecklistLineNumbers(raw)[itemIndex];
+		if (lineNumber === undefined) {
+			throw new Error("Could not find this checklist item in the note.");
+		}
+		const title = extractChecklistLineText(raw, lineNumber);
+		if (!title) {
+			throw new Error("Checklist item has no text to turn into a task.");
+		}
+
+		const file = await this.createTask({
+			title,
+			status: "todo",
+			bucket: "later",
+			ideaId: idea.id,
+			priority: idea.priority || this.getSettings().defaultPriority,
+		});
+
+		await this.app.vault.process(abstractFile, (latest) => {
+			const latestLine = findChecklistLineNumbers(latest)[itemIndex];
+			if (latestLine === undefined) return latest;
+			return setChecklistLineStatus(latest, latestLine, true) ?? latest;
+		});
+
+		return { title, file };
 	}
 
 	async readNoteBody(path: string): Promise<string> {

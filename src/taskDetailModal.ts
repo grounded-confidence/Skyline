@@ -397,11 +397,42 @@ export class TaskDetailModal extends Modal {
 				if (!checkbox.getAttribute("aria-label")) {
 					checkbox.setAttribute("aria-label", `Toggle checklist item ${index + 1}`);
 				}
+				const li = checkbox.parentElement;
+				if (li && !checkbox.checked) {
+					const promoteBtn = createEl("button", {
+						cls: "clickable-icon skyline-checklist-promote-btn",
+						attr: {
+							type: "button",
+							"aria-label": "Mark done in note and add as task",
+							title: "Mark done in note and add as task",
+						},
+					});
+					promoteBtn.dataset.skylineChecklistIndex = String(index);
+					setIcon(promoteBtn, "list-plus");
+					const nestedList = Array.from(li.children).find(
+						(child) => child.tagName === "UL" || child.tagName === "OL"
+					);
+					if (nestedList) {
+						li.insertBefore(promoteBtn, nestedList);
+					} else {
+						li.appendChild(promoteBtn);
+					}
+				}
 			});
 
 		previewEl.addEventListener("click", (e: MouseEvent) => {
 			const target = e.target as HTMLElement | null;
 			if (!target) return;
+
+			const promoteBtn = target.closest<HTMLButtonElement>(
+				"button.skyline-checklist-promote-btn"
+			);
+			if (promoteBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				void this.promoteAttachedChecklistItem(idea, promoteBtn);
+				return;
+			}
 
 			const checkbox = target.closest<HTMLInputElement>(
 				'.task-list-item > input[type="checkbox"]'
@@ -454,6 +485,36 @@ export class TaskDetailModal extends Modal {
 			new Notice(`Could not update checklist item: ${msg}`);
 		} finally {
 			if (checkbox.isConnected) checkbox.disabled = false;
+		}
+	}
+
+	private async promoteAttachedChecklistItem(
+		idea: SkylineIdea,
+		button: HTMLButtonElement
+	): Promise<void> {
+		if (this.linkedNoteDirty) {
+			new Notice("Save your edits to the attached note before promoting checklist items.");
+			return;
+		}
+		const itemIndex = Number(button.dataset.skylineChecklistIndex);
+		if (!Number.isInteger(itemIndex) || itemIndex < 0 || button.disabled) return;
+		const li = button.closest("li.task-list-item");
+		const checkbox = li?.querySelector<HTMLInputElement>(':scope > input[type="checkbox"]');
+		button.disabled = true;
+		if (checkbox) checkbox.disabled = true;
+		try {
+			const { title } = await this.vaultService.promoteChecklistItemToTask(idea, itemIndex);
+			if (checkbox) checkbox.checked = true;
+			if (li) li.classList.add("is-checked");
+			button.remove();
+			this.linkedNoteBody = await this.vaultService.readNoteBody(idea.path);
+			this.onSaved?.();
+			new Notice(`Added task "${title}" and marked done in note.`);
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err);
+			new Notice(`Could not create task: ${msg}`);
+			if (button.isConnected) button.disabled = false;
+			if (checkbox && checkbox.isConnected) checkbox.disabled = false;
 		}
 	}
 

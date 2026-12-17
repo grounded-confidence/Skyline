@@ -40,6 +40,7 @@ import {
 	DeleteProjectModal,
 	MoveIdeaModal,
 	ProjectModal,
+	QuickAddIdeaDefaults,
 	QuickAddIdeaModal,
 	QuickAddTaskModal,
 	TextPromptModal,
@@ -97,8 +98,6 @@ export class SkylineView extends ItemView {
 	private focusedRowKey: string | null = null;
 	/** On mobile Ideas view, a project list leads into Focus by default */
 	private mobileSurface: MobileSurface = "projects";
-	/** Cell/group target currently showing an inline quick-add input */
-	private activeInlineAddKey: string | null = null;
 	/** Collapsed Priorities task buckets (Due Soon and Next start expanded; Later and Done start collapsed) */
 	private collapsedTaskBuckets = new Set<TaskBucket | "done">(["later", "done"]);
 	/** Per-card content preview overrides when global `showNoteContent` is off */
@@ -795,6 +794,10 @@ export class SkylineView extends ItemView {
 		const left = toolbar.createDiv({ cls: "skyline-toolbar-left" });
 
 		const model = workspace.ideasBoard;
+		const focusedProjectId =
+			this.focusedRowKey !== null
+				? model.rows.find((r) => r.key === this.focusedRowKey)?.projectId
+				: undefined;
 
 		if (this.activeView === "ideas" && this.focusedRowKey !== null) {
 			const focusedRow = model.rows.find((r) => r.key === this.focusedRowKey);
@@ -838,6 +841,7 @@ export class SkylineView extends ItemView {
 					void this.openProjectHubNote(focusedRow.project!, e.ctrlKey || e.metaKey);
 				});
 			}
+			this.renderNewMenuButton(left, workspace, focusedProjectId);
 		} else {
 			left.createSpan({ text: "Skyline", cls: "skyline-toolbar-title" });
 			const countVal =
@@ -857,6 +861,7 @@ export class SkylineView extends ItemView {
 				cls: "skyline-count-pill",
 				attr: { title: countTitle },
 			});
+			this.renderNewMenuButton(left, workspace, focusedProjectId);
 
 			if (this.activeView === "ideas") {
 				if (Platform.isMobile) {
@@ -1044,13 +1049,14 @@ export class SkylineView extends ItemView {
 				})();
 			});
 		}
+	}
 
-		const focusedProjectId =
-			this.focusedRowKey !== null
-				? model.rows.find((r) => r.key === this.focusedRowKey)?.projectId
-				: undefined;
-
-		const newMenuBtn = right.createEl("button", {
+	private renderNewMenuButton(
+		parent: HTMLElement,
+		workspace: SkylineWorkspaceModel,
+		focusedProjectId: string | null | undefined
+	): void {
+		const newMenuBtn = parent.createEl("button", {
 			cls: "mod-cta skyline-btn-primary skyline-new-menu-btn",
 			attr: {
 				type: "button",
@@ -1534,26 +1540,6 @@ export class SkylineView extends ItemView {
 			this.taskFilterIdeaId = null;
 		}
 
-		const addTaskBtn = header.createEl("button", {
-			cls: "clickable-icon skyline-icon-btn",
-			attr: {
-				"aria-label": filterIdea ? `New task for ${filterIdea.title}` : "New task",
-				title: filterIdea ? `New task for ${filterIdea.title}` : "New task",
-			},
-		});
-		setIcon(addTaskBtn, "plus");
-		addTaskBtn.addEventListener("click", () => {
-			new QuickAddTaskModal(
-				this.app,
-				this.plugin.vaultService,
-				this.plugin.settings,
-				workspace.ideas,
-				workspace.projects,
-				filterIdea ? { ideaId: filterIdea.id } : {},
-				() => this.render()
-			).open();
-		});
-
 		if (filterIdea) {
 			const filterBar = pane.createDiv({ cls: "skyline-tasks-filter-bar" });
 			const filterLabel = filterBar.createDiv({ cls: "skyline-tasks-filter-label" });
@@ -1583,30 +1569,22 @@ export class SkylineView extends ItemView {
 
 			const listEl = pane.createDiv({ cls: "skyline-tasks-list" });
 			if (linkedTasks.length === 0) {
-				const empty = listEl.createDiv({ cls: "skyline-tasks-empty" });
-				empty.createEl("p", {
+				listEl.createDiv({
 					text: `No tasks linked to "${filterIdea.title}" yet.`,
-				});
-				const btn = empty.createEl("button", {
-					text: "Add task",
-					cls: "skyline-btn-subtle",
-				});
-				btn.addEventListener("click", () => {
-					new QuickAddTaskModal(
-						this.app,
-						this.plugin.vaultService,
-						this.plugin.settings,
-						workspace.ideas,
-						workspace.projects,
-						{ ideaId: filterIdea.id },
-						() => this.render()
-					).open();
+					cls: "skyline-task-bucket-empty-hint",
 				});
 			} else {
 				activeLinked.forEach((resolved, idx) => {
 					this.renderTaskCard(listEl, resolved, idx + 1, workspace, todayIso);
 				});
 			}
+
+			this.renderAddTaskTrigger(
+				listEl,
+				`Add task for ${filterIdea.title}`,
+				workspace,
+				{ ideaId: filterIdea.id }
+			);
 
 			if (doneLinked.length > 0) {
 				const doneHeader = pane.createDiv({ cls: "skyline-tasks-section-header" });
@@ -1636,7 +1614,6 @@ export class SkylineView extends ItemView {
 			title: "Due Soon",
 			tasks: prio.dueSoonTasks,
 			emptyText: "Drag a task here or add one to Due Soon.",
-			showAddCta: false,
 			workspace,
 			todayIso,
 		});
@@ -1646,7 +1623,6 @@ export class SkylineView extends ItemView {
 			title: "Next",
 			tasks: prio.nextTasks,
 			emptyText: "Drag a task here or add one to Next.",
-			showAddCta: false,
 			workspace,
 			todayIso,
 		});
@@ -1659,7 +1635,6 @@ export class SkylineView extends ItemView {
 				totalVisibleTasks > 0
 					? "No tasks in Later."
 					: "No tasks yet. New tasks start in Later so you can organise them.",
-			showAddCta: totalVisibleTasks === 0,
 			workspace,
 			todayIso,
 		});
@@ -1669,7 +1644,6 @@ export class SkylineView extends ItemView {
 			title: "Done",
 			tasks: prio.doneTasks,
 			emptyText: "No completed tasks yet.",
-			showAddCta: false,
 			workspace,
 			todayIso,
 		});
@@ -1682,7 +1656,6 @@ export class SkylineView extends ItemView {
 			title: string;
 			tasks: ResolvedTask[];
 			emptyText: string;
-			showAddCta: boolean;
 			workspace: SkylineWorkspaceModel;
 			todayIso: string;
 		}
@@ -1753,64 +1726,58 @@ export class SkylineView extends ItemView {
 			this.render();
 		});
 
-		if (!isDoneBucket) {
-			const targetBucket = options.bucket as TaskBucket;
-			const bucketAddBtn = header.createEl("button", {
-				cls: "clickable-icon skyline-task-bucket-add-btn",
-				attr: {
-					type: "button",
-					"aria-label": `Add task to ${options.title}`,
-					title: `Add task to ${options.title}`,
-				},
-			});
-			setIcon(bucketAddBtn, "plus");
-			bucketAddBtn.addEventListener("click", () => {
-				new QuickAddTaskModal(
-					this.app,
-					this.plugin.vaultService,
-					this.plugin.settings,
-					options.workspace.ideas,
-					options.workspace.projects,
-					{ bucket: targetBucket },
-					() => this.render()
-				).open();
-			});
-		}
-
 		if (isCollapsed) return;
 
 		const listEl = section.createDiv({ cls: "skyline-tasks-list" });
 		if (options.tasks.length === 0) {
-			if (options.showAddCta && !isDoneBucket) {
-				const targetBucket = options.bucket as TaskBucket;
-				const empty = listEl.createDiv({ cls: "skyline-tasks-empty" });
-				empty.createEl("p", { text: options.emptyText });
-				const btn = empty.createEl("button", {
-					text: "Add task",
-					cls: "skyline-btn-subtle",
-				});
-				btn.addEventListener("click", () => {
-					new QuickAddTaskModal(
-						this.app,
-						this.plugin.vaultService,
-						this.plugin.settings,
-						options.workspace.ideas,
-						options.workspace.projects,
-						{ bucket: targetBucket },
-						() => this.render()
-					).open();
-				});
-			} else {
-				listEl.createDiv({
-					text: options.emptyText,
-					cls: "skyline-task-bucket-empty-hint",
-				});
-			}
-			return;
+			listEl.createDiv({
+				text: options.emptyText,
+				cls: "skyline-task-bucket-empty-hint",
+			});
+		} else {
+			options.tasks.forEach((resolved, idx) => {
+				this.renderTaskCard(listEl, resolved, idx + 1, options.workspace, options.todayIso);
+			});
 		}
 
-		options.tasks.forEach((resolved, idx) => {
-			this.renderTaskCard(listEl, resolved, idx + 1, options.workspace, options.todayIso);
+		if (!isDoneBucket) {
+			const targetBucket = options.bucket as TaskBucket;
+			this.renderAddTaskTrigger(
+				listEl,
+				`Add task to ${options.title}`,
+				options.workspace,
+				{ bucket: targetBucket }
+			);
+		}
+	}
+
+	private renderAddTaskTrigger(
+		parent: HTMLElement,
+		ariaLabel: string,
+		workspace: SkylineWorkspaceModel,
+		prefill: { bucket?: TaskBucket; ideaId?: string }
+	): void {
+		const addBtn = parent.createEl("button", {
+			cls: "skyline-inline-add-trigger",
+			attr: {
+				type: "button",
+				"aria-label": ariaLabel,
+			},
+		});
+		const icon = addBtn.createSpan({ cls: "skyline-btn-icon" });
+		setIcon(icon, "plus");
+		addBtn.createSpan({ text: "Add task" });
+		addBtn.addEventListener("click", (e) => {
+			e.stopPropagation();
+			new QuickAddTaskModal(
+				this.app,
+				this.plugin.vaultService,
+				this.plugin.settings,
+				workspace.ideas,
+				workspace.projects,
+				prefill,
+				() => this.render()
+			).open();
 		});
 	}
 
@@ -2817,25 +2784,25 @@ export class SkylineView extends ItemView {
 			});
 		}
 
-		const inlineKey = `${row.key}::${cell.column}::`;
-
 		if (cell.totalCount === 0 && !cell.isNeedsAttentionColumn) {
-			if (this.activeInlineAddKey === inlineKey) {
-				this.renderInlineAddForm(cellEl, row.project, "", cell.column);
-			} else {
-				const emptyAdd = cellEl.createEl("button", {
-					cls: "skyline-matrix-empty-add",
-					attr: { "aria-label": `Add note in ${row.name} (${cell.column})` },
+			const emptyAdd = cellEl.createEl("button", {
+				cls: "skyline-matrix-empty-add",
+				attr: {
+					type: "button",
+					"aria-label": `Add note in ${row.name} (${cell.column})`,
+				},
+			});
+			const plusIcon = emptyAdd.createSpan({ cls: "skyline-btn-icon" });
+			setIcon(plusIcon, "plus");
+			emptyAdd.createSpan({ text: "Add note" });
+			emptyAdd.addEventListener("click", (e) => {
+				e.stopPropagation();
+				this.openNewNoteModal(workspace, {
+					projectId: row.project?.id ?? null,
+					groupPath: "",
+					status: cell.column,
 				});
-				const plusIcon = emptyAdd.createSpan({ cls: "skyline-btn-icon" });
-				setIcon(plusIcon, "plus");
-				emptyAdd.createSpan({ text: "Add note" });
-				emptyAdd.addEventListener("click", (e) => {
-					e.stopPropagation();
-					this.activeInlineAddKey = inlineKey;
-					this.render();
-				});
-			}
+			});
 			return;
 		}
 
@@ -2886,13 +2853,15 @@ export class SkylineView extends ItemView {
 		}
 
 		if (!cell.isNeedsAttentionColumn) {
-			this.renderInlineAddControl(
+			this.renderAddNoteTrigger(
 				cellEl,
-				inlineKey,
-				row.project,
-				"",
-				cell.column,
-				`Add note in ${row.name} (${cell.column})`
+				`Add note in ${row.name} (${cell.column})`,
+				workspace,
+				{
+					projectId: row.project?.id ?? null,
+					groupPath: "",
+					status: cell.column,
+				}
 			);
 		}
 	}
@@ -3045,7 +3014,6 @@ export class SkylineView extends ItemView {
 
 		const groupActions = headerEl.createDiv({ cls: "skyline-group-actions" });
 		if (!cell.isNeedsAttentionColumn && row.project !== null) {
-			const inlineKey = `${row.key}::${cell.column}::${node.fullPath}`;
 			const addBtn = groupActions.createEl("button", {
 				cls: "clickable-icon skyline-group-btn",
 				attr: {
@@ -3056,12 +3024,11 @@ export class SkylineView extends ItemView {
 			setIcon(addBtn, "plus");
 			addBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
-				this.activeInlineAddKey = inlineKey;
-				if (isCollapsed) {
-					void this.toggleGroupCollapse(collapseKey);
-				} else {
-					this.render();
-				}
+				this.openNewNoteModal(workspace, {
+					projectId: row.project?.id ?? null,
+					groupPath: node.fullPath,
+					status: cell.column,
+				});
 			});
 		}
 
@@ -3076,13 +3043,13 @@ export class SkylineView extends ItemView {
 			setIcon(menuBtn, "more-horizontal");
 			menuBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
-				this.openGroupContextMenu(e, row, cell.column, node);
+				this.openGroupContextMenu(e, row, cell.column, node, workspace);
 			});
 
 			headerEl.addEventListener("contextmenu", (e) => {
 				e.preventDefault();
 				e.stopPropagation();
-				this.openGroupContextMenu(e, row, cell.column, node);
+				this.openGroupContextMenu(e, row, cell.column, node, workspace);
 			});
 		}
 
@@ -3091,16 +3058,6 @@ export class SkylineView extends ItemView {
 
 			for (const idea of node.directItems) {
 				this.renderIdeaCard(contentEl, idea, workspace, renderGen);
-			}
-
-			const inlineKey = `${row.key}::${cell.column}::${node.fullPath}`;
-			if (this.activeInlineAddKey === inlineKey && !cell.isNeedsAttentionColumn) {
-				this.renderInlineAddForm(
-					contentEl,
-					row.project,
-					node.fullPath,
-					cell.column
-				);
 			}
 
 			for (const child of node.children) {
@@ -3116,103 +3073,41 @@ export class SkylineView extends ItemView {
 		}
 	}
 
-	private renderInlineAddControl(
-		cellEl: HTMLElement,
-		inlineKey: string,
-		project: SkylineProject | null,
-		groupPath: string,
-		status: string,
-		ariaLabel: string
+	private openNewNoteModal(
+		workspace: SkylineWorkspaceModel,
+		defaults: QuickAddIdeaDefaults = {}
 	): void {
-		if (this.activeInlineAddKey === inlineKey) {
-			this.renderInlineAddForm(cellEl, project, groupPath, status);
-			return;
-		}
+		new QuickAddIdeaModal(
+			this.app,
+			this.plugin.vaultService,
+			this.plugin.settings,
+			workspace.activeProjects,
+			workspace.projectGroups,
+			defaults,
+			() => this.render()
+		).open();
+	}
 
-		const addTrigger = cellEl.createEl("button", {
+	private renderAddNoteTrigger(
+		parent: HTMLElement,
+		ariaLabel: string,
+		workspace: SkylineWorkspaceModel,
+		defaults: QuickAddIdeaDefaults
+	): void {
+		const addTrigger = parent.createEl("button", {
 			cls: "skyline-inline-add-trigger",
-			attr: { "aria-label": ariaLabel },
+			attr: {
+				type: "button",
+				"aria-label": ariaLabel,
+			},
 		});
 		const icon = addTrigger.createSpan({ cls: "skyline-btn-icon" });
 		setIcon(icon, "plus");
 		addTrigger.createSpan({ text: "Add note" });
 		addTrigger.addEventListener("click", (e) => {
 			e.stopPropagation();
-			this.activeInlineAddKey = inlineKey;
-			this.render();
+			this.openNewNoteModal(workspace, defaults);
 		});
-	}
-
-	private renderInlineAddForm(
-		parent: HTMLElement,
-		project: SkylineProject | null,
-		groupPath: string,
-		status: string
-	): void {
-		const box = parent.createDiv({ cls: "skyline-inline-add-form" });
-		const input = box.createEl("input", {
-			type: "text",
-			placeholder: groupPath ? `New note in ${groupPath}...` : "Note title...",
-			cls: "skyline-inline-add-input",
-		});
-
-		const actions = box.createDiv({ cls: "skyline-inline-add-actions" });
-		const saveBtn = actions.createEl("button", {
-			text: "Add",
-			cls: "mod-cta skyline-inline-save-btn",
-		});
-		const cancelBtn = actions.createEl("button", {
-			text: "Cancel",
-			cls: "skyline-inline-cancel-btn",
-		});
-
-		let submitting = false;
-		const submitInline = async (): Promise<void> => {
-			const val = input.value.trim();
-			if (!val || submitting) return;
-			submitting = true;
-			try {
-				await this.plugin.vaultService.createIdea({
-					title: val,
-					project,
-					groupPath,
-					status,
-					priority: this.plugin.settings.defaultPriority,
-				});
-				input.value = "";
-				submitting = false;
-				this.activeInlineAddKey = null;
-				this.render();
-			} catch (err) {
-				submitting = false;
-				const msg = err instanceof Error ? err.message : String(err);
-				new Notice(msg);
-			}
-		};
-
-		input.addEventListener("keydown", (e: KeyboardEvent) => {
-			if (e.key === "Enter") {
-				e.preventDefault();
-				void submitInline();
-			} else if (e.key === "Escape") {
-				e.preventDefault();
-				this.activeInlineAddKey = null;
-				this.render();
-			}
-		});
-
-		saveBtn.addEventListener("click", (e) => {
-			e.stopPropagation();
-			void submitInline();
-		});
-
-		cancelBtn.addEventListener("click", (e) => {
-			e.stopPropagation();
-			this.activeInlineAddKey = null;
-			this.render();
-		});
-
-		window.setTimeout(() => input.focus(), 10);
 	}
 
 	private renderIdeaCard(
@@ -3574,6 +3469,15 @@ export class SkylineView extends ItemView {
 			});
 			contentPreviewEl.addEventListener("click", (e: MouseEvent) => {
 				const target = e.target as HTMLElement | null;
+				const promoteBtn = target?.closest<HTMLButtonElement>(
+					"button.skyline-checklist-promote-btn"
+				);
+				if (promoteBtn) {
+					e.preventDefault();
+					e.stopPropagation();
+					void this.promoteCardChecklistItem(idea, promoteBtn);
+					return;
+				}
 				const checkbox = target?.closest('.task-list-item > input[type="checkbox"]');
 				if (checkbox && checkbox.instanceOf(HTMLInputElement)) {
 					e.preventDefault();
@@ -3642,7 +3546,55 @@ export class SkylineView extends ItemView {
 				if (!checkbox.getAttribute("aria-label")) {
 					checkbox.setAttribute("aria-label", `Toggle checklist item ${index + 1}`);
 				}
+				const li = checkbox.parentElement;
+				if (li && !checkbox.checked) {
+					const promoteBtn = createEl("button", {
+						cls: "clickable-icon skyline-checklist-promote-btn",
+						attr: {
+							type: "button",
+							"aria-label": "Mark done in note and add as task",
+							title: "Mark done in note and add as task",
+						},
+					});
+					promoteBtn.dataset.skylineChecklistIndex = String(index);
+					setIcon(promoteBtn, "list-plus");
+					const nestedList = Array.from(li.children).find(
+						(child) => child.tagName === "UL" || child.tagName === "OL"
+					);
+					if (nestedList) {
+						li.insertBefore(promoteBtn, nestedList);
+					} else {
+						li.appendChild(promoteBtn);
+					}
+				}
 			});
+	}
+
+	private async promoteCardChecklistItem(
+		idea: SkylineIdea,
+		button: HTMLButtonElement
+	): Promise<void> {
+		const itemIndex = Number(button.dataset.skylineChecklistIndex);
+		if (!Number.isInteger(itemIndex) || itemIndex < 0 || button.disabled) return;
+		const li = button.closest("li.task-list-item");
+		const checkbox = li?.querySelector<HTMLInputElement>(':scope > input[type="checkbox"]');
+		button.disabled = true;
+		if (checkbox) checkbox.disabled = true;
+		try {
+			const { title } = await this.plugin.vaultService.promoteChecklistItemToTask(
+				idea,
+				itemIndex
+			);
+			if (checkbox) checkbox.checked = true;
+			if (li) li.classList.add("is-checked");
+			button.remove();
+			new Notice(`Added task "${title}" and marked done in note.`);
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err);
+			new Notice(`Could not create task: ${msg}`);
+			if (button.isConnected) button.disabled = false;
+			if (checkbox && checkbox.isConnected) checkbox.disabled = false;
+		}
 	}
 
 	private async toggleCardChecklistItem(
@@ -4281,7 +4233,8 @@ export class SkylineView extends ItemView {
 		event: MouseEvent,
 		row: BoardRow,
 		column: string,
-		node: GroupTreeNode
+		node: GroupTreeNode,
+		workspace: SkylineWorkspaceModel
 	): void {
 		const project = row.project;
 		if (!project) return;
@@ -4292,8 +4245,11 @@ export class SkylineView extends ItemView {
 				mi.setTitle("Add note in group")
 					.setIcon("plus")
 					.onClick(() => {
-						this.activeInlineAddKey = `${row.key}::${column}::${node.fullPath}`;
-						this.render();
+						this.openNewNoteModal(workspace, {
+							projectId: project.id,
+							groupPath: node.fullPath,
+							status: column,
+						});
 					});
 			});
 		}

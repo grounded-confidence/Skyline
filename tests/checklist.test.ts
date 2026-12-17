@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { setChecklistLineStatus } from "../src/checklist";
+import {
+	extractChecklistLineText,
+	findChecklistLineNumbers,
+	setChecklistLineStatus,
+} from "../src/checklist";
 
 describe("Checklist note updates", () => {
 	it("toggles only the requested checklist item and preserves CRLF line endings", () => {
@@ -29,5 +33,36 @@ describe("Checklist note updates", () => {
 		expect(setChecklistLineStatus(source, 2, true)).toBeNull();
 		expect(setChecklistLineStatus(source, 8, true)).toBeNull();
 		expect(setChecklistLineStatus(source, -1, true)).toBeNull();
+	});
+
+	it("finds checklist lines outside frontmatter and fenced code blocks", () => {
+		const source = [
+			"---",
+			"title: Trip",
+			"- [ ] Ignored in frontmatter",
+			"---",
+			"- [ ] First item",
+			"```md",
+			"- [ ] Ignored in code fence",
+			"```",
+			"  - [x] Second item",
+			"1. [ ] Third item",
+		].join("\n");
+
+		expect(findChecklistLineNumbers(source)).toEqual([4, 8, 9]);
+	});
+
+	it("extracts clean plain-text task titles from checklist lines", () => {
+		const source = [
+			"- [ ] **Pack** [[Luggage Guide|luggage]] (Max 20kg)",
+			"- [ ] Setup [eSIM](https://example.com) and `roaming`",
+			"- [ ]   ",
+			"Regular bullet",
+		].join("\n");
+
+		expect(extractChecklistLineText(source, 0)).toBe("Pack luggage (Max 20kg)");
+		expect(extractChecklistLineText(source, 1)).toBe("Setup eSIM and roaming");
+		expect(extractChecklistLineText(source, 2)).toBeNull();
+		expect(extractChecklistLineText(source, 3)).toBeNull();
 	});
 });
