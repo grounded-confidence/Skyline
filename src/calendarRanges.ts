@@ -80,6 +80,71 @@ const PRIORITY_RANK: Record<Priority, number> = {
 	"": 3,
 };
 
+export interface CalendarTaskEntry {
+	resolved: ResolvedTask;
+	kind: "start" | "due";
+}
+
+function sortCalendarTasks(entries: CalendarTaskEntry[]): void {
+	entries.sort((a, b) => {
+		const aDone = a.resolved.task.status === "done" ? 1 : 0;
+		const bDone = b.resolved.task.status === "done" ? 1 : 0;
+		if (aDone !== bDone) return aDone - bDone;
+
+		if (a.kind !== b.kind) return a.kind === "due" ? -1 : 1;
+
+		const pDiff =
+			PRIORITY_RANK[a.resolved.task.priority] - PRIORITY_RANK[b.resolved.task.priority];
+		if (pDiff !== 0) return pDiff;
+
+		return a.resolved.task.title.localeCompare(b.resolved.task.title, undefined, {
+			numeric: true,
+			sensitivity: "base",
+		});
+	});
+}
+
+/**
+ * Groups resolved tasks onto Calendar dates for both their `start` date (shown in the task's
+ * colour) and their `due` date (shown in red). When a task starts and is due on the same day,
+ * it is listed once as `"due"`.
+ */
+export function groupTasksForCalendar(
+	tasks: ResolvedTask[],
+	visibleDates?: readonly string[]
+): Map<string, CalendarTaskEntry[]> {
+	const allowedDates = visibleDates ? new Set(visibleDates) : null;
+	const grouped = new Map<string, CalendarTaskEntry[]>();
+
+	const addEntry = (dateIso: string, entry: CalendarTaskEntry): void => {
+		if (!dateIso || !ISO_DATE_PATTERN.test(dateIso)) return;
+		if (allowedDates && !allowedDates.has(dateIso)) return;
+		const list = grouped.get(dateIso);
+		if (list) list.push(entry);
+		else grouped.set(dateIso, [entry]);
+	};
+
+	for (const resolved of tasks) {
+		const start = resolved.task.start?.trim() ?? "";
+		const due = resolved.task.due?.trim() ?? "";
+		const hasStart = Boolean(start && ISO_DATE_PATTERN.test(start));
+		const hasDue = Boolean(due && ISO_DATE_PATTERN.test(due));
+
+		if (hasDue) {
+			addEntry(due, { resolved, kind: "due" });
+		}
+		if (hasStart && (!hasDue || start !== due)) {
+			addEntry(start, { resolved, kind: "start" });
+		}
+	}
+
+	for (const list of grouped.values()) {
+		sortCalendarTasks(list);
+	}
+
+	return grouped;
+}
+
 /**
  * Groups resolved tasks with valid ISO due dates (`YYYY-MM-DD`) by date,
  * optionally restricted to `visibleDates`. Within each date, active tasks

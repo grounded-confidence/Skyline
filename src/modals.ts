@@ -315,6 +315,7 @@ export class QuickAddTaskModal extends Modal {
 	private selectedBucket: TaskBucket;
 	private selectedPriority: Priority;
 	private selectedColour: SkylineColour;
+	private startDate = "";
 	private dueDate = "";
 
 	constructor(
@@ -431,6 +432,16 @@ export class QuickAddTaskModal extends Modal {
 			this.selectedColour = val;
 		});
 
+		new Setting(contentEl)
+			.setName("Start date")
+			.setDesc("Shown on Calendar in the task colour. Appears in Priorities starting this day.")
+			.addText((text) => {
+				text.inputEl.type = "date";
+				text.onChange((val) => {
+					this.startDate = val;
+				});
+			});
+
 		new Setting(contentEl).setName("Due date").addText((text) => {
 			text.inputEl.type = "date";
 			text.onChange((val) => {
@@ -461,6 +472,7 @@ export class QuickAddTaskModal extends Modal {
 				ideaId: this.selectedIdeaId,
 				priority: this.selectedPriority,
 				colour: this.selectedColour,
+				start: this.startDate,
 				due: this.dueDate,
 			});
 			this.close();

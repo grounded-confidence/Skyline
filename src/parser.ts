@@ -422,6 +422,7 @@ export function parseTaskNote(entry: RawNoteEntry, settings: ParseSettings): Sky
 		ideaId: optionalId(fm["idea_id"]),
 		priority: normalizePriority(fm["priority"]),
 		colour: normaliseSkylineColour(fm["colour"] ?? fm["color"]),
+		start: normalizeDateValue(fm["start"]),
 		due: normalizeDateValue(fm["due"]),
 		completed: normalizeDateValue(fm["completed"]),
 		customProperties: extractCustomProperties(fm),

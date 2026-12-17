@@ -46,6 +46,14 @@ export default class SkylinePlugin extends Plugin {
 		});
 
 		this.addCommand({
+			id: "open-focus",
+			name: "Open Focus",
+			callback: () => {
+				void this.activateBoardView("focus");
+			},
+		});
+
+		this.addCommand({
 			id: "open-priorities",
 			name: "Open Priorities",
 			callback: () => {
@@ -334,11 +342,12 @@ export default class SkylinePlugin extends Plugin {
 		);
 
 		if (
+			this.settings.defaultView !== "focus" &&
 			this.settings.defaultView !== "priorities" &&
 			this.settings.defaultView !== "ideas" &&
 			this.settings.defaultView !== "calendar"
 		) {
-			this.settings.defaultView = "priorities";
+			this.settings.defaultView = DEFAULT_SETTINGS.defaultView;
 		}
 
 		if (

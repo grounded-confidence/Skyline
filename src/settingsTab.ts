@@ -181,6 +181,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 			.setDesc("View opened by default when launching Skyline.")
 			.addDropdown((dropdown) =>
 				dropdown
+					.addOption("focus", "Focus view")
 					.addOption("priorities", "Priorities view")
 					.addOption("ideas", "Notes view")
 					.addOption("calendar", "Calendar view")

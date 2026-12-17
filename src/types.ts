@@ -27,7 +27,7 @@ export const DEFAULT_CUSTOM_THEME_COLOURS: SkylineCustomThemeColours = {
 };
 export type TaskStatus = "todo" | "in-progress" | "done";
 export type TaskBucket = "due-soon" | "next" | "later";
-export type ActiveViewMode = "priorities" | "ideas" | "calendar";
+export type ActiveViewMode = "focus" | "priorities" | "ideas" | "calendar";
 export type CalendarSubView = "day" | "week" | "month" | "year";
 export type NoteSortBy =
 	| "priority"
@@ -89,6 +89,10 @@ export interface SkylineFocusSession {
 	paused: boolean;
 	/** Remaining time captured when pausing a timed session. */
 	pausedRemainingMs: number | null;
+	/** Accumulated active focus time in ms prior to the current running segment. */
+	elapsedMs?: number;
+	/** UTC timestamp when the current running segment started. */
+	resumedAtMs?: number;
 }
 
 export interface SkylineSettings {
@@ -155,7 +159,7 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
 	defaultTimezone: "",
 	calendarSubView: "week",
 	hasCompletedSetup: false,
-	defaultView: "priorities",
+	defaultView: "focus",
 	columns: ["Inbox", "Draft", "Organised", "Archive"],
 	completeColumn: "Archive",
 	projectColumnOverrides: {},
@@ -259,6 +263,7 @@ export interface SkylineTask {
 	ideaId: string | null;
 	priority: Priority;
 	colour: SkylineColour;
+	start: string | null;
 	due: string | null;
 	completed: string | null;
 	customProperties: CustomProperty[];

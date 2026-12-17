@@ -137,6 +137,22 @@ export function addDaysIso(iso: string, days: number): string {
 	return `${y}-${m}-${d}`;
 }
 
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Returns true when a task should appear in Priorities on `todayIso`.
+ * Completed tasks always appear in Done; active tasks with a future `start` date
+ * enter Priorities starting on their start day.
+ */
+export function isTaskVisibleInPriorities(task: SkylineTask, todayIso: string): boolean {
+	if (task.status === "done") return true;
+	const start = task.start?.trim() ?? "";
+	if (start && ISO_DATE_PATTERN.test(start) && start > todayIso) {
+		return false;
+	}
+	return true;
+}
+
 /**
  * Returns the user-chosen Priorities bucket for an active task (`due-soon`, `next`, or
  * `later`, defaulting to `later`), or `null` for completed tasks (which belong in `doneTasks`).
@@ -667,6 +683,7 @@ function buildPriorities(
 	const doneTasks: ResolvedTask[] = [];
 
 	for (const resolved of tasks) {
+		if (!isTaskVisibleInPriorities(resolved.task, todayIso)) continue;
 		const bucket = classifyTaskBucket(resolved.task);
 		if (bucket === "due-soon") dueSoonTasks.push(resolved);
 		else if (bucket === "next") nextTasks.push(resolved);
@@ -687,7 +704,7 @@ function buildPriorities(
 		doneTasks,
 		doneTodayCount: doneTasks.filter((t) => t.task.completed === todayIso).length,
 		totalDoneCount: doneTasks.length,
-		totalActiveTasks: tasks.length - doneTasks.length,
+		totalActiveTasks: dueSoonTasks.length + nextTasks.length + laterTasks.length,
 	};
 }
 
@@ -722,6 +739,7 @@ function matchesTaskSearch(resolved: ResolvedTask, query: string): boolean {
 		includesQuery(idea?.title, query) ||
 		includesQuery(project?.title, query) ||
 		includesQuery(task.priority, query) ||
+		includesQuery(task.start, query) ||
 		includesQuery(task.due, query) ||
 		includesQuery(task.status, query) ||
 		task.customProperties.some((p) => includesQuery(p.key, query) || includesQuery(p.value, query))

@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { buildWorkspaceModel, isTaskVisibleInPriorities } from "../src/boardBuilder";
 import {
 	getMonthCalendarDates,
 	getMonthStartIso,
 	getYearOverviewDates,
 	groupTasksByDueDate,
+	groupTasksForCalendar,
 	shiftCalendarAnchor,
 	shiftIsoMonth,
 	shiftIsoYear,
 } from "../src/calendarRanges";
 import { getIsoWeekday } from "../src/timezone";
-import { ResolvedTask, SkylineTask } from "../src/types";
+import { DEFAULT_SETTINGS, RawNoteEntry, ResolvedTask, SkylineTask } from "../src/types";
 
 describe("Calendar month and year ranges", () => {
 	it("navigates months and years while clamping to valid dates", () => {
@@ -52,7 +54,8 @@ describe("Calendar month and year ranges", () => {
 				bucket: overrides.bucket ?? "next",
 				ideaId: null,
 				priority: overrides.priority ?? "",
-				colour: "",
+				colour: overrides.colour ?? "",
+				start: overrides.start ?? null,
 				due: overrides.due ?? null,
 				completed: null,
 				customProperties: [],
@@ -79,5 +82,100 @@ describe("Calendar month and year ranges", () => {
 			"Done high",
 		]);
 		expect(grouped.has("2026-12-25")).toBe(false);
+	});
+
+	it("groups both task start dates and due dates for Calendar and deduplicates same-day entries", () => {
+		const makeTask = (overrides: Partial<SkylineTask>): ResolvedTask => ({
+			task: {
+				id: overrides.id ?? "task_1",
+				path: overrides.path ?? "Skyline/Tasks/task.md",
+				title: overrides.title ?? "Task",
+				status: overrides.status ?? "todo",
+				bucket: overrides.bucket ?? "next",
+				ideaId: null,
+				priority: overrides.priority ?? "",
+				colour: overrides.colour ?? "blue",
+				start: overrides.start ?? null,
+				due: overrides.due ?? null,
+				completed: null,
+				customProperties: [],
+			},
+			idea: null,
+			project: null,
+		});
+
+		const tasks: ResolvedTask[] = [
+			makeTask({ id: "t1", title: "Split dates", start: "2026-12-14", due: "2026-12-16" }),
+			makeTask({ id: "t2", title: "Same day", start: "2026-12-14", due: "2026-12-14" }),
+			makeTask({ id: "t3", title: "Start only", start: "2026-12-15", due: null }),
+		];
+
+		const grouped = groupTasksForCalendar(tasks, ["2026-12-14", "2026-12-15", "2026-12-16"]);
+		expect(grouped.get("2026-12-14")?.map((e) => `${e.kind}:${e.resolved.task.title}`)).toEqual([
+			"due:Same day",
+			"start:Split dates",
+		]);
+		expect(grouped.get("2026-12-15")?.map((e) => `${e.kind}:${e.resolved.task.title}`)).toEqual([
+			"start:Start only",
+		]);
+		expect(grouped.get("2026-12-16")?.map((e) => `${e.kind}:${e.resolved.task.title}`)).toEqual([
+			"due:Split dates",
+		]);
+	});
+
+	it("shows tasks in Priorities starting on their start date while keeping them on Calendar", () => {
+		const entries: RawNoteEntry[] = [
+			{
+				path: "Skyline/Tasks/Future task.md",
+				basename: "Future task",
+				frontmatter: {
+					type: "task",
+					status: "todo",
+					bucket: "next",
+					start: "2026-12-20",
+					due: "2026-12-25",
+				},
+				subtasksTotal: 0,
+				subtasksDone: 0,
+			},
+			{
+				path: "Skyline/Tasks/Started task.md",
+				basename: "Started task",
+				frontmatter: {
+					type: "task",
+					status: "todo",
+					bucket: "next",
+					start: "2026-12-17",
+				},
+				subtasksTotal: 0,
+				subtasksDone: 0,
+			},
+		];
+
+		const beforeStart = buildWorkspaceModel(
+			entries,
+			{ rootExists: true, projectNames: [], projectGroups: new Map() },
+			{ ...DEFAULT_SETTINGS },
+			{ todayIso: "2026-12-17" }
+		);
+		expect(beforeStart.tasks).toHaveLength(2);
+		expect(beforeStart.priorities.nextTasks.map((r) => r.task.title)).toEqual(["Started task"]);
+		expect(beforeStart.priorities.totalActiveTasks).toBe(1);
+
+		const onStartDay = buildWorkspaceModel(
+			entries,
+			{ rootExists: true, projectNames: [], projectGroups: new Map() },
+			{ ...DEFAULT_SETTINGS },
+			{ todayIso: "2026-12-20" }
+		);
+		expect(onStartDay.priorities.nextTasks.map((r) => r.task.title)).toEqual([
+			"Future task",
+			"Started task",
+		]);
+		expect(onStartDay.priorities.totalActiveTasks).toBe(2);
+
+		const futureTask = beforeStart.tasks.find((r) => r.task.title === "Future task")!.task;
+		expect(isTaskVisibleInPriorities(futureTask, "2026-12-19")).toBe(false);
+		expect(isTaskVisibleInPriorities(futureTask, "2026-12-20")).toBe(true);
 	});
 });

@@ -1,9 +1,10 @@
 import { setIcon } from "obsidian";
 import {
+	CalendarTaskEntry,
 	getMonthCalendarDates,
 	getMonthStartIso,
 	getYearOverviewDates,
-	groupTasksByDueDate,
+	groupTasksForCalendar,
 	shiftCalendarAnchor,
 } from "./calendarRanges";
 import { applySkylineColourStyle, skylineColourClass } from "./colours";
@@ -262,7 +263,7 @@ export function renderCalendarView(params: {
 				? getMonthCalendarDates(anchorDateIso)
 				: getYearOverviewDates(anchorDateIso);
 		const segmentsByDay = buildCalendarSegments(workspace.timeboxes, overviewDates, viewTz);
-		const tasksByDay = groupTasksByDueDate(workspace.tasks, overviewDates);
+		const tasksByDay = groupTasksForCalendar(workspace.tasks, overviewDates);
 		return subView === "month"
 			? renderMonthOverview({
 					surface,
@@ -300,8 +301,8 @@ export function renderCalendarView(params: {
 		dayHead.createSpan({ text: info.dayNum, cls: "skyline-cal-day-num" });
 	}
 
-	// All-day strip for tasks due on visible dates
-	const tasksByDay = groupTasksByDueDate(workspace.tasks, visibleDates);
+	// All-day strip for tasks starting or due on visible dates
+	const tasksByDay = groupTasksForCalendar(workspace.tasks, visibleDates);
 	if (tasksByDay.size > 0) {
 		const tasksStrip = surface.createDiv({
 			cls: `skyline-cal-allday-row is-${subView}`,
@@ -313,10 +314,10 @@ export function renderCalendarView(params: {
 				cls: `skyline-cal-allday-cell ${isToday ? "is-today" : ""}`,
 			});
 			const dayTasks = tasksByDay.get(iso) ?? [];
-			for (const resolved of dayTasks) {
+			for (const entry of dayTasks) {
 				renderCalendarTaskPill({
 					parent: cell,
-					resolved,
+					entry,
 					todayIso,
 					callbacks,
 					compact: false,
@@ -575,17 +576,20 @@ const MAX_MONTH_VISIBLE_TASKS = 3;
 
 function renderCalendarTaskPill(params: {
 	parent: HTMLElement;
-	resolved: ResolvedTask;
+	entry: CalendarTaskEntry;
 	todayIso: string;
 	callbacks: CalendarRenderCallbacks;
 	compact: boolean;
 }): void {
-	const { parent, resolved, todayIso, callbacks, compact } = params;
+	const { parent, entry, todayIso, callbacks, compact } = params;
+	const { resolved, kind } = entry;
 	const { task, project, idea } = resolved;
 	const isDone = task.status === "done";
-	const isOverdue = !isDone && Boolean(task.due) && task.due! < todayIso;
+	const isDue = kind === "due";
+	const isOverdue = !isDone && isDue && Boolean(task.due) && task.due! < todayIso;
 
 	const tooltipParts = [`Task: ${task.title}`];
+	if (task.start) tooltipParts.push(`Start: ${task.start}`);
 	if (task.due) tooltipParts.push(`Due: ${task.due}`);
 	if (isDone) tooltipParts.push("Done");
 	else if (isOverdue) tooltipParts.push("Overdue");
@@ -593,17 +597,22 @@ function renderCalendarTaskPill(params: {
 	if (project) tooltipParts.push(`Project: ${project.title}`);
 	else if (idea) tooltipParts.push(`Note: ${idea.title}`);
 
+	const colourClass = isDue ? "" : skylineColourClass(task.colour);
 	const pill = parent.createDiv({
 		cls: `skyline-cal-task-pill ${compact ? "is-compact" : ""} ${
 			isDone ? "is-done" : ""
-		} ${isOverdue ? "is-overdue" : ""} ${skylineColourClass(task.colour)}`,
+		} ${isDue ? "is-due-date" : "is-start-date"} ${
+			isOverdue ? "is-overdue" : ""
+		} ${colourClass}`,
 		attr: {
 			title: tooltipParts.join(" | "),
 			role: "button",
 			tabindex: "0",
 		},
 	});
-	applySkylineColourStyle(pill, task.colour);
+	if (!isDue) {
+		applySkylineColourStyle(pill, task.colour);
+	}
 
 	const checkBtn = pill.createEl("button", {
 		cls: `skyline-cal-task-check ${isDone ? "is-done" : ""}`,
@@ -642,7 +651,7 @@ function renderMonthOverview(params: {
 	todayIso: string;
 	dates: string[];
 	segmentsByDay: Map<string, CalendarSegment[]>;
-	tasksByDay: Map<string, ResolvedTask[]>;
+	tasksByDay: Map<string, CalendarTaskEntry[]>;
 	ideaById: Map<string, SkylineIdea>;
 	taskById: Map<string, ResolvedTask>;
 	callbacks: CalendarRenderCallbacks;
@@ -723,10 +732,10 @@ function renderMonthOverview(params: {
 			const tasksWrap = contentEl.createDiv({ cls: "skyline-cal-month-tasks" });
 			tasksWrap.style.gridColumn = String(col + 1);
 			tasksWrap.style.gridRow = String(tasksRow);
-			for (const resolved of visibleTasks) {
+			for (const entry of visibleTasks) {
 				renderCalendarTaskPill({
 					parent: tasksWrap,
-					resolved,
+					entry,
 					todayIso,
 					callbacks,
 					compact: true,
@@ -759,7 +768,7 @@ function renderYearOverview(params: {
 	anchorDateIso: string;
 	todayIso: string;
 	segmentsByDay: Map<string, CalendarSegment[]>;
-	tasksByDay: Map<string, ResolvedTask[]>;
+	tasksByDay: Map<string, CalendarTaskEntry[]>;
 	callbacks: CalendarRenderCallbacks;
 }): HTMLElement {
 	const { surface, anchorDateIso, todayIso, segmentsByDay, tasksByDay, callbacks } = params;

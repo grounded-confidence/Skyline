@@ -97,6 +97,7 @@ export interface CreateTaskInput {
 	priority: Priority;
 	colour?: SkylineColour;
 	inPriorities?: boolean;
+	start?: string;
 	due?: string;
 	notes?: string;
 }
@@ -108,6 +109,7 @@ export interface UpdateTaskInput {
 	ideaId?: string | null;
 	priority?: Priority;
 	colour?: SkylineColour;
+	start?: string;
 	due?: string;
 	notes?: string;
 }
@@ -1029,6 +1031,9 @@ export class VaultService {
 			if (input.inPriorities) {
 				fm["in_priorities"] = true;
 			}
+			if (input.start?.trim()) {
+				fm["start"] = input.start.trim();
+			}
 			if (input.due?.trim()) {
 				fm["due"] = input.due.trim();
 			}
@@ -1199,6 +1204,13 @@ export class VaultService {
 					if (updates.colour) fm["colour"] = updates.colour;
 					else delete fm["colour"];
 					delete fm["color"];
+				}
+				if (updates.start !== undefined) {
+					if (updates.start.trim()) {
+						fm["start"] = updates.start.trim();
+					} else {
+						delete fm["start"];
+					}
 				}
 				if (updates.due !== undefined) {
 					if (updates.due.trim()) {

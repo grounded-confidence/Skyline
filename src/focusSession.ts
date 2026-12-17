@@ -23,6 +23,8 @@ export function createFocusSession(
 				: null,
 		paused: false,
 		pausedRemainingMs: null,
+		elapsedMs: 0,
+		resumedAtMs: nowUtcMs,
 	};
 }
 
@@ -51,6 +53,11 @@ export function normaliseFocusSession(value: unknown): SkylineFocusSession | nul
 		return null;
 	}
 
+	const elapsedMs =
+		raw["elapsedMs"] === undefined ? undefined : optionalFiniteNumber(raw["elapsedMs"]);
+	const resumedAtMs =
+		raw["resumedAtMs"] === undefined ? undefined : optionalFiniteNumber(raw["resumedAtMs"]);
+
 	return {
 		taskId: raw["taskId"].trim(),
 		timeboxId: typeof raw["timeboxId"] === "string" ? raw["timeboxId"] : null,
@@ -60,7 +67,31 @@ export function normaliseFocusSession(value: unknown): SkylineFocusSession | nul
 		endAtMs,
 		paused: raw["paused"] === true,
 		pausedRemainingMs,
+		...(elapsedMs !== null && elapsedMs !== undefined ? { elapsedMs } : {}),
+		...(resumedAtMs !== null && resumedAtMs !== undefined ? { resumedAtMs } : {}),
 	};
+}
+
+export function getFocusElapsedMs(session: SkylineFocusSession, nowUtcMs: number): number {
+	const accumulated = session.elapsedMs ?? 0;
+	if (session.paused) return accumulated;
+	const segmentStart = session.resumedAtMs ?? session.startedAtMs;
+	return accumulated + Math.max(0, nowUtcMs - segmentStart);
+}
+
+export function formatFocusDuration(durationMs: number): string {
+	const totalSeconds = Math.max(0, Math.floor(durationMs / 1000));
+	const hours = Math.floor(totalSeconds / 3600);
+	const minutes = Math.floor((totalSeconds % 3600) / 60);
+	const seconds = totalSeconds % 60;
+	if (hours > 0) {
+		return `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+	}
+	return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+export function formatFocusElapsed(session: SkylineFocusSession, nowUtcMs: number): string {
+	return formatFocusDuration(getFocusElapsedMs(session, nowUtcMs));
 }
 
 export function getFocusRemainingMs(
@@ -87,9 +118,13 @@ function formatRemainingMs(remainingMs: number): string {
 export function formatFocusTimer(session: SkylineFocusSession, nowUtcMs: number): string {
 	const remainingMs = getFocusRemainingMs(session, nowUtcMs);
 	if (session.paused) {
-		return remainingMs === null ? "Paused" : `Paused · ${formatRemainingMs(remainingMs)}`;
+		return remainingMs === null
+			? `Paused · ${formatFocusElapsed(session, nowUtcMs)}`
+			: `Paused · ${formatRemainingMs(remainingMs)}`;
 	}
-	return remainingMs === null ? "Untimed session" : formatRemainingMs(remainingMs);
+	return remainingMs === null
+		? formatFocusElapsed(session, nowUtcMs)
+		: formatRemainingMs(remainingMs);
 }
 
 export function toggleFocusPause(
@@ -103,12 +138,14 @@ export function toggleFocusPause(
 				session.pausedRemainingMs === null ? null : nowUtcMs + session.pausedRemainingMs,
 			paused: false,
 			pausedRemainingMs: null,
+			resumedAtMs: nowUtcMs,
 		};
 	}
 	return {
 		...session,
 		paused: true,
 		pausedRemainingMs: getFocusRemainingMs(session, nowUtcMs),
+		elapsedMs: getFocusElapsedMs(session, nowUtcMs),
 	};
 }
 
@@ -123,6 +160,7 @@ export function extendFocusSession(
 		endAtMs: nowUtcMs + remainingMs + extensionMs,
 		paused: false,
 		pausedRemainingMs: null,
+		resumedAtMs: session.paused ? nowUtcMs : session.resumedAtMs ?? session.startedAtMs,
 	};
 }
 

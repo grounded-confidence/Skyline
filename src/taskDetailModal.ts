@@ -31,6 +31,7 @@ export class TaskDetailModal extends Modal {
 	private selectedStatus: TaskStatus;
 	private selectedPriority: Priority;
 	private selectedColour: SkylineColour;
+	private startDate: string;
 	private dueDate: string;
 
 	private linkedNoteBody = "";
@@ -65,6 +66,7 @@ export class TaskDetailModal extends Modal {
 		this.selectedStatus = task.status;
 		this.selectedPriority = task.priority;
 		this.selectedColour = task.colour;
+		this.startDate = task.start ?? "";
 		this.dueDate = task.due ?? "";
 
 		this.projectById = new Map(projects.map((p) => [p.id, p]));
@@ -209,6 +211,14 @@ export class TaskDetailModal extends Modal {
 			dropdown.setValue(this.selectedPriority);
 			dropdown.onChange((val) => {
 				this.selectedPriority = val as Priority;
+			});
+		});
+
+		new Setting(container).setName("Start date").addText((text) => {
+			text.inputEl.type = "date";
+			text.setValue(this.startDate);
+			text.onChange((val) => {
+				this.startDate = val;
 			});
 		});
 
@@ -556,6 +566,7 @@ export class TaskDetailModal extends Modal {
 				ideaId: this.selectedIdeaId,
 				priority: this.selectedPriority,
 				colour: this.selectedColour,
+				start: this.startDate,
 				due: this.dueDate,
 			});
 

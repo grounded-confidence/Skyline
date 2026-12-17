@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
 	createFocusSession,
 	extendFocusSession,
+	formatFocusElapsed,
 	formatFocusTimer,
+	getFocusElapsedMs,
 	getNextChecklistItem,
 	getWorkInProgressSummary,
 	normaliseFocusSession,
@@ -28,6 +30,7 @@ function makeResolved(overrides: Partial<SkylineTask> = {}): ResolvedTask {
 			ideaId: "idea_1",
 			priority: "",
 			colour: "",
+			start: null,
 			due: null,
 			completed: null,
 			customProperties: [],
@@ -126,6 +129,19 @@ describe("Focus session state", () => {
 		};
 		expect(formatFocusTimer(session, NOW)).toBe("Time is up");
 		expect(extendFocusSession(session, NOW).endAtMs).toBe(NOW + 15 * 60_000);
+	});
+
+	it("tracks elapsed focus time across pauses and resumes", () => {
+		const session = createFocusSession("task_1", NOW);
+		expect(formatFocusTimer(session, NOW)).toBe("00:00");
+		expect(formatFocusTimer(session, NOW + 95_000)).toBe("01:35");
+
+		const paused = toggleFocusPause(session, NOW + 95_000);
+		expect(getFocusElapsedMs(paused, NOW + 300_000)).toBe(95_000);
+		expect(formatFocusTimer(paused, NOW + 300_000)).toBe("Paused · 01:35");
+
+		const resumed = toggleFocusPause(paused, NOW + 300_000);
+		expect(formatFocusElapsed(resumed, NOW + 300_000 + 3600_000)).toBe("1:01:35");
 	});
 });
 
