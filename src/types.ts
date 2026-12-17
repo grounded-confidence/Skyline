@@ -27,7 +27,7 @@ export const DEFAULT_CUSTOM_THEME_COLOURS: SkylineCustomThemeColours = {
 };
 export type TaskStatus = "todo" | "in-progress" | "done";
 export type TaskBucket = "due-soon" | "next" | "later";
-export type ActiveViewMode = "focus" | "priorities" | "ideas" | "calendar";
+export type ActiveViewMode = "focus" | "priorities" | "ideas" | "calendar" | "direction";
 export type CalendarSubView = "day" | "week" | "month" | "year";
 export type NoteSortBy =
 	| "priority"

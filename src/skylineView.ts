@@ -16,6 +16,21 @@ import {
 	NOTE_SORT_OPTIONS,
 } from "./boardBuilder";
 import { CustomColourModal } from "./colourPicker";
+import {
+	addDirectionItem,
+	cloneDirectionData,
+	createEmptyDirectionData,
+	DEFAULT_DIRECTION_ADD_KINDS,
+	DirectionCellKey,
+	DirectionData,
+	DirectionItemKind,
+	DirectionLogEntry,
+	formatDirectionDate,
+	removeDirectionItem,
+	toggleDirectionItem,
+	updateDirectionItemText,
+} from "./direction";
+import { DirectionSurfaceMode, renderDirectionSurface } from "./directionRenderer";
 import { FocusTaskPickerModal, SwitchFocusModal } from "./focusModals";
 import { renderFocusEmptyState, renderFocusSession, updateFocusCountdown } from "./focusRenderer";
 import {
@@ -117,6 +132,19 @@ export class SkylineView extends ItemView {
 	private renderGeneration = 0;
 	private focusStartPending = false;
 
+	private directionMode: DirectionSurfaceMode = "direction";
+	private directionData: DirectionData | null = null;
+	private directionLogs: DirectionLogEntry[] = [];
+	private directionLoaded = false;
+	private directionLoading = false;
+	private directionLogging = false;
+	private directionStateGeneration = 0;
+	private directionAddKinds: Record<DirectionCellKey, DirectionItemKind> = {
+		...DEFAULT_DIRECTION_ADD_KINDS,
+	};
+	private directionFocusKey: string | null = null;
+	private directionSaveQueue: Promise<void> = Promise.resolve();
+
 	private rootContainerEl: HTMLElement | null = null;
 	private boardScrollEl: HTMLElement | null = null;
 
@@ -148,6 +176,9 @@ export class SkylineView extends ItemView {
 		this.activeView = mode;
 		if (mode === "priorities" || mode === "focus") {
 			this.focusedRowKey = null;
+		}
+		if (mode === "direction") {
+			this.beginDirectionReload();
 		}
 		this.render();
 	}
@@ -189,6 +220,7 @@ export class SkylineView extends ItemView {
 		// Avoid rebuilding the Focus UI. Its timer updates independently once per second.
 		this.registerInterval(
 			window.setInterval(() => {
+				if (this.activeView === "direction") return;
 				if (this.plugin.settings.focusSession && this.activeView === "focus") {
 					this.updateFocusCountdown();
 				} else {
@@ -204,6 +236,9 @@ export class SkylineView extends ItemView {
 			}
 		});
 
+		if (this.activeView === "direction") {
+			this.beginDirectionReload();
+		}
 		this.render();
 	}
 
@@ -224,6 +259,7 @@ export class SkylineView extends ItemView {
 	}
 
 	scheduleRefresh(): void {
+		if (this.activeView === "direction") return;
 		if (this.refreshTimer !== null) {
 			window.clearTimeout(this.refreshTimer);
 		}
@@ -420,7 +456,7 @@ export class SkylineView extends ItemView {
 			return;
 		}
 
-		if (this.activeView !== "calendar") {
+		if (this.activeView !== "calendar" && this.activeView !== "direction") {
 			this.renderLiveTimeboxBanner(container, workspace);
 			this.renderBulkSelectionBar(container, workspace);
 		}
@@ -514,6 +550,37 @@ export class SkylineView extends ItemView {
 					this.boardScrollEl.scrollTop = targetHour * CALENDAR_HOUR_HEIGHT_PX;
 				}
 			}
+		} else if (this.activeView === "direction") {
+			if (!this.directionLoaded && !this.directionLoading) {
+				void this.loadDirectionState();
+			}
+			const directionTodayIso = todayIsoInTimezone(
+				resolveEffectiveTimezone(this.plugin.settings.defaultTimezone)
+			);
+			this.boardScrollEl = renderDirectionSurface({
+				container,
+				mode: this.directionMode,
+				data: this.directionData ?? createEmptyDirectionData(),
+				addKinds: this.directionAddKinds,
+				logs: this.directionLogs,
+				todayIso: directionTodayIso,
+				isLoading: !this.directionLoaded,
+				isLogging: this.directionLogging,
+				callbacks: {
+					onSetMode: (mode) => this.handleDirectionSetMode(mode),
+					onAddItem: (cell, kind, text) =>
+						this.handleDirectionAddItem(cell, kind, text),
+					onUpdateItem: (cell, index, text) =>
+						this.handleDirectionUpdateItem(cell, index, text),
+					onToggleItem: (cell, index, checked) =>
+						this.handleDirectionToggleItem(cell, index, checked),
+					onRemoveItem: (cell, index) =>
+						this.handleDirectionRemoveItem(cell, index),
+					onKindChange: (cell, kind) =>
+						this.handleDirectionKindChange(cell, kind),
+					onLog: () => this.handleDirectionLog(),
+				},
+			});
 		} else {
 			this.renderIdeasSurface(container, workspace, currentGen);
 		}
@@ -532,6 +599,7 @@ export class SkylineView extends ItemView {
 				}
 			}
 		}
+		this.restoreDirectionFocus();
 	}
 
 	private updateFocusCountdown(): void {
@@ -833,6 +901,206 @@ export class SkylineView extends ItemView {
 		});
 	}
 
+	/* =========================================================================
+	   Direction View
+	   ========================================================================= */
+
+	private beginDirectionReload(): void {
+		this.directionStateGeneration++;
+		this.directionLoaded = false;
+		this.directionData = null;
+		this.directionLogs = [];
+		this.directionLoading = false;
+		void this.loadDirectionState();
+	}
+
+	private async loadDirectionState(): Promise<void> {
+		if (this.directionLoading) return;
+		this.directionLoading = true;
+		const generation = this.directionStateGeneration;
+		try {
+			// Let any queued edits land on disk before reading the live Direction back.
+			await this.directionSaveQueue.catch(() => undefined);
+			const [data, logs] = await Promise.all([
+				this.plugin.vaultService.loadDirectionData(),
+				this.plugin.vaultService.listDirectionLogs(),
+			]);
+			if (generation !== this.directionStateGeneration) return;
+			this.directionData = data;
+			this.directionLogs = logs;
+			this.directionLoaded = true;
+		} catch (error) {
+			if (generation !== this.directionStateGeneration) return;
+			new Notice(
+				`Could not load Direction: ${error instanceof Error ? error.message : String(error)}`
+			);
+			this.directionData = createEmptyDirectionData();
+			this.directionLogs = [];
+			this.directionLoaded = true;
+		} finally {
+			if (generation === this.directionStateGeneration) {
+				this.directionLoading = false;
+				if (this.activeView === "direction" && this.rootContainerEl) {
+					this.render();
+				}
+			}
+		}
+	}
+
+	private queueDirectionSave(data: DirectionData): void {
+		const snapshot = cloneDirectionData(data);
+		this.directionSaveQueue = this.directionSaveQueue
+			.catch(() => undefined)
+			.then(() => this.plugin.vaultService.saveDirectionData(snapshot))
+			.catch((error) => {
+				new Notice(
+					`Could not save Direction: ${error instanceof Error ? error.message : String(error)}`
+				);
+			});
+	}
+
+	private handleDirectionSetMode(mode: DirectionSurfaceMode): void {
+		if (this.directionMode === mode) return;
+		this.directionMode = mode;
+		this.render();
+	}
+
+	private handleDirectionKindChange(cell: DirectionCellKey, kind: DirectionItemKind): void {
+		this.directionAddKinds[cell] = kind;
+	}
+
+	private handleDirectionAddItem(
+		cell: DirectionCellKey,
+		kind: DirectionItemKind,
+		text: string
+	): void {
+		if (!this.directionData || this.directionLogging) return;
+		const next = addDirectionItem(this.directionData, cell, kind, text);
+		if (next === this.directionData) return;
+		this.directionData = next;
+		this.directionAddKinds[cell] = kind;
+		this.directionFocusKey = `add-${cell}`;
+		this.queueDirectionSave(next);
+		this.render();
+	}
+
+	private handleDirectionUpdateItem(
+		cell: DirectionCellKey,
+		index: number,
+		text: string
+	): void {
+		if (!this.directionData || this.directionLogging) return;
+		const next = updateDirectionItemText(this.directionData, cell, index, text);
+		if (next === this.directionData) return;
+		this.directionData = next;
+		this.queueDirectionSave(next);
+		this.render();
+	}
+
+	private handleDirectionToggleItem(
+		cell: DirectionCellKey,
+		index: number,
+		checked: boolean
+	): void {
+		if (!this.directionData || this.directionLogging) return;
+		const next = toggleDirectionItem(this.directionData, cell, index, checked);
+		if (next === this.directionData) return;
+		this.directionData = next;
+		this.directionFocusKey = `toggle-${cell}-${index}`;
+		this.queueDirectionSave(next);
+		this.render();
+	}
+
+	private handleDirectionRemoveItem(cell: DirectionCellKey, index: number): void {
+		if (!this.directionData || this.directionLogging) return;
+		const next = removeDirectionItem(this.directionData, cell, index);
+		if (next === this.directionData) return;
+		this.directionData = next;
+		this.directionFocusKey = `add-${cell}`;
+		this.queueDirectionSave(next);
+		this.render();
+	}
+
+	private handleDirectionLog(): void {
+		if (this.directionLogging || !this.directionLoaded) return;
+		const generation = this.directionStateGeneration;
+		void (async () => {
+			this.directionLogging = true;
+			this.render();
+			try {
+				await this.directionSaveQueue.catch(() => undefined);
+				const todayIso = todayIsoInTimezone(
+					resolveEffectiveTimezone(this.plugin.settings.defaultTimezone)
+				);
+				const result = await this.plugin.vaultService.logDirection(todayIso);
+				const logs = await this.plugin.vaultService.listDirectionLogs();
+				if (generation === this.directionStateGeneration) {
+					this.directionData = result.liveData;
+					this.directionLogs = logs;
+				}
+				const dateLabel = formatDirectionDate(todayIso);
+				let message = result.hadExistingLog
+					? `Updated today's log for ${dateLabel}.`
+					: `Logged ${dateLabel}.`;
+				if (result.movedCount > 0) {
+					const noun = result.movedCount === 1 ? "habit" : "habits";
+					message = `${
+						result.hadExistingLog
+							? `Updated today's log for ${dateLabel}`
+							: `Logged ${dateLabel}`
+					} and moved ${result.movedCount} checked ${noun}.`;
+				}
+				new Notice(message);
+			} catch (error) {
+				new Notice(
+					`Could not log Direction: ${error instanceof Error ? error.message : String(error)}`
+				);
+				if (generation === this.directionStateGeneration) {
+					try {
+						const [data, logs] = await Promise.all([
+							this.plugin.vaultService.loadDirectionData(),
+							this.plugin.vaultService.listDirectionLogs(),
+						]);
+						if (generation === this.directionStateGeneration) {
+							this.directionData = data;
+							this.directionLogs = logs;
+						}
+					} catch {
+						// Keep the previous in-memory state if recovery reads also fail.
+					}
+				}
+			} finally {
+				this.directionLogging = false;
+				if (generation !== this.directionStateGeneration) {
+					if (this.activeView === "direction") {
+						this.beginDirectionReload();
+						this.render();
+					}
+				} else {
+					this.render();
+				}
+			}
+		})();
+	}
+
+	private restoreDirectionFocus(): void {
+		if (this.activeView !== "direction" || !this.directionFocusKey || !this.rootContainerEl) {
+			return;
+		}
+		const focusKey = this.directionFocusKey;
+		this.directionFocusKey = null;
+		const escaped = focusKey.replace(/["\\]/g, "\\$&");
+		const target = this.rootContainerEl.querySelector<HTMLElement>(
+			`[data-focus-key="${escaped}"]`
+		);
+		if (!target) return;
+		target.focus();
+		if (target.tagName === "INPUT" && target.getAttribute("type") === "text") {
+			const input = target as HTMLInputElement;
+			input.setSelectionRange(input.value.length, input.value.length);
+		}
+	}
+
 	private renderToolbar(
 		container: HTMLElement,
 		workspace: SkylineWorkspaceModel
@@ -898,13 +1166,17 @@ export class SkylineView extends ItemView {
 					? workspace.priorities.totalActiveTasks
 					: this.activeView === "calendar"
 						? workspace.timeboxes.length
-						: model.totalItems;
+						: this.activeView === "direction"
+							? this.directionLogs.length
+							: model.totalItems;
 			const countTitle =
 				this.activeView === "focus" || this.activeView === "priorities"
 					? `${countVal} active tasks`
 					: this.activeView === "calendar"
 						? `${countVal} time-boxes`
-						: `${countVal} notes`;
+						: this.activeView === "direction"
+							? `${countVal} logs`
+							: `${countVal} notes`;
 			left.createSpan({
 				text: countVal > 999 ? "999+" : String(countVal),
 				cls: "skyline-count-pill",
@@ -950,7 +1222,7 @@ export class SkylineView extends ItemView {
 			}
 		}
 
-		// Centre Material 3 view switcher dropdown (Focus | Priorities | Notes | Calendar)
+		// Centre Material 3 view switcher dropdown (Focus | Priorities | Notes | Calendar | Direction)
 		const centre = toolbar.createDiv({ cls: "skyline-toolbar-centre" });
 		const viewOptions: ReadonlyArray<{
 			value: ActiveViewMode;
@@ -961,6 +1233,7 @@ export class SkylineView extends ItemView {
 			{ value: "priorities", label: "Priorities", icon: "list-checks" },
 			{ value: "ideas", label: "Notes", icon: "file-text" },
 			{ value: "calendar", label: "Calendar", icon: "calendar" },
+			{ value: "direction", label: "Direction", icon: "compass" },
 		];
 		const activeOpt = viewOptions.find((opt) => opt.value === this.activeView) ?? viewOptions[0]!;
 

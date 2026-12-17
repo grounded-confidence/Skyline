@@ -1,5 +1,6 @@
 import { addIcon, Plugin, removeIcon, TFile, WorkspaceLeaf } from "obsidian";
 import { buildWorkspaceModel } from "./boardBuilder";
+import { isDirectionNotePath } from "./direction";
 import { CaptureThoughtModal } from "./focusModals";
 import { normaliseFocusSession } from "./focusSession";
 import { VaultStructureGuideModal } from "./guideModal";
@@ -78,6 +79,14 @@ export default class SkylinePlugin extends Plugin {
 			name: "Open Calendar view",
 			callback: () => {
 				void this.activateBoardView("calendar");
+			},
+		});
+
+		this.addCommand({
+			id: "open-direction",
+			name: "Open Direction",
+			callback: () => {
+				void this.activateBoardView("direction");
 			},
 		});
 
@@ -254,9 +263,18 @@ export default class SkylinePlugin extends Plugin {
 			this.settings.timeboxesFolder
 		);
 		if (!hierarchy || hierarchy.isInTasksFolder || hierarchy.isInTimeboxesFolder) return false;
+		if (isDirectionNotePath(file.path, this.settings.rootFolder)) return false;
 		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
 		const rawType = typeof fm?.["type"] === "string" ? fm["type"].trim().toLowerCase() : "";
-		if (rawType === "project" || rawType === "task" || rawType === "timebox") return false;
+		if (
+			rawType === "project" ||
+			rawType === "task" ||
+			rawType === "timebox" ||
+			rawType === "direction" ||
+			rawType === "direction-log"
+		) {
+			return false;
+		}
 		if (fm?.["archived"] === true) return false;
 		return true;
 	}
@@ -349,7 +367,8 @@ export default class SkylinePlugin extends Plugin {
 			this.settings.defaultView !== "focus" &&
 			this.settings.defaultView !== "priorities" &&
 			this.settings.defaultView !== "ideas" &&
-			this.settings.defaultView !== "calendar"
+			this.settings.defaultView !== "calendar" &&
+			this.settings.defaultView !== "direction"
 		) {
 			this.settings.defaultView = DEFAULT_SETTINGS.defaultView;
 		}

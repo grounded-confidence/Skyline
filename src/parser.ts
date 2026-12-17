@@ -342,7 +342,15 @@ export function parseProjectNote(
  */
 export function parseIdeaNote(entry: RawNoteEntry, settings: ParseSettings): SkylineIdea | null {
 	const type = entryType(entry);
-	if (type === "project" || type === "task" || type === "timebox") return null;
+	if (
+		type === "project" ||
+		type === "task" ||
+		type === "timebox" ||
+		type === "direction" ||
+		type === "direction-log"
+	) {
+		return null;
+	}
 	const fm = entry.frontmatter ?? {};
 	if (fm["archived"] === true) return null;
 

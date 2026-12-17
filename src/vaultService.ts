@@ -5,6 +5,21 @@ import {
 	findChecklistLineNumbers,
 	setChecklistLineStatus,
 } from "./checklist";
+import {
+	createEmptyDirectionData,
+	DIRECTION_FOLDER_NAME,
+	DIRECTION_LIVE_FILE_NAME,
+	DIRECTION_LOG_FOLDER_NAME,
+	DirectionData,
+	DirectionLogEntry,
+	DirectionLogResult,
+	isDirectionNotePath,
+	isValidDirectionDate,
+	moveCheckedSpecificHabits,
+	parseDirectionBody,
+	serializeDirectionDocument,
+	serializeDirectionLog,
+} from "./direction";
 import { generateEntityId } from "./id";
 import { normalizeFolderPath, replaceNoteBody, stripFrontmatter } from "./parser";
 import { getProjectWorkflowColumns } from "./projectColumns";
@@ -169,6 +184,7 @@ export class VaultService {
 		const timeboxesFolderLower = normalizeFolderPath(
 			settings.timeboxesFolder || "Timeboxes"
 		).toLowerCase();
+		const directionFolderLower = DIRECTION_FOLDER_NAME.toLowerCase();
 
 		let rootFolderObj: TFolder | null = null;
 		if (rootNormalized === "") {
@@ -196,6 +212,9 @@ export class VaultService {
 				) {
 					continue;
 				}
+				if (child.name.toLowerCase() === directionFolderLower) {
+					continue;
+				}
 				projectNames.push(child.name);
 
 				const groups: string[] = [];
@@ -210,6 +229,9 @@ export class VaultService {
 
 		for (const file of markdownFiles) {
 			if (rootPrefix && !file.path.startsWith(rootPrefix)) {
+				continue;
+			}
+			if (isDirectionNotePath(file.path, rootNormalized)) {
 				continue;
 			}
 			const cache = this.app.metadataCache.getFileCache(file);
@@ -305,6 +327,112 @@ export class VaultService {
 		return root ? `${root}/${timeboxes}` : timeboxes;
 	}
 
+	buildDirectionFolderPath(): string {
+		const root = normalizeFolderPath(this.getSettings().rootFolder);
+		return root ? `${root}/${DIRECTION_FOLDER_NAME}` : DIRECTION_FOLDER_NAME;
+	}
+
+	buildDirectionFilePath(): string {
+		return `${this.buildDirectionFolderPath()}/${DIRECTION_LIVE_FILE_NAME}`;
+	}
+
+	buildDirectionLogFolderPath(): string {
+		return `${this.buildDirectionFolderPath()}/${DIRECTION_LOG_FOLDER_NAME}`;
+	}
+
+	private buildDirectionLogFilePath(dateIso: string): string {
+		if (!isValidDirectionDate(dateIso)) {
+			throw new Error("Invalid Direction log date.");
+		}
+		return `${this.buildDirectionLogFolderPath()}/${dateIso}.md`;
+	}
+
+	async loadDirectionData(): Promise<DirectionData> {
+		const abstractFile = this.app.vault.getAbstractFileByPath(
+			normalizePath(this.buildDirectionFilePath())
+		);
+		if (!(abstractFile instanceof TFile)) return createEmptyDirectionData();
+		const raw = await this.app.vault.read(abstractFile);
+		return parseDirectionBody(raw);
+	}
+
+	async saveDirectionData(data: DirectionData): Promise<void> {
+		const folderPath = this.buildDirectionFolderPath();
+		const filePath = normalizePath(this.buildDirectionFilePath());
+		const content = serializeDirectionDocument(data);
+		const existing = this.app.vault.getAbstractFileByPath(filePath);
+		if (existing instanceof TFile) {
+			await this.app.vault.process(existing, () => content);
+			return;
+		}
+		if (existing) {
+			throw new Error("The Direction note path is occupied by a folder.");
+		}
+		await this.ensureFolder(folderPath);
+		await this.app.vault.create(filePath, content);
+	}
+
+	async listDirectionLogs(): Promise<DirectionLogEntry[]> {
+		const logFolder = normalizePath(this.buildDirectionLogFolderPath()).toLowerCase();
+		const prefix = `${logFolder}/`;
+		const files = this.app.vault.getMarkdownFiles().filter((file) => {
+			const lowerPath = file.path.toLowerCase();
+			if (!lowerPath.startsWith(prefix)) return false;
+			const relative = lowerPath.slice(prefix.length);
+			if (relative.includes("/")) return false;
+			return isValidDirectionDate(file.basename);
+		});
+		const entries = await Promise.all(
+			files.map(async (file) => {
+				const raw = await this.app.vault.read(file);
+				return { dateIso: file.basename, data: parseDirectionBody(raw) };
+			})
+		);
+		return entries.sort((a, b) => b.dateIso.localeCompare(a.dateIso));
+	}
+
+	async readDirectionLog(dateIso: string): Promise<DirectionData | null> {
+		if (!isValidDirectionDate(dateIso)) return null;
+		const abstractFile = this.app.vault.getAbstractFileByPath(
+			normalizePath(this.buildDirectionLogFilePath(dateIso))
+		);
+		if (!(abstractFile instanceof TFile)) return null;
+		const raw = await this.app.vault.read(abstractFile);
+		return parseDirectionBody(raw);
+	}
+
+	/**
+	 * Snapshots the live Direction into the log for `dateIso` and moves checked Specific Habit
+	 * items out of the live note. Repeated logs on the same day retain earlier checked items.
+	 */
+	async logDirection(
+		dateIso: string,
+		loggedAtIso = new Date().toISOString()
+	): Promise<DirectionLogResult> {
+		const logPath = normalizePath(this.buildDirectionLogFilePath(dateIso));
+		const live = await this.loadDirectionData();
+		const existingLog = await this.readDirectionLog(dateIso);
+		const result = moveCheckedSpecificHabits(live, existingLog, dateIso);
+
+		// Write the log first so completions are never lost if saving the live note fails.
+		const existingLogFile = this.app.vault.getAbstractFileByPath(logPath);
+		if (existingLogFile instanceof TFile) {
+			const content = serializeDirectionLog(dateIso, result.logEntry.data, loggedAtIso);
+			await this.app.vault.process(existingLogFile, () => content);
+		} else {
+			if (existingLogFile) {
+				throw new Error("The Direction log path is occupied by a folder.");
+			}
+			await this.ensureFolder(this.buildDirectionLogFolderPath());
+			await this.app.vault.create(
+				logPath,
+				serializeDirectionLog(dateIso, result.logEntry.data, loggedAtIso)
+			);
+		}
+		await this.saveDirectionData(result.liveData);
+		return result;
+	}
+
 	async ensureRootFolder(): Promise<void> {
 		const root = normalizeFolderPath(this.getSettings().rootFolder);
 		if (root) {
@@ -327,6 +455,9 @@ export class VaultService {
 		).toLowerCase();
 		if (projectName.toLowerCase() === timeboxesName) {
 			throw new Error(`"${projectName}" is reserved for the Timeboxes folder.`);
+		}
+		if (projectName.toLowerCase() === DIRECTION_FOLDER_NAME.toLowerCase()) {
+			throw new Error(`"${projectName}" is reserved for the Direction folder.`);
 		}
 
 		const folderPath = this.buildFolderPath(projectName);

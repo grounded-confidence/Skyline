@@ -29,6 +29,7 @@ Skyline combines both while keeping your vault 100% plain Markdown, with no prop
 | **Note (card)** | Any plain Markdown note in a Project, nested subfolder, or directly in the root. Its `status` selects a workflow column. Plain notes without frontmatter are supported. |
 | **Task** | A Markdown note in the reserved **Tasks folder** (default `Skyline/Tasks/`). Tasks support manual buckets, priorities, due dates, checklists, and links to a parent Note or Project. |
 | **TimeBox** | A Markdown note in the reserved **Timeboxes folder** (default `Skyline/Timeboxes/`). Supports Events, Note Focus with an optional Task, Project Hours (Include/Exclude), and open Play blocks with per-block IANA timezones. |
+| **Direction** | A Goals & Habits matrix stored in the reserved **Direction folder** (`Skyline/Direction/Direction.md`). Pressing **Log** records today's snapshot into `Skyline/Direction/Log/YYYY-MM-DD.md` and moves checked Specific Habits into it. Journey shows past snapshots read-only. |
 | **Group** | Any nested subfolder inside a Project folder (for example, `Content/YouTube/Shorts`). Shared across stages and rendered as a collapsible tree inside each cell. |
 | **Workflow status (column)** | Frontmatter `status` property (`Inbox`, `Draft`, `Organised`, `Archive` by default). Individual Projects can be restricted to a subset in settings. Task statuses are separate: `todo`, `in-progress`, and `done`. |
 | **Unassigned** | Notes located directly inside the root folder, outside any Project folder. |
@@ -42,6 +43,10 @@ Skyline/                        # Root folder (configurable)
     book-venue.md               # Task linked to a Note or Project
   Timeboxes/                    # Reserved TimeBox folder
     deep-work.md                # Calendar event or time-box
+  Direction/                    # Reserved Direction folder
+    Direction.md                # Live Goals & Habits matrix
+    Log/
+      2026-12-17.md             # Journey snapshot for the day
   Content/                      # Project row
     Content.md                  # Optional Project note
     YouTube/                    # Nested group
@@ -82,7 +87,7 @@ You do not need to rewrite every note. Move Project folders below `Skyline/`, ac
 
 The complete guide is bundled into the installed plugin and works offline. Open **Settings -> Skyline -> Vault structure and migration guide**, or run `Skyline: Open vault structure and migration guide`. Use **Copy migration-agent prompt** in the guide to copy maintained instructions for an agent with access to your vault.
 
-The same source is available in the repository as the [Vault structure and migration guide](docs/VAULT_STRUCTURE.md). It covers path rules, Project, Note, Task, and TimeBox frontmatter, Priorities pinning, recurring events, timezones, relationships, link safety, and post-migration checks.
+The same source is available in the repository as the [Vault structure and migration guide](docs/VAULT_STRUCTURE.md). It covers path rules, Project, Note, Task, TimeBox, and Direction frontmatter, Priorities pinning, recurring events, timezones, relationships, link safety, and post-migration checks.
 
 ---
 
@@ -91,6 +96,7 @@ The same source is available in the repository as the [Vault structure and migra
 - **Priorities view**: Focus on active Tasks grouped by manual task buckets alongside pinned Priority notes, with a two-pane task detail editor that lets you edit both task details and attached notes side by side. Gentle reminders help you keep one Task in progress and limit Next to three Tasks by default.
 - **Single-action Focus and distraction capture**: Start Focus from a Task or Note Focus calendar block to see only the current Task, its working note, next checklist step, and optional timer. Complete, pause, switch, or extend the session, and capture stray thoughts without losing your place.
 - **Notes swimlane matrix**: View all projects, nested subfolder group trees, and workflow stages on one page.
+- **Direction and Journey**: A Goals & Habits matrix with General and Specific rows for Goals and Habits, with the Specific Habit cell highlighted. Edit list and checklist items inline, press **Log** to snapshot the full matrix for today and move checked Specific Habits into that day's log, and review past snapshots read-only in Journey. No streaks, percentages, or shaming metrics.
 - **Calendar / TimeBox view (Day, Week, Month, and Year)**: Schedule single-day or multiday Events, Note Focus sessions with an optional Task, recurring Project Hours (`Include` / `Exclude` / `Neither` per project), and open Play blocks stored as plain Markdown notes in `Skyline/Timeboxes/`. Time-boxes in another timezone convert automatically to your default view timezone, live Project Hours and active Note Focus filter Priorities and Notes (with toolbar overrides), and the Play Picker helps choose an eligible note for open time. Tasks with due dates also appear on their due day and can be completed from the Calendar.
 - **Comprehensive card properties**: Displays explicit priority pills (`High`, `Medium`, `Low`), `start` and `due` dates (with overdue/today highlights), effort `estimate`, checklist progress (`done/total`), `completed` date, frontmatter and inline `#tags`, and custom Obsidian properties.
 - **Note content toggle (`Content: Off / On`)**: Switch cards between compact **title + properties** and rendered Markdown note bodies directly from the toolbar (or peek at an individual card's content anytime). Checklist boxes can be toggled directly on cards, updating the original note and progress count.
@@ -109,9 +115,11 @@ The same source is available in the repository as the [Vault structure and migra
 Open Skyline from the **left ribbon icon** (`Open Skyline`) or via the Command Palette (`Ctrl/Cmd + P`):
 
 - `Skyline: Open board`: Open or focus the Skyline workspace tab.
+- `Skyline: Open Focus`: Open directly to the Focus view.
 - `Skyline: Open Priorities`: Open directly to the Priorities view.
 - `Skyline: Open Notes`: Open directly to the Notes swimlane matrix.
 - `Skyline: Open Calendar view`: Open directly to the Calendar / TimeBox view.
+- `Skyline: Open Direction`: Open directly to the Direction Goals & Habits matrix.
 - `Skyline: New note`: Capture a new note into any project, group, and stage.
 - `Skyline: New task`: Create a new task linked to a note or project.
 - `Skyline: New project`: Create a new project folder and project note under your Skyline root folder.
@@ -129,6 +137,10 @@ Click the play button on any active Task card, or on a Note Focus calendar block
 A Note Focus time-box can optionally select one Task. If it has no Task, Skyline asks you to choose from the note's active linked Tasks when starting Focus. Starting a block before or after its scheduled time creates an untimed session. Extending a session changes only that session's timer, not the calendar block.
 
 **Capture thought** saves a distraction as an Unassigned note or a Later task and returns you to your previous work. Starting a different Task asks before switching and returns other in-progress Tasks to To do. The Next limit is advisory and never prevents you from adding or moving Tasks.
+
+### Direction and Journey
+
+The Direction view is a 2×2 Goals & Habits matrix: **General Goal**, **General Habit**, **Specific Goal**, and the highlighted **Specific Habit** cell. Every cell supports inline editing of list items and checklist items. Press **Log** to snapshot the full matrix into today's log using your configured default timezone. Checked items under **Specific Habit** move out of the live matrix and into that day's log; logging again on the same day updates the snapshot while retaining earlier checked Specific Habits for that day. Switch to **Journey** to look back at dated snapshots read-only.
 
 ### Card Ordering
 

@@ -15,7 +15,8 @@ Check **Settings → Skyline** before migrating. The defaults are:
 | Root folder | `Skyline` | Only Markdown notes below this folder are included. |
 | Tasks folder | `Tasks` | A reserved folder directly below the root. It is never a Project row. |
 | Timeboxes folder | `Timeboxes` | A reserved folder directly below the root for Calendar time-box notes. It is never a Project row. |
-| Default timezone | System timezone | Timezone used to display the Calendar view. Events in other timezones convert to this view automatically. |
+| Direction folder | `Direction` (fixed) | A reserved folder directly below the root for the live Direction matrix and Journey logs. It is never a Project row. |
+| Default timezone | System timezone | Timezone used to display the Calendar view and to date Direction logs. Events in other timezones convert to this view automatically. |
 | Workflow columns | `Inbox`, `Draft`, `Organised`, `Archive` | Valid Idea statuses, in board order. |
 | Complete column | `Archive` | Entering this column stamps an Idea's `completed` date. |
 | Priorities membership | Not pinned | Ideas appear in Priorities only when `in_priorities: true`. Any workflow status can be pinned. |
@@ -24,7 +25,7 @@ Check **Settings → Skyline** before migrating. The defaults are:
 | Hidden columns | None | Global Idea statuses filtered from both views. |
 | Hidden projects | None | Project folders and their linked Tasks filtered from both views. |
 
-The root, Tasks, and Timeboxes folder names are configurable. Replace the names in the examples below if your settings differ. An empty root folder setting means the vault root, so every non-hidden top-level folder except the Tasks and Timeboxes folders becomes a Project.
+The root, Tasks, and Timeboxes folder names are configurable. Replace the names in the examples below if your settings differ. An empty root folder setting means the vault root, so every non-hidden top-level folder except the Tasks, Timeboxes, and Direction folders becomes a Project.
 
 ### Per-project workflow subsets
 
@@ -61,7 +62,8 @@ Existing notes do not need frontmatter merely to appear in Skyline.
 3. Move standalone actionable notes into `Skyline/Tasks/`.
 4. Move calendar time-box notes into `Skyline/Timeboxes/` and add the schedule fields below.
 5. Move unassigned Ideas directly into `Skyline/`, not into a Project folder.
-6. Leave notes outside `Skyline/` unchanged if they should remain outside the boards.
+6. Keep the reserved `Skyline/Direction/` folder separate from Project folders. Direction notes are created and updated from the Direction view.
+7. Leave notes outside `Skyline/` unchanged if they should remain outside the boards.
 
 With no frontmatter:
 
@@ -85,6 +87,10 @@ Add the explicit frontmatter below when you want stable relationships, project o
       Dentist.md                   # General Event
       Work Hours.md                # Recurring Project Hours block
       Weekend Play.md              # Recurring Play block
+    Direction/                     # reserved Direction area; never a Project
+      Direction.md                 # Live Goals & Habits matrix (type: direction)
+      Log/
+        2026-12-17.md              # Journey snapshot (type: direction-log)
     Content/                       # Project row
       Content.md                   # Optional Project note, recommended for full metadata
       YouTube/                     # Idea group
@@ -113,6 +119,7 @@ Only `.md` files become Skyline entities. Images, PDFs, and other attachments re
 | Deeper nested folders | Nested groups, with no fixed depth limit. |
 | `<root>/<Tasks>/` | Task storage, excluded from Project discovery. |
 | `<root>/<Timeboxes>/` | Calendar time-box storage (`type: timebox`), excluded from Project discovery. |
+| `<root>/<Direction>/` | Direction matrix and Journey log storage (`type: direction` and `type: direction-log`), excluded from Project and Idea discovery. |
 | A note directly in `<root>/` | An unassigned Idea with no Project. |
 | A note directly in a Project folder | An ungrouped Idea in that Project. |
 | A note inside a group folder | An Idea whose group comes from its path. |
@@ -121,8 +128,9 @@ Only `.md` files become Skyline entities. Images, PDFs, and other attachments re
 
 Important details:
 
-- The Tasks and Timeboxes folder names are matched case-insensitively, but use the exact configured names for clarity.
+- The Tasks, Timeboxes, and Direction folder names are matched case-insensitively, but use the exact configured names for clarity.
 - Keep Task and TimeBox notes directly in their reserved folders. Nested folders do not create board groups.
+- The Direction folder is fixed as `Direction/` directly below the configured root. Do not use it as a Project folder.
 - Project and group membership comes from the path. Do not create folders named after workflow statuses such as `Inbox` or `Draft` unless you intentionally want them to be groups.
 - Filenames supply note titles. A separate `title` frontmatter property is not used.
 - Use one Project note at most per Project folder. Skyline creates `<Project>.md`, or `_project.md` if that filename is already occupied.
@@ -349,6 +357,43 @@ Import rules:
 - `skipped_dates` uses the occurrence's date in the TimeBox timezone. This matters for overnight events.
 - Weekly recurrence is supported directly. For monthly/yearly rules, recurrence counts/end dates, or complex calendar exceptions, ask before approximating or splitting the series. Do not silently discard them.
 
+### Direction and Journey notes
+
+Direction is stored as ordinary Markdown in `<root>/Direction/`. The live matrix lives in `Direction.md`; each Journey snapshot lives in `Log/YYYY-MM-DD.md`. Neither folder nor note appears as a Project or Idea.
+
+The live note uses `type: direction` and four sections in matrix order. Rows hold either plain list items (`-`) or checklist items (`- [ ]` / `- [x]`):
+
+```markdown
+---
+type: direction
+---
+
+## General Goal
+- Live a deliberate life
+
+## General Habit
+- Plan the week on Sunday
+
+## Specific Goal
+- Ship the portfolio
+
+## Specific Habit
+- [ ] Walk twenty minutes
+- [x] Read ten pages
+```
+
+Journey snapshots repeat the same four sections and add `type: direction-log`, the local `date` in `YYYY-MM-DD`, and `logged_at` (UTC ISO timestamp):
+
+```yaml
+---
+type: direction-log
+date: 2026-12-17
+logged_at: 2026-12-17T09:30:00.000Z
+---
+```
+
+Pressing **Log** in Direction records the full matrix into today's snapshot using the configured default timezone. Checked checklist items under **Specific Habit** move out of the live Specific Habit list and appear ticked in that day's log. Logging again on the same day updates the snapshot with the current matrix while keeping earlier checked Specific Habit items logged for that day. Journey is read-only: past snapshots can be reviewed but logging never automatically restores them. There are no streaks, percentages, or shaming metrics.
+
 ## Relationship and consistency rules
 
 The data model is:
@@ -407,7 +452,7 @@ Start in dry-run mode:
 3. Show the proposed old -> new path and entity mapping. Include each Idea's status and project_id, each Task's idea_id, and each TimeBox's mode, local date/times, timezone, recurrence, exceptions, and linked IDs. Include collisions and unsupported recurrence. Do not write until I approve; never invent missing details.
 
 After approval:
-1. Create the root, Tasks, Timeboxes, Project, and approved group folders without overwriting files. Put Ideas in their Project/group or directly in the root, Tasks in Tasks/, and TimeBoxes in Timeboxes/.
+1. Create the root, Tasks, Timeboxes, Project, and approved group folders without overwriting files. Put Ideas in their Project/group or directly in the root, Tasks in Tasks/, and TimeBoxes in Timeboxes/. Never treat Direction/ as a Project.
 2. Use one optional Project note per Project with type: project, a unique proj_ ID, outcome, and status: active or archived.
 3. Give linked Ideas unique idea_ IDs and allowed statuses. Set project_id to the parent Project ID or remove it for unassigned Ideas. Set in_priorities: true only when I requested pinning. Update both path and project_id when moving an Idea.
 4. Give Tasks unique task_ IDs and status todo, in-progress, or done. Use idea_id for an optional parent Idea; never add project_id or project to a Task.
@@ -416,19 +461,20 @@ After approval:
 7. For recurrence, use repeat_days containing only mon, tue, wed, thu, fri, sat, or sun. A recurring date is the source-local first eligible occurrence. Put skipped source-local occurrence dates in skipped_dates. Map calendar exceptions such as EXDATE carefully, including overnight events.
 8. For UTC events use timezone: UTC or convert deliberately. Do not silently drop monthly/yearly recurrence, counts, end dates, or other unsupported rules; ask me before splitting or approximating them.
 9. Prefer Obsidian moves so links update. Otherwise update affected wikilinks, Markdown links, embeds, and aliases. Never overwrite a destination, duplicate an ID, or silently discard an item. Do not convert checklists into Tasks unless I request it.
+10. Leave existing Direction/ notes (type: direction and type: direction-log) untouched unless I explicitly ask you to migrate them. Keep the reserved Direction/ folder directly below the root.
 
 Finish with:
 - A concise report of imported, moved, skipped, and ambiguous items.
 - All created proj_, idea_, task_, and tb_ IDs and their relationships.
 - Confirmation that references resolve, statuses are allowed, every TimeBox has the required schedule fields, and recurrence/timezone conversion was checked.
 - Confirmation that nothing was overwritten and links and attachments were checked.
-- Instructions to reload Obsidian and verify Priorities, Ideas, and Calendar.
+- Instructions to reload Obsidian and verify Priorities, Ideas, Calendar, and Direction.
 ```
 
 ## Post-migration checklist
 
 - [ ] The configured root exists and contains the intended Project folders.
-- [ ] `Tasks/` and `Timeboxes/` are directly below the root and are not intended as Projects.
+- [ ] `Tasks/`, `Timeboxes/`, and `Direction/` are directly below the root and are not intended as Projects.
 - [ ] Every Project-owned Idea is below the intended Project folder.
 - [ ] Every moved Idea has a correct or removed `project_id`.
 - [ ] Every linked Idea has an `id`, and each Task's or Idea-focus TimeBox's `idea_id` matches it exactly.
@@ -442,4 +488,4 @@ Finish with:
 - [ ] Project notes, if present, are direct children of their Project folders.
 - [ ] Note bodies, custom properties, attachments, wikilinks, Markdown links, and embeds still work.
 - [ ] Notes intended to stay outside Skyline remain outside the root.
-- [ ] Priorities, Ideas, and Calendar have been reloaded and checked, including Month and Year schedules.
+- [ ] Priorities, Ideas, Calendar, and Direction have been reloaded and checked, including Month and Year schedules.

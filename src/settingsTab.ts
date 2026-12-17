@@ -187,6 +187,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 					.addOption("priorities", "Priorities view")
 					.addOption("ideas", "Notes view")
 					.addOption("calendar", "Calendar view")
+					.addOption("direction", "Direction view")
 					.setValue(this.plugin.settings.defaultView)
 					.onChange(async (value) => {
 						this.plugin.settings.defaultView = value as ActiveViewMode;

@@ -28,12 +28,14 @@ src/
 ├── calendarRenderer.ts # Day/Week hourly grids plus Month/Year schedule overviews
 ├── timeboxModal.ts   # Create/edit modal for Event, Idea Focus, Project Hours, and Play time-boxes
 ├── playPickerModal.ts # Play Picker ("Help me decide") modal with duration/neglected filters and shuffle
+├── direction.ts      # Pure Direction matrix parsing/serialisation, daily log move semantics, and date/path guards
+├── directionRenderer.ts # Editable Goals & Habits matrix plus read-only Journey snapshot timeline
 ├── checklist.ts      # Preserves note content while updating one cached Markdown checklist line
 ├── guideModal.ts     # Offline renderer for the bundled vault guide and migration-prompt copy action
 ├── migrationGuide.ts # Extracts the agent prompt from the canonical Markdown guide
 ├── projectColumns.ts # Per-project column override normalisation and resolution
-├── vaultService.ts   # MetadataCache snapshot reader + collision-safe file/frontmatter mutations + Undo
-├── skylineView.ts    # Obsidian ItemView hosting Priorities (Page 1), Ideas (Page 2), and Calendar (Page 3)
+├── vaultService.ts   # MetadataCache snapshot reader + collision-safe file/frontmatter mutations + Direction logging + Undo
+├── skylineView.ts    # Obsidian ItemView hosting Focus, Priorities, Ideas, Calendar, and Direction/Journey
 ├── taskDetailModal.ts # Two-pane task editing view showing editable task details and the attached note
 ├── modals.ts         # ProjectModal, QuickAddIdeaModal, QuickAddTaskModal, MoveIdeaModal, BulkMoveNotesModal
 ├── settingsTab.ts    # Obsidian PluginSettingTab for folders, workflow columns, and Priorities view options
@@ -54,6 +56,9 @@ Project  1 ---- 0..*  Idea  1 ---- 0..*  Task
 Skyline/                          # Configured rootFolder
   Tasks/                          # Configured tasksFolder (excluded from project discovery)
     Book venue.md                 # type: task, id: task_..., status: todo, idea_id: idea_...
+  Direction/                      # Reserved Direction area (excluded from project and idea discovery)
+    Direction.md                  # type: direction, four matrix sections
+    Log/2026-12-17.md             # type: direction-log, snapshot for the local day
   Content/                        # Project folder
     Content.md                    # type: project, id: proj_..., outcome: "...", status: active
     YouTube/                      # Group folder
@@ -90,7 +95,7 @@ Obsidian Vault + MetadataCache
         │
         ▼ (zero file content reads during snapshot)
 VaultService.collectSnapshot()
-        │  returns RawNoteEntry[] + FolderSnapshot (Tasks folder excluded from projects)
+        │  returns RawNoteEntry[] + FolderSnapshot (Tasks, Timeboxes, and Direction excluded from projects)
         ▼
 buildWorkspaceModel()
         ├── parseProjectNote() / parseIdeaNote() / parseTaskNote()
@@ -101,7 +106,10 @@ buildWorkspaceModel()
         │
         ▼
 SkylineView.render()
-        ├── Priorities View (default): Split Tasks pane (Due Soon, Next, Later, Done buckets) + active Ideas columns (Draft, Organised)
+        ├── Focus View: single-action task surface with countdown and distraction capture
+        ├── Priorities View: Split Tasks pane (Due Soon, Next, Later, Done buckets) + active Ideas columns (Draft, Organised)
+        ├── Calendar View: Day/Week/Month/Year time-box grids
+        ├── Direction View: Goals & Habits matrix + read-only Journey snapshots
         └── Ideas View: Left-column project matrix + collapsible nested group trees + Focus view
 ```
 
@@ -114,6 +122,15 @@ SkylineView.render()
 - `focusRenderer.ts` loads the working note body on demand and displays only its first unchecked checklist item, falling back to the Task note. The one-second countdown changes its text in place instead of rebuilding the view. Opening a note does not clear the session; `Skyline: Return to current Focus session` restores it.
 - Distraction capture creates either an Unassigned note in its first allowed column or a standalone Later Task, then restores the previous workspace leaf. The Next task limit is advisory and defaults to three; zero disables its reminder.
 
+### Direction and Journey
+
+- `direction.ts` is pure and DOM-free: it parses and serialises the four sections (`General Goal`, `General Habit`, `Specific Goal`, `Specific Habit`), validates `YYYY-MM-DD` dates, and implements `moveCheckedSpecificHabits()`.
+- `VaultService` reads and writes `<root>/Direction/Direction.md` and `<root>/Direction/Log/YYYY-MM-DD.md`. The Direction folder and its notes are skipped by `collectSnapshot()` and rejected as a Project name, so they never appear in Notes, Priorities, or Calendar.
+- Logging dates use the configured default timezone (`todayIsoInTimezone(resolveEffectiveTimezone(settings.defaultTimezone))`). The log is written before the live note so checked habits are never lost if saving the live note fails.
+- Pressing **Log** writes the full matrix into today's snapshot, moves checked checklist items under **Specific Habit** out of the live Specific Habit list, and retains earlier checked Specific Habit items when updating an existing same-day log. Other cells reflect the current live matrix.
+- Direction state is loaded on entering the view and edited locally, with ordered writes queued to `VaultService`; vault refresh events and the periodic minute tick do not rebuild the Direction UI mid-edit. Journey renders snapshots in descending date order, read-only, with no streaks, percentages, or shaming metrics.
+- Settings expose Direction as a default-view option and the command palette exposes `Skyline: Open Direction`.
+
 ### Why `MetadataCache` Matters
 
 Obsidian parses YAML frontmatter and Markdown task list items (`cache.listItems`) in background workers. `VaultService.collectSnapshot()` reads exclusively from `app.metadataCache.getFileCache(file)`, allowing Skyline to render hundreds of project, idea, and task notes instantaneously without disk I/O. Card Markdown body previews are loaded on demand via `app.vault.cachedRead(file)` only when `showNoteContent` or per-card preview is active. Rendered checklist inputs are mapped back to cached task positions in source order; toggling one uses `app.vault.process()` to atomically update only that Markdown line, after which MetadataCache refreshes the card and its progress badge.
@@ -123,20 +140,21 @@ Obsidian parses YAML frontmatter and Markdown task list items (`cache.listItems`
 ## Folder & Group Tree Invariants
 
 1. **Tasks folder isolation**: Top-level folder matching `settings.tasksFolder` (case-insensitive, default `Tasks`) holds Task notes and is never listed as a Project row.
-2. **Project derivation**: Each other non-hidden top-level folder beneath `rootFolder` represents a Project. Folders without an explicit `type: project` note are surfaced as implicit active projects and upgraded with a project note when edited or linked.
-3. **Regular Markdown file compatibility**: Any plain Markdown note created outside Skyline under `rootFolder` works automatically without requiring frontmatter:
+2. **Reserved Timeboxes and Direction folders**: Top-level folder matching `settings.timeboxesFolder` (default `Timeboxes`) holds Calendar time-box notes. The fixed top-level folder `Direction` beneath `rootFolder` holds `Direction.md` and `Log/YYYY-MM-DD.md`. Both are excluded from Project and Idea discovery, and their names are rejected for new Projects.
+3. **Project derivation**: Each other non-hidden top-level folder beneath `rootFolder` represents a Project. Folders without an explicit `type: project` note are surfaced as implicit active projects and upgraded with a project note when edited or linked.
+4. **Regular Markdown file compatibility**: Any plain Markdown note created outside Skyline under `rootFolder` works automatically without requiring frontmatter:
    - Regular notes inside `tasksFolder` (without a conflicting `type`) are parsed as Tasks with a default status of `todo`.
-   - Regular notes in a project folder, group folder, or directly in `rootFolder` (excluding `type: project`, `type: task`, and `archived: true`) are parsed as Ideas defaulting to the first configured workflow column (`settings.columns[0]`).
+   - Regular notes in a project folder, group folder, or directly in `rootFolder` (excluding `type: project`, `type: task`, `type: timebox`, `type: direction`, `type: direction-log`, and `archived: true`) are parsed as Ideas defaulting to the first configured workflow column (`settings.columns[0]`).
    - Synthetic `path:` IDs are upgraded lazily to stable `idea_...` or `task_...` frontmatter IDs when relationships require them. Task IDs are also upgraded before starting Focus or linking a task-specific TimeBox.
-4. **Group derivation**: All folder segments between `<Project>` and `<Idea>.md` form `groupPath` (for example, `YouTube/Shorts`). Notes directly inside `<Project>` have `groupPath = ""` (ungrouped).
-5. **Cell tree visibility**:
+5. **Group derivation**: All folder segments between `<Project>` and `<Idea>.md` form `groupPath` (for example, `YouTube/Shorts`). Notes directly inside `<Project>` have `groupPath = ""` (ungrouped).
+6. **Cell tree visibility**:
    - A cell with zero grouped items renders a flat card stack (or a dotted `+ Add idea` trigger in Ideas view / dashed `Empty` dropzone in Priorities view).
    - A group node appears in a `(project, status)` cell if and only if `subtreeCount > 0` for that status.
    - Parent container folders remain visible when only deeper child folders hold cards in that status.
    - Sibling groups sort alphabetically; ungrouped items in a mixed cell render last.
    - Collapse state is persisted per cell (`rowKey::column::groupPath`).
-6. **Per-project workflow subsets**: `settings.projectColumnOverrides` maps exact Project folder names to non-empty allowed-column arrays. Missing, invalid, empty, or all-column overrides resolve to the global workflow. Each `BoardRow` exposes its resolved `columns` and only builds cells for those columns. Disallowed global statuses are treated like unknown statuses for that row and collected under Needs attention on the Ideas matrix. `settings.unassignedColumns` stores an optional separate subset for Ideas directly under the root; missing, invalid, empty, or all-column values resolve to the global workflow. Unassigned add, move, and default-status behaviour uses that subset.
-7. **Visibility filtering**: `settings.hiddenColumns` filters Ideas with those statuses from both views without disabling capture or moves, while `settings.hiddenProjects` filters exact Project folder names and Tasks whose derived Project is hidden. Standalone Tasks and Tasks linked to unassigned Ideas remain visible. Visibility filtering happens before board construction and does not mark intentionally hidden Ideas as Needs attention. Settings retain every column and Project so eye buttons can restore them. Column-header and Project-row context menus call the same persisted settings updates for immediate hiding; the temporary Needs attention column is excluded.
+7. **Per-project workflow subsets**: `settings.projectColumnOverrides` maps exact Project folder names to non-empty allowed-column arrays. Missing, invalid, empty, or all-column overrides resolve to the global workflow. Each `BoardRow` exposes its resolved `columns` and only builds cells for those columns. Disallowed global statuses are treated like unknown statuses for that row and collected under Needs attention on the Ideas matrix. `settings.unassignedColumns` stores an optional separate subset for Ideas directly under the root; missing, invalid, empty, or all-column values resolve to the global workflow. Unassigned add, move, and default-status behaviour uses that subset.
+8. **Visibility filtering**: `settings.hiddenColumns` filters Ideas with those statuses from both views without disabling capture or moves, while `settings.hiddenProjects` filters exact Project folder names and Tasks whose derived Project is hidden. Standalone Tasks and Tasks linked to unassigned Ideas remain visible. Visibility filtering happens before board construction and does not mark intentionally hidden Ideas as Needs attention. Settings retain every column and Project so eye buttons can restore them. Column-header and Project-row context menus call the same persisted settings updates for immediate hiding; the temporary Needs attention column is excluded.
 
 ---
 
@@ -153,9 +171,11 @@ All mutations flow through `VaultService`:
 | Create / update task | Stored in `<root>/<tasksFolder>/<Title>.md` | Writes `type: task`, `id`, `status`, `idea_id`, `priority`, `due`, `completed` (never `project_id`) |
 | Toggle task status circle | None | Toggles `status` (`done` / `todo`) and stamps/clears `completed` |
 | Toggle an Idea card checklist box | None | Atomically replaces only that checklist item's `[ ]` or `[x]` marker through `vault.process()` |
+| Edit Direction items | None | Rewrites the four canonical sections in `<root>/Direction/Direction.md` (`type: direction`) |
+| Press Log in Direction | None | Writes/updates `<root>/Direction/Log/YYYY-MM-DD.md` (`type: direction-log`, `date`, `logged_at`) and removes checked Specific Habit items from the live note while preserving earlier same-day checked habits in the log |
 
 Quick add and move menus resolve their status choices again whenever the selected Project changes. Drop targets exist only for allowed cells. `VaultService` also rejects creation or cross-project/status moves into a disabled column, including restricted Unassigned files. Rearranging groups within the same Project may preserve an already-disabled status so the note remains editable; the user can then choose an allowed status. Global column renames and deletions update every override, and deleting the last allowed column removes that override so the Project falls back to the remaining global workflow.
 
 ### Collision Protection & Undo
 
-Before creating or moving any file, `VaultService` checks `app.vault.getAbstractFileByPath(destination)`. If a file already exists at the target path, Skyline aborts the operation and shows a clear `Notice`. Existing notes are never overwritten, and moves/completions surface a one-click Undo toast.
+Before creating or moving any file, `VaultService` checks `app.vault.getAbstractFileByPath(destination)`. If a file already exists at the target path, Skyline aborts the operation and shows a clear `Notice`. Existing notes are never overwritten, and moves/completions surface a one-click Undo toast. Direction logging is the deliberate exception for its own managed files: updating an existing same-day snapshot rewrites `Log/YYYY-MM-DD.md` while merging earlier checked Specific Habits, and item edits rewrite `Direction.md` through `vault.process()`.
