@@ -7,6 +7,9 @@ import {
 import {
 	getMonthCalendarDates,
 	getMonthStartIso,
+	getRollingMonthCalendarDates,
+	getWeekCalendarDates,
+	getYearMonthStarts,
 	getYearOverviewDates,
 	groupTasksByDueDate,
 	groupTasksForCalendar,
@@ -46,6 +49,33 @@ describe("Calendar month and year ranges", () => {
 		expect(dates[0]! < "2026-01-01").toBe(true);
 		expect(dates[dates.length - 1]! > "2026-12-31").toBe(true);
 		expect(new Set(dates).size).toBe(dates.length);
+	});
+
+	it("supports rolling week, month, and year ranges starting from today vs beginning of period", () => {
+		// 2026-12-18 is a Friday
+		const periodWeek = getWeekCalendarDates("2026-12-18", "period");
+		expect(periodWeek[0]).toBe("2026-12-14");
+		expect(periodWeek[6]).toBe("2026-12-20");
+
+		const rollingWeek = getWeekCalendarDates("2026-12-18", "rolling");
+		expect(rollingWeek[0]).toBe("2026-12-18");
+		expect(rollingWeek[6]).toBe("2026-12-24");
+
+		const rollingMonth = getRollingMonthCalendarDates("2026-12-18");
+		expect(rollingMonth).toHaveLength(35);
+		expect(rollingMonth[0]).toBe("2026-12-18");
+		expect(rollingMonth[34]).toBe("2027-01-21");
+
+		const periodYearMonths = getYearMonthStarts("2026-12-18", "period");
+		expect(periodYearMonths).toHaveLength(12);
+		expect(periodYearMonths[0]).toBe("2026-01-01");
+		expect(periodYearMonths[11]).toBe("2026-12-01");
+
+		const rollingYearMonths = getYearMonthStarts("2026-12-18", "rolling");
+		expect(rollingYearMonths).toHaveLength(12);
+		expect(rollingYearMonths[0]).toBe("2026-12-01");
+		expect(rollingYearMonths[1]).toBe("2027-01-01");
+		expect(rollingYearMonths[11]).toBe("2027-11-01");
 	});
 
 	it("groups due tasks by date and sorts active, priority, then title", () => {

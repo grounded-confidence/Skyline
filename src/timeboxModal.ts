@@ -17,9 +17,11 @@ import {
 	WeekdayKey,
 } from "./types";
 import {
+	formatMinutesToHHMM,
 	getAvailableTimezones,
 	parseTimeToMinutes,
 	resolveEffectiveTimezone,
+	shiftIsoDate,
 	todayIsoInTimezone,
 } from "./timezone";
 import { VaultService } from "./vaultService";
@@ -136,7 +138,8 @@ export class TimeboxModal extends Modal {
 		const existing = defaults.existing;
 		const defaultTz = resolveEffectiveTimezone(settings.defaultTimezone);
 
-		this.mode = existing?.mode ?? defaults.mode ?? "idea";
+		const rawMode = existing?.mode ?? defaults.mode ?? "idea";
+		this.mode = rawMode === "play" ? "idea" : rawMode;
 		this.colour = existing?.colour ?? "";
 		this.timezone = existing?.timezone || defaults.timezone || defaultTz;
 		this.date =
@@ -178,9 +181,9 @@ export class TimeboxModal extends Modal {
 			return "Event";
 		}
 		if (this.mode === "projects") {
-			return "Project hours";
+			return "Project session";
 		}
-		return "Play time";
+		return "Focus session";
 	}
 
 	private syncAutoTitle(): void {
@@ -243,13 +246,12 @@ export class TimeboxModal extends Modal {
 			}
 		}
 
-		// Mode switcher
+		// Mode switcher (Focus | Project | Event)
 		const modeWrap = contentEl.createDiv({ cls: "skyline-tb-mode-bar" });
 		const modes: Array<{ key: TimeboxMode; label: string }> = [
 			{ key: "idea", label: "Focus" },
+			{ key: "projects", label: "Project" },
 			{ key: "event", label: "Event" },
-			{ key: "projects", label: "Project hours" },
-			{ key: "play", label: "Play" },
 		];
 		const modeButtons: HTMLButtonElement[] = [];
 		for (const item of modes) {
@@ -286,13 +288,15 @@ export class TimeboxModal extends Modal {
 			this.colour = val;
 		});
 
-		// Date & Time row (supports single-day and multiday time-boxes)
-		const timingGrid = contentEl.createDiv({ cls: "skyline-tb-timing-grid is-multiday" });
+		// Date & Time card (supports single-day and multiday time-boxes)
+		const timingWrap = contentEl.createDiv({ cls: "skyline-tb-timing-card" });
+		const timingGrid = timingWrap.createDiv({ cls: "skyline-tb-timing-grid is-multiday" });
 
 		const dateField = timingGrid.createDiv({ cls: "skyline-tb-field" });
 		dateField.createEl("label", { text: "Start date" });
 		const dateInput = dateField.createEl("input", {
 			type: "date",
+			cls: "skyline-tb-datetime-input",
 			value: this.date,
 		});
 
@@ -300,8 +304,102 @@ export class TimeboxModal extends Modal {
 		endDateField.createEl("label", { text: "End date" });
 		const endDateInput = endDateField.createEl("input", {
 			type: "date",
+			cls: "skyline-tb-datetime-input",
 			value: this.endDate || this.date,
 		});
+
+		const startField = timingGrid.createDiv({ cls: "skyline-tb-field" });
+		startField.createEl("label", { text: "Start time" });
+		const startInput = startField.createEl("input", {
+			type: "time",
+			cls: "skyline-tb-datetime-input",
+			value: this.startTime,
+		});
+
+		const endField = timingGrid.createDiv({ cls: "skyline-tb-field" });
+		endField.createEl("label", { text: "End time" });
+		const endInput = endField.createEl("input", {
+			type: "time",
+			cls: "skyline-tb-datetime-input",
+			value: this.endTime,
+		});
+
+		const durationBar = timingWrap.createDiv({ cls: "skyline-tb-duration-bar" });
+		const durationLabelEl = durationBar.createSpan({ cls: "skyline-tb-duration-label" });
+		const quickDurations = durationBar.createDiv({ cls: "skyline-tb-duration-chips" });
+
+		const computeDurationMinutes = (): number | null => {
+			const sMins = parseTimeToMinutes(this.startTime);
+			const eMins = parseTimeToMinutes(this.endTime);
+			if (sMins === null || eMins === null) return null;
+			const effEndDate = this.endDate && this.endDate > this.date ? this.endDate : this.date;
+			let dayDiff = 0;
+			if (effEndDate > this.date) {
+				const sUtc = Date.parse(`${this.date}T00:00:00Z`);
+				const eUtc = Date.parse(`${effEndDate}T00:00:00Z`);
+				if (!Number.isNaN(sUtc) && !Number.isNaN(eUtc)) {
+					dayDiff = Math.max(0, Math.round((eUtc - sUtc) / 86_400_000));
+				}
+			}
+			const total = dayDiff * 1440 + (eMins - sMins);
+			return total > 0 ? total : dayDiff === 0 && eMins <= sMins ? total + 1440 : null;
+		};
+
+		const syncDurationLabel = (): void => {
+			const mins = computeDurationMinutes();
+			if (mins === null || mins <= 0) {
+				durationLabelEl.setText("");
+				return;
+			}
+			const days = Math.floor(mins / 1440);
+			const remAfterDays = mins % 1440;
+			const hours = Math.floor(remAfterDays / 60);
+			const remMins = remAfterDays % 60;
+			const parts: string[] = [];
+			if (days > 0) parts.push(`${days}d`);
+			if (hours > 0) parts.push(`${hours}h`);
+			if (remMins > 0) parts.push(`${remMins}m`);
+			durationLabelEl.setText(`Duration: ${parts.join(" ") || "0m"}`);
+		};
+
+		const applyQuickDuration = (deltaMinutes: number): void => {
+			const sMins = parseTimeToMinutes(this.startTime) ?? 9 * 60;
+			const totalEnd = sMins + deltaMinutes;
+			const extraDays = Math.floor(totalEnd / 1440);
+			const endMinsOfDay = totalEnd % 1440;
+			this.endTime = formatMinutesToHHMM(endMinsOfDay);
+			endInput.value = this.endTime;
+			this.endDate = extraDays > 0 ? shiftIsoDate(this.date, extraDays) : this.date;
+			endDateInput.value = this.endDate;
+			syncDurationLabel();
+		};
+
+		const durationPresets: ReadonlyArray<{ label: string; minutes?: number; allDay?: boolean }> = [
+			{ label: "30m", minutes: 30 },
+			{ label: "1h", minutes: 60 },
+			{ label: "2h", minutes: 120 },
+			{ label: "All day", allDay: true },
+		];
+		for (const preset of durationPresets) {
+			const chip = quickDurations.createEl("button", {
+				text: preset.label,
+				cls: "skyline-tb-duration-chip",
+				attr: { type: "button" },
+			});
+			chip.addEventListener("click", () => {
+				if (preset.allDay) {
+					this.startTime = "00:00";
+					this.endTime = "00:00";
+					this.endDate = shiftIsoDate(this.date, 1);
+					startInput.value = this.startTime;
+					endInput.value = this.endTime;
+					endDateInput.value = this.endDate;
+					syncDurationLabel();
+				} else if (preset.minutes) {
+					applyQuickDuration(preset.minutes);
+				}
+			});
+		}
 
 		dateInput.addEventListener("change", () => {
 			const prevDate = this.date;
@@ -310,30 +408,34 @@ export class TimeboxModal extends Modal {
 				this.endDate = this.date;
 				endDateInput.value = this.endDate;
 			}
+			syncDurationLabel();
 		});
 		endDateInput.addEventListener("change", () => {
 			this.endDate = endDateInput.value;
-		});
-
-		const startField = timingGrid.createDiv({ cls: "skyline-tb-field" });
-		startField.createEl("label", { text: "Start" });
-		const startInput = startField.createEl("input", {
-			type: "time",
-			value: this.startTime,
+			syncDurationLabel();
 		});
 		startInput.addEventListener("change", () => {
-			if (startInput.value) this.startTime = startInput.value;
-		});
-
-		const endField = timingGrid.createDiv({ cls: "skyline-tb-field" });
-		endField.createEl("label", { text: "End" });
-		const endInput = endField.createEl("input", {
-			type: "time",
-			value: this.endTime,
+			if (!startInput.value) return;
+			const prevDuration = computeDurationMinutes();
+			this.startTime = startInput.value;
+			const sMins = parseTimeToMinutes(this.startTime);
+			const eMins = parseTimeToMinutes(this.endTime);
+			if (
+				sMins !== null &&
+				eMins !== null &&
+				(!this.endDate || this.endDate === this.date) &&
+				eMins <= sMins
+			) {
+				applyQuickDuration(prevDuration && prevDuration > 0 && prevDuration < 1440 ? prevDuration : 60);
+				return;
+			}
+			syncDurationLabel();
 		});
 		endInput.addEventListener("change", () => {
 			if (endInput.value) this.endTime = endInput.value;
+			syncDurationLabel();
 		});
+		syncDurationLabel();
 
 		// Timezone selector
 		const defaultTz = resolveEffectiveTimezone(this.settings.defaultTimezone);
@@ -598,11 +700,11 @@ export class TimeboxModal extends Modal {
 
 		if (this.mode === "projects") {
 			container.createDiv({
-				text: "Project hours rules",
+				text: "Project filter rules",
 				cls: "skyline-tb-rules-heading",
 			});
 			container.createEl("p", {
-				text: "Set each project to Neither (default), Include, or Exclude. If any project is Included, only Included projects appear in Priorities and Notes during these hours. If only Exclusions are set, everything except Excluded projects appears.",
+				text: "Set each project to Neither (default), Include, or Exclude. If any project is Included, only Included projects appear in Priorities and Projects during these hours. If only Exclusions are set, everything except Excluded projects appears.",
 				cls: "skyline-tb-rules-desc",
 			});
 
@@ -714,20 +816,18 @@ export class TimeboxModal extends Modal {
 			new Notice("Please choose a date or select recurring weekdays.");
 			return;
 		}
-		if (this.mode === "idea" && !this.ideaId) {
-			new Notice("Please select a note to focus on.");
-			return;
-		}
+		const effectiveMode: TimeboxMode =
+			this.mode === "idea" && !this.ideaId && !this.taskId ? "play" : this.mode;
 
 		const includedProjects: string[] = [];
 		const excludedProjects: string[] = [];
-		if (this.mode === "projects") {
+		if (effectiveMode === "projects") {
 			for (const [key, state] of this.projectRules.entries()) {
 				if (state === "include") includedProjects.push(key);
 				else if (state === "exclude") excludedProjects.push(key);
 			}
 			if (includedProjects.length === 0 && excludedProjects.length === 0) {
-				new Notice("Include or exclude at least one project for Project hours.");
+				new Notice("Include or exclude at least one project for a Project time-box.");
 				return;
 			}
 		}
@@ -741,7 +841,7 @@ export class TimeboxModal extends Modal {
 			if (this.defaults.existing) {
 				await this.vaultService.updateTimebox(this.defaults.existing, {
 					title: cleanTitle,
-					mode: this.mode,
+					mode: effectiveMode,
 					colour: this.colour,
 					date: cleanDate || null,
 					endDate: isMultiday ? cleanEndDate : null,
@@ -750,7 +850,7 @@ export class TimeboxModal extends Modal {
 					timezone: this.timezone,
 					repeatDays,
 					ideaId: this.ideaId || null,
-					taskId: this.mode === "idea" ? this.taskId || null : null,
+					taskId: effectiveMode === "idea" ? this.taskId || null : null,
 					notePath: this.notePath.trim() || null,
 					includedProjects,
 					excludedProjects,
@@ -759,7 +859,7 @@ export class TimeboxModal extends Modal {
 			} else {
 				await this.vaultService.createTimebox({
 					title: cleanTitle,
-					mode: this.mode,
+					mode: effectiveMode,
 					colour: this.colour,
 					date: cleanDate || null,
 					endDate: isMultiday ? cleanEndDate : null,
@@ -768,7 +868,7 @@ export class TimeboxModal extends Modal {
 					timezone: this.timezone,
 					repeatDays,
 					ideaId: this.ideaId || null,
-					taskId: this.mode === "idea" ? this.taskId || null : null,
+					taskId: effectiveMode === "idea" ? this.taskId || null : null,
 					notePath: this.notePath.trim() || null,
 					includedProjects,
 					excludedProjects,

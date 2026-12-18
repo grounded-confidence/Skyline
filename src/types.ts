@@ -29,6 +29,7 @@ export type TaskStatus = "todo" | "in-progress" | "done";
 export type TaskBucket = "due-soon" | "next" | "later";
 export type ActiveViewMode = "focus" | "priorities" | "ideas" | "calendar" | "direction";
 export type CalendarSubView = "day" | "week" | "month" | "year";
+export type CalendarAnchorMode = "period" | "rolling";
 export type PrioritiesTimeframe = "day" | "week" | "month";
 export type NoteSortBy =
 	| "priority"

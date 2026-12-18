@@ -78,6 +78,7 @@ import {
 	ActiveViewMode,
 	BoardCell,
 	BoardRow,
+	CalendarAnchorMode,
 	CalendarSubView,
 	GroupTreeNode,
 	NEEDS_ATTENTION_COLUMN,
@@ -107,6 +108,8 @@ export class SkylineView extends ItemView {
 	private activeView: ActiveViewMode;
 	private calendarSubView: CalendarSubView;
 	private calendarAnchorDateIso: string;
+	private calendarAnchorMode: CalendarAnchorMode = "period";
+	private pendingCalendarScroll: "now" | "top" | null = null;
 	private hasScrolledCalendarOnce = false;
 	private timeboxOverride: TimeboxFilterOverride = "auto";
 	private searchQuery = "";
@@ -478,6 +481,7 @@ export class SkylineView extends ItemView {
 				settings: this.plugin.settings,
 				subView: this.calendarSubView,
 				anchorDateIso: this.calendarAnchorDateIso,
+				anchorMode: this.calendarAnchorMode,
 				nowUtcMs,
 				callbacks: {
 					onChangeSubView: (nextSub) => {
@@ -487,12 +491,21 @@ export class SkylineView extends ItemView {
 						this.calendarAnchorDateIso = nextDate;
 						this.render();
 					},
+					onSelectAnchorMode: (mode, nextDate) => {
+						this.calendarAnchorMode = mode;
+						this.calendarAnchorDateIso = nextDate;
+						if (this.calendarSubView === "day" || this.calendarSubView === "week") {
+							this.pendingCalendarScroll = mode === "rolling" ? "now" : "top";
+						}
+						this.render();
+					},
 					onOpenDay: (nextDate) => {
 						this.calendarAnchorDateIso = nextDate;
 						this.setCalendarSubView("day");
 					},
 					onOpenMonth: (nextDate) => {
 						this.calendarAnchorDateIso = nextDate;
+						this.calendarAnchorMode = "period";
 						this.setCalendarSubView("month");
 					},
 					onOpenCreateModal: (prefill) => {
@@ -549,14 +562,27 @@ export class SkylineView extends ItemView {
 				},
 			});
 
-			if (!this.hasScrolledCalendarOnce && this.boardScrollEl) {
+			const pendingScroll = this.pendingCalendarScroll;
+			this.pendingCalendarScroll = null;
+			if (this.boardScrollEl && (pendingScroll || !this.hasScrolledCalendarOnce)) {
 				this.hasScrolledCalendarOnce = true;
 				if (this.calendarSubView === "day" || this.calendarSubView === "week") {
-					const viewTz = resolveEffectiveTimezone(this.plugin.settings.defaultTimezone);
-					const nowParts = getZonedParts(nowUtcMs, viewTz);
-					const targetHour = Math.max(0, Math.min(18, nowParts.hour - 1));
-					this.boardScrollEl.scrollTop = targetHour * CALENDAR_HOUR_HEIGHT_PX;
+					if (pendingScroll === "top") {
+						this.boardScrollEl.scrollTop = 0;
+					} else {
+						const viewTz = resolveEffectiveTimezone(this.plugin.settings.defaultTimezone);
+						const nowParts = getZonedParts(nowUtcMs, viewTz);
+						const targetHour =
+							pendingScroll === "now"
+								? Math.max(0, Math.min(20, nowParts.hour))
+								: Math.max(0, Math.min(18, nowParts.hour - 1));
+						this.boardScrollEl.scrollTop = targetHour * CALENDAR_HOUR_HEIGHT_PX;
+					}
 				}
+			}
+			if (pendingScroll) {
+				// Prevent the generic prevScrollTop restore below from overwriting our explicit jump.
+				this.boardScrollEl = null;
 			}
 		} else if (this.activeView === "direction") {
 			if (!this.directionLoaded && !this.directionLoading) {
@@ -1192,73 +1218,25 @@ export class SkylineView extends ItemView {
 			});
 			this.renderNewMenuButton(left, workspace, focusedProjectId);
 
-			if (this.activeView === "priorities") {
-				const seg = left.createDiv({
-					cls: "skyline-segmented skyline-prio-timeframe-switch",
-					attr: { role: "tablist", "aria-label": "Priorities timeframe" },
+			if (this.activeView === "ideas" && Platform.isMobile) {
+				const seg = left.createDiv({ cls: "skyline-segmented" });
+				const projTab = seg.createEl("button", {
+					text: "Projects",
+					cls: `skyline-segment-btn ${this.mobileSurface === "projects" ? "is-active" : ""}`,
 				});
-				const timeframes: ReadonlyArray<{ value: PrioritiesTimeframe; label: string }> = [
-					{ value: "day", label: "Day" },
-					{ value: "week", label: "Week" },
-					{ value: "month", label: "Month" },
-				];
-				for (const tf of timeframes) {
-					const isActive = this.plugin.settings.prioritiesTimeframe === tf.value;
-					const btn = seg.createEl("button", {
-						text: tf.label,
-						cls: `skyline-segment-btn ${isActive ? "is-active" : ""}`,
-						attr: {
-							type: "button",
-							role: "tab",
-							"aria-selected": String(isActive),
-						},
-					});
-					btn.addEventListener("click", () => {
-						if (this.plugin.settings.prioritiesTimeframe === tf.value) return;
-						void (async () => {
-							this.plugin.settings.prioritiesTimeframe = tf.value;
-							await this.plugin.saveSettingsWithoutRefresh();
-							this.render();
-						})();
-					});
-				}
-			}
+				projTab.addEventListener("click", () => {
+					this.mobileSurface = "projects";
+					this.render();
+				});
 
-			if (this.activeView === "ideas") {
-				if (Platform.isMobile) {
-					const seg = left.createDiv({ cls: "skyline-segmented" });
-					const projTab = seg.createEl("button", {
-						text: "Projects",
-						cls: `skyline-segment-btn ${this.mobileSurface === "projects" ? "is-active" : ""}`,
-					});
-					projTab.addEventListener("click", () => {
-						this.mobileSurface = "projects";
-						this.render();
-					});
-
-					const boardTab = seg.createEl("button", {
-						text: "Matrix",
-						cls: `skyline-segment-btn ${this.mobileSurface === "swimlane" ? "is-active" : ""}`,
-					});
-					boardTab.addEventListener("click", () => {
-						this.mobileSurface = "swimlane";
-						this.render();
-					});
-				} else if (model.rows.length > 1) {
-					const focusSelect = left.createEl("select", {
-						cls: "dropdown skyline-focus-select",
-						attr: { "aria-label": "Focus on a project" },
-					});
-					focusSelect.createEl("option", { value: "", text: "All projects" });
-					for (const r of model.rows) {
-						focusSelect.createEl("option", { value: r.key, text: r.name });
-					}
-					focusSelect.value = this.focusedRowKey ?? "";
-					focusSelect.addEventListener("change", () => {
-						this.focusedRowKey = focusSelect.value || null;
-						this.render();
-					});
-				}
+				const boardTab = seg.createEl("button", {
+					text: "Matrix",
+					cls: `skyline-segment-btn ${this.mobileSurface === "swimlane" ? "is-active" : ""}`,
+				});
+				boardTab.addEventListener("click", () => {
+					this.mobileSurface = "swimlane";
+					this.render();
+				});
 			}
 		}
 
@@ -1269,104 +1247,111 @@ export class SkylineView extends ItemView {
 		// Right controls
 		const right = toolbar.createDiv({ cls: "skyline-toolbar-right" });
 
-		if (this.activeView === "priorities" || this.activeView === "ideas") {
-			const searchWrap = right.createDiv({ cls: "skyline-search-wrap" });
-			const searchIcon = searchWrap.createSpan({ cls: "skyline-search-icon" });
-			setIcon(searchIcon, "search");
-			const searchInput = searchWrap.createEl("input", {
-				type: "text",
-				placeholder: "Filter...",
-				value: this.searchQuery,
-				cls: "skyline-search-input",
+		if (this.activeView === "ideas") {
+			this.renderNoteFilterAndSortControls(right);
+		}
+	}
+
+	private renderNoteFilterAndSortControls(parent: HTMLElement): void {
+		const searchWrap = parent.createDiv({ cls: "skyline-search-wrap" });
+		const searchIcon = searchWrap.createSpan({ cls: "skyline-search-icon" });
+		setIcon(searchIcon, "search");
+		const searchInput = searchWrap.createEl("input", {
+			type: "text",
+			placeholder: "Filter...",
+			value: this.searchQuery,
+			cls: "skyline-search-input",
+		});
+		searchInput.addEventListener("input", () => {
+			this.searchQuery = searchInput.value;
+			this.render();
+		});
+		if (this.searchQuery.length > 0) {
+			const clearBtn = searchWrap.createEl("button", {
+				cls: "clickable-icon skyline-search-clear",
+				attr: { "aria-label": "Clear filter" },
 			});
-			searchInput.addEventListener("input", () => {
-				this.searchQuery = searchInput.value;
+			setIcon(clearBtn, "x");
+			clearBtn.addEventListener("click", () => {
+				this.searchQuery = "";
 				this.render();
-			});
-			if (this.searchQuery.length > 0) {
-				const clearBtn = searchWrap.createEl("button", {
-					cls: "clickable-icon skyline-search-clear",
-					attr: { "aria-label": "Clear filter" },
-				});
-				setIcon(clearBtn, "x");
-				clearBtn.addEventListener("click", () => {
-					this.searchQuery = "";
-					this.render();
-				});
-			}
-
-			// Sort notes dropdown
-			const sortWrap = right.createDiv({ cls: "skyline-sort-wrap" });
-			const sortIcon = sortWrap.createSpan({ cls: "skyline-sort-icon" });
-			setIcon(sortIcon, "arrow-up-down");
-			const sortSelect = sortWrap.createEl("select", {
-				cls: "dropdown skyline-sort-select",
-				attr: {
-					"aria-label": "Sort notes by",
-					title: "Sort notes by",
-				},
-			});
-			for (const opt of NOTE_SORT_OPTIONS) {
-				sortSelect.createEl("option", { value: opt.value, text: opt.label });
-			}
-			sortSelect.value = this.plugin.settings.noteSortBy;
-			sortSelect.addEventListener("change", () => {
-				void (async () => {
-					this.plugin.settings.noteSortBy = sortSelect.value as NoteSortBy;
-					await this.plugin.saveSettingsWithoutRefresh();
-					this.render();
-				})();
-			});
-
-			// Toggle: Note content on Idea cards
-			const showContent = this.plugin.settings.showNoteContent;
-			const contentToggleBtn = right.createEl("button", {
-				cls: `skyline-btn-subtle skyline-content-toggle ${showContent ? "is-active" : ""}`,
-				attr: {
-					"aria-pressed": showContent ? "true" : "false",
-					title: showContent
-						? "Showing note content on cards: click to show only title and properties"
-						: "Showing title and properties: click to also show note content",
-				},
-			});
-			const contentIcon = contentToggleBtn.createSpan({ cls: "skyline-btn-icon" });
-			setIcon(contentIcon, showContent ? "book-open" : "file-text");
-			contentToggleBtn.createSpan({
-				text: showContent ? "Content: On" : "Content: Off",
-				cls: "skyline-btn-label",
-			});
-			contentToggleBtn.addEventListener("click", () => {
-				void (async () => {
-					this.plugin.settings.showNoteContent = !this.plugin.settings.showNoteContent;
-					await this.plugin.saveSettingsWithoutRefresh();
-					this.render();
-				})();
 			});
 		}
 
-		if (
-			this.activeView === "ideas" &&
-			this.focusedRowKey === null &&
-			!(Platform.isMobile && this.mobileSurface === "projects") &&
-			model.rows.length > 1
-		) {
-			const collapsedSet = new Set(this.plugin.settings.collapsedRows);
-			const allCollapsed = model.rows.every((r) => collapsedSet.has(r.key));
-			const toggleRowsBtn = right.createEl("button", {
-				cls: "clickable-icon skyline-icon-btn",
+		// Sort notes dropdown
+		const sortWrap = parent.createDiv({ cls: "skyline-sort-wrap" });
+		const sortIcon = sortWrap.createSpan({ cls: "skyline-sort-icon" });
+		setIcon(sortIcon, "arrow-up-down");
+		const sortSelect = sortWrap.createEl("select", {
+			cls: "dropdown skyline-sort-select",
+			attr: {
+				"aria-label": "Sort notes by",
+				title: "Sort notes by",
+			},
+		});
+		for (const opt of NOTE_SORT_OPTIONS) {
+			sortSelect.createEl("option", { value: opt.value, text: opt.label });
+		}
+		sortSelect.value = this.plugin.settings.noteSortBy;
+		sortSelect.addEventListener("change", () => {
+			void (async () => {
+				this.plugin.settings.noteSortBy = sortSelect.value as NoteSortBy;
+				await this.plugin.saveSettingsWithoutRefresh();
+				this.render();
+			})();
+		});
+
+		// Toggle: Note content on Idea cards
+		const showContent = this.plugin.settings.showNoteContent;
+		const contentToggleBtn = parent.createEl("button", {
+			cls: `skyline-btn-subtle skyline-content-toggle ${showContent ? "is-active" : ""}`,
+			attr: {
+				"aria-pressed": showContent ? "true" : "false",
+				title: showContent
+					? "Showing note content on cards: click to show only title and properties"
+					: "Showing title and properties: click to also show note content",
+			},
+		});
+		const contentIcon = contentToggleBtn.createSpan({ cls: "skyline-btn-icon" });
+		setIcon(contentIcon, showContent ? "book-open" : "file-text");
+		contentToggleBtn.createSpan({
+			text: showContent ? "Content: On" : "Content: Off",
+			cls: "skyline-btn-label",
+		});
+		contentToggleBtn.addEventListener("click", () => {
+			void (async () => {
+				this.plugin.settings.showNoteContent = !this.plugin.settings.showNoteContent;
+				await this.plugin.saveSettingsWithoutRefresh();
+				this.render();
+			})();
+		});
+	}
+
+	private renderPrioritiesTimeframeSwitch(parent: HTMLElement): void {
+		const seg = parent.createDiv({
+			cls: "skyline-segmented skyline-prio-timeframe-switch",
+			attr: { role: "tablist", "aria-label": "Priorities timeframe" },
+		});
+		const timeframes: ReadonlyArray<{ value: PrioritiesTimeframe; label: string }> = [
+			{ value: "day", label: "Day" },
+			{ value: "week", label: "Week" },
+			{ value: "month", label: "Month" },
+		];
+		for (const tf of timeframes) {
+			const isActive = this.plugin.settings.prioritiesTimeframe === tf.value;
+			const btn = seg.createEl("button", {
+				text: tf.label,
+				cls: `skyline-segment-btn ${isActive ? "is-active" : ""}`,
 				attr: {
-					"aria-label": allCollapsed ? "Expand all rows" : "Collapse all rows",
-					title: allCollapsed ? "Expand all rows" : "Collapse all rows",
+					type: "button",
+					role: "tab",
+					"aria-selected": String(isActive),
 				},
 			});
-			setIcon(toggleRowsBtn, allCollapsed ? "chevrons-up-down" : "chevrons-down-up");
-			toggleRowsBtn.addEventListener("click", () => {
+			btn.addEventListener("click", () => {
+				if (this.plugin.settings.prioritiesTimeframe === tf.value) return;
 				void (async () => {
-					if (allCollapsed) {
-						this.plugin.settings.collapsedRows = [];
-					} else {
-						this.plugin.settings.collapsedRows = model.rows.map((r) => r.key);
-					}
+					this.plugin.settings.prioritiesTimeframe = tf.value;
 					await this.plugin.saveSettingsWithoutRefresh();
 					this.render();
 				})();
@@ -2041,6 +2026,7 @@ export class SkylineView extends ItemView {
 			cls: "skyline-count-pill",
 			attr: { title: `${totalOccurrences} scheduled ${totalOccurrences === 1 ? "time-box" : "time-boxes"}` },
 		});
+		this.renderPrioritiesTimeframeSwitch(header);
 
 		const listWrap = pane.createDiv({ cls: "skyline-prio-tb-list" });
 		const formatDayLabel = (iso: string): string => {
@@ -2150,13 +2136,11 @@ export class SkylineView extends ItemView {
 					card.createDiv({ text: titleText, cls: "skyline-prio-tb-title" });
 
 					const modeLabel =
-						tb.mode === "idea"
+						tb.mode === "idea" || tb.mode === "play"
 							? "Focus"
 							: tb.mode === "projects"
-								? "Projects"
-								: tb.mode === "play"
-									? "Play"
-									: "Event";
+								? "Project"
+								: "Event";
 					const meta = card.createDiv({ cls: "skyline-prio-tb-meta" });
 					meta.createSpan({ text: modeLabel, cls: "skyline-badge" });
 
@@ -2690,7 +2674,10 @@ export class SkylineView extends ItemView {
 		const hasConfiguredSchedules =
 			Object.keys(this.plugin.settings.prioritiesProjectSchedules ?? {}).length > 0;
 
-		const scheduleBtn = header.createEl("button", {
+		const controls = header.createDiv({ cls: "skyline-prio-pane-controls" });
+		this.renderNoteFilterAndSortControls(controls);
+
+		const scheduleBtn = controls.createEl("button", {
 			cls: `skyline-btn-subtle ${hasConfiguredSchedules ? "is-active" : ""}`,
 			attr: {
 				type: "button",
@@ -3191,13 +3178,50 @@ export class SkylineView extends ItemView {
 		// Sticky matrix header row: left corner + status columns
 		const headerRow = matrix.createDiv({ cls: "skyline-matrix-header" });
 		const corner = headerRow.createDiv({ cls: "skyline-matrix-corner" });
-		corner.createSpan({ text: "Projects", cls: "skyline-matrix-corner-label" });
+		const collapsedSet = new Set(this.plugin.settings.collapsedRows);
+		if (model.rows.length > 1) {
+			const focusSelect = corner.createEl("select", {
+				cls: "dropdown skyline-focus-select skyline-matrix-project-select",
+				attr: { "aria-label": "Focus on a project" },
+			});
+			focusSelect.createEl("option", { value: "", text: "All projects" });
+			for (const r of model.rows) {
+				focusSelect.createEl("option", { value: r.key, text: r.name });
+			}
+			focusSelect.value = this.focusedRowKey ?? "";
+			focusSelect.addEventListener("change", () => {
+				this.focusedRowKey = focusSelect.value || null;
+				this.render();
+			});
+
+			const allCollapsed = model.rows.every((r) => collapsedSet.has(r.key));
+			const toggleRowsBtn = corner.createEl("button", {
+				cls: "clickable-icon skyline-icon-btn skyline-matrix-collapse-all-btn",
+				attr: {
+					type: "button",
+					"aria-label": allCollapsed ? "Expand all rows" : "Collapse all rows",
+					title: allCollapsed ? "Expand all rows" : "Collapse all rows",
+				},
+			});
+			setIcon(toggleRowsBtn, allCollapsed ? "chevrons-up-down" : "chevrons-down-up");
+			toggleRowsBtn.addEventListener("click", () => {
+				void (async () => {
+					if (allCollapsed) {
+						this.plugin.settings.collapsedRows = [];
+					} else {
+						this.plugin.settings.collapsedRows = model.rows.map((r) => r.key);
+					}
+					await this.plugin.saveSettingsWithoutRefresh();
+					this.render();
+				})();
+			});
+		} else {
+			corner.createSpan({ text: "Projects", cls: "skyline-matrix-corner-label" });
+		}
 
 		for (const col of model.columns) {
 			this.renderStageHeaderCell(headerRow, col, model.rows);
 		}
-
-		const collapsedSet = new Set(this.plugin.settings.collapsedRows);
 
 		for (const row of model.rows) {
 			const isCollapsed =

@@ -3,9 +3,13 @@ import {
 	CalendarTaskEntry,
 	getMonthCalendarDates,
 	getMonthStartIso,
+	getRollingMonthCalendarDates,
+	getWeekCalendarDates,
+	getYearMonthStarts,
 	getYearOverviewDates,
 	groupTasksForCalendar,
 	shiftCalendarAnchor,
+	shiftIsoMonth,
 } from "./calendarRanges";
 import { applySkylineColourStyle, skylineColourClass } from "./colours";
 import { buildMonthWeekLayout, MonthWeekSpan } from "./monthLayout";
@@ -13,13 +17,13 @@ import { buildCalendarSegments } from "./timeboxEngine";
 import {
 	formatMinutesToHHMM,
 	formatShortTimezoneLabel,
-	getWeekStartIso,
 	getZonedParts,
 	resolveEffectiveTimezone,
 	shiftIsoDate,
 	todayIsoInTimezone,
 } from "./timezone";
 import {
+	CalendarAnchorMode,
 	CalendarSegment,
 	CalendarSubView,
 	ResolvedTask,
@@ -79,6 +83,7 @@ const SUB_VIEW_LABELS: Record<CalendarSubView, string> = {
 export interface CalendarRenderCallbacks {
 	onChangeSubView: (subView: CalendarSubView) => void;
 	onNavigateAnchorDate: (nextDateIso: string) => void;
+	onSelectAnchorMode: (mode: CalendarAnchorMode, nextDateIso: string) => void;
 	onOpenDay: (dateIso: string) => void;
 	onOpenMonth: (dateIso: string) => void;
 	onOpenCreateModal: (prefill: {
@@ -132,18 +137,39 @@ function formatRangeHeading(dates: string[]): string {
 	return `${first.day} ${SHORT_MONTHS[first.month]} ${first.year} - ${last.day} ${SHORT_MONTHS[last.month]} ${last.year}`;
 }
 
-function formatCalendarHeading(
+function formatRollingButtonLabel(
 	subView: CalendarSubView,
-	anchorDateIso: string,
-	visibleDates: string[]
+	dateIso: string,
+	todayIso: string
 ): string {
-	if (subView === "month" || subView === "year") {
-		const anchor = parseIsoParts(anchorDateIso);
-		return subView === "month"
-			? `${LONG_MONTHS[anchor.month]} ${anchor.year}`
-			: String(anchor.year);
+	if (subView === "day") {
+		return dateIso === todayIso ? "Now" : formatRangeHeading([dateIso]);
 	}
-	return formatRangeHeading(visibleDates);
+	if (subView === "week") {
+		return formatRangeHeading(getWeekCalendarDates(dateIso, "rolling"));
+	}
+	if (subView === "month") {
+		const endIso = shiftIsoDate(shiftIsoMonth(dateIso, 1), -1);
+		return formatRangeHeading([dateIso, endIso]);
+	}
+	const months = getYearMonthStarts(dateIso, "rolling");
+	const first = parseIsoParts(months[0]!);
+	const last = parseIsoParts(months[months.length - 1]!);
+	return `${SHORT_MONTHS[first.month]} ${first.year} - ${SHORT_MONTHS[last.month]} ${last.year}`;
+}
+
+function formatPeriodButtonLabel(subView: CalendarSubView, dateIso: string): string {
+	if (subView === "day") {
+		return formatRangeHeading([dateIso]);
+	}
+	if (subView === "week") {
+		return formatRangeHeading(getWeekCalendarDates(dateIso, "period"));
+	}
+	const anchor = parseIsoParts(dateIso);
+	if (subView === "month") {
+		return `${LONG_MONTHS[anchor.month]} ${anchor.year}`;
+	}
+	return String(anchor.year);
 }
 
 function summariseProjectRules(
@@ -176,10 +202,20 @@ export function renderCalendarView(params: {
 	settings: SkylineSettings;
 	subView: CalendarSubView;
 	anchorDateIso: string;
+	anchorMode: CalendarAnchorMode;
 	nowUtcMs: number;
 	callbacks: CalendarRenderCallbacks;
 }): HTMLElement {
-	const { container, workspace, settings, subView, anchorDateIso, nowUtcMs, callbacks } = params;
+	const {
+		container,
+		workspace,
+		settings,
+		subView,
+		anchorDateIso,
+		anchorMode,
+		nowUtcMs,
+		callbacks,
+	} = params;
 
 	const viewTz = resolveEffectiveTimezone(settings.defaultTimezone);
 	const todayIso = todayIsoInTimezone(viewTz, nowUtcMs);
@@ -189,10 +225,7 @@ export function renderCalendarView(params: {
 	if (subView === "day") {
 		visibleDates.push(anchorDateIso);
 	} else if (subView === "week") {
-		const weekStart = getWeekStartIso(anchorDateIso);
-		for (let i = 0; i < 7; i++) {
-			visibleDates.push(shiftIsoDate(weekStart, i));
-		}
+		visibleDates.push(...getWeekCalendarDates(anchorDateIso, anchorMode));
 	}
 
 	const surface = container.createDiv({ cls: "skyline-calendar-surface" });
@@ -210,12 +243,27 @@ export function renderCalendarView(params: {
 		callbacks.onNavigateAnchorDate(shiftCalendarAnchor(subView, anchorDateIso, -1));
 	});
 
+	const rollingLabelDate = anchorMode === "rolling" ? anchorDateIso : todayIso;
+	const isRollingActive = anchorMode === "rolling";
+	const rollingTooltip =
+		subView === "day"
+			? "Show today starting from now"
+			: subView === "week"
+				? "Show week starting from today"
+				: subView === "month"
+					? "Show month starting from today"
+					: "Show 12 months starting from this month";
 	const todayBtn = navGroup.createEl("button", {
-		text: "Today",
-		cls: "skyline-btn-subtle",
+		text: formatRollingButtonLabel(subView, rollingLabelDate, todayIso),
+		cls: `skyline-btn-subtle skyline-cal-today-btn ${isRollingActive ? "is-active" : ""}`,
+		attr: {
+			type: "button",
+			title: rollingTooltip,
+			"aria-pressed": String(isRollingActive),
+		},
 	});
 	todayBtn.addEventListener("click", () => {
-		callbacks.onNavigateAnchorDate(todayIso);
+		callbacks.onSelectAnchorMode("rolling", todayIso);
 	});
 
 	const nextBtn = navGroup.createEl("button", {
@@ -227,9 +275,25 @@ export function renderCalendarView(params: {
 		callbacks.onNavigateAnchorDate(shiftCalendarAnchor(subView, anchorDateIso, 1));
 	});
 
-	navGroup.createSpan({
-		text: formatCalendarHeading(subView, anchorDateIso, visibleDates),
-		cls: "skyline-cal-range-title",
+	const periodTooltip =
+		subView === "day"
+			? "Show full day from 00:00"
+			: subView === "week"
+				? "Show full week starting Monday"
+				: subView === "month"
+					? "Show full month starting the 1st"
+					: "Show full year starting January";
+	const periodBtn = navGroup.createEl("button", {
+		text: formatPeriodButtonLabel(subView, anchorDateIso),
+		cls: `skyline-btn-subtle skyline-cal-range-btn ${anchorMode === "period" ? "is-active" : ""}`,
+		attr: {
+			type: "button",
+			title: periodTooltip,
+			"aria-pressed": String(anchorMode === "period"),
+		},
+	});
+	periodBtn.addEventListener("click", () => {
+		callbacks.onSelectAnchorMode("period", anchorDateIso);
 	});
 
 	const rightControls = headerBar.createDiv({ cls: "skyline-cal-controls" });
@@ -260,14 +324,17 @@ export function renderCalendarView(params: {
 	if (subView === "month" || subView === "year") {
 		const overviewDates =
 			subView === "month"
-				? getMonthCalendarDates(anchorDateIso)
-				: getYearOverviewDates(anchorDateIso);
+				? anchorMode === "rolling"
+					? getRollingMonthCalendarDates(anchorDateIso)
+					: getMonthCalendarDates(anchorDateIso)
+				: getYearOverviewDates(anchorDateIso, anchorMode);
 		const segmentsByDay = buildCalendarSegments(workspace.timeboxes, overviewDates, viewTz);
 		const tasksByDay = groupTasksForCalendar(workspace.tasks, overviewDates);
 		return subView === "month"
 			? renderMonthOverview({
 					surface,
 					anchorDateIso,
+					anchorMode,
 					todayIso,
 					dates: overviewDates,
 					segmentsByDay,
@@ -279,6 +346,7 @@ export function renderCalendarView(params: {
 			: renderYearOverview({
 					surface,
 					anchorDateIso,
+					anchorMode,
 					todayIso,
 					segmentsByDay,
 					tasksByDay,
@@ -648,6 +716,7 @@ function renderCalendarTaskPill(params: {
 function renderMonthOverview(params: {
 	surface: HTMLElement;
 	anchorDateIso: string;
+	anchorMode: CalendarAnchorMode;
 	todayIso: string;
 	dates: string[];
 	segmentsByDay: Map<string, CalendarSegment[]>;
@@ -659,6 +728,7 @@ function renderMonthOverview(params: {
 	const {
 		surface,
 		anchorDateIso,
+		anchorMode,
 		todayIso,
 		dates,
 		segmentsByDay,
@@ -671,11 +741,16 @@ function renderMonthOverview(params: {
 		cls: "skyline-cal-scroll skyline-cal-overview-scroll is-month-overview",
 	});
 	const weekdaysEl = scrollEl.createDiv({ cls: "skyline-cal-month-weekdays" });
-	for (const weekday of MONDAY_FIRST_WEEKDAYS) {
+	const headerWeekdays =
+		anchorMode === "rolling" && dates.length >= 7
+			? dates.slice(0, 7).map((iso) => SHORT_WEEKDAYS[parseIsoParts(iso).dow] ?? "")
+			: MONDAY_FIRST_WEEKDAYS;
+	for (const weekday of headerWeekdays) {
 		weekdaysEl.createDiv({ text: weekday, cls: "skyline-cal-month-weekday" });
 	}
 
 	const monthStart = getMonthStartIso(anchorDateIso);
+	const rollingEndExclusive = shiftIsoMonth(anchorDateIso, 1);
 	const grid = scrollEl.createDiv({ cls: "skyline-cal-month-grid" });
 
 	for (let weekOffset = 0; weekOffset < dates.length; weekOffset += 7) {
@@ -687,7 +762,10 @@ function renderMonthOverview(params: {
 		for (let col = 0; col < weekDates.length; col++) {
 			const dateIso = weekDates[col]!;
 			const day = parseIsoParts(dateIso);
-			const isOutside = getMonthStartIso(dateIso) !== monthStart;
+			const isOutside =
+				anchorMode === "rolling"
+					? dateIso >= rollingEndExclusive
+					: getMonthStartIso(dateIso) !== monthStart;
 			const isToday = dateIso === todayIso;
 
 			const dayEl = bgEl.createDiv({
@@ -704,9 +782,13 @@ function renderMonthOverview(params: {
 			});
 			dayHeader.style.gridColumn = String(col + 1);
 
+			const showMonthTag = anchorMode === "rolling" && (day.day === 1 || (weekOffset === 0 && col === 0));
+			const dayText = showMonthTag
+				? `${SHORT_MONTHS[day.month]} ${day.day}`
+				: String(day.day);
 			const dayNumber = dayHeader.createEl("button", {
-				text: String(day.day),
-				cls: "skyline-cal-month-day-number",
+				text: dayText,
+				cls: `skyline-cal-month-day-number ${showMonthTag ? "has-month-tag" : ""}`,
 				attr: { "aria-label": `Open ${dateIso} in Day view` },
 			});
 			dayNumber.addEventListener("click", (event) => {
@@ -768,24 +850,31 @@ function renderMonthOverview(params: {
 function renderYearOverview(params: {
 	surface: HTMLElement;
 	anchorDateIso: string;
+	anchorMode: CalendarAnchorMode;
 	todayIso: string;
 	segmentsByDay: Map<string, CalendarSegment[]>;
 	tasksByDay: Map<string, CalendarTaskEntry[]>;
 	callbacks: CalendarRenderCallbacks;
 }): HTMLElement {
-	const { surface, anchorDateIso, todayIso, segmentsByDay, tasksByDay, callbacks } = params;
+	const { surface, anchorDateIso, anchorMode, todayIso, segmentsByDay, tasksByDay, callbacks } =
+		params;
 	const scrollEl = surface.createDiv({ cls: "skyline-cal-scroll skyline-cal-overview-scroll" });
 	const yearGrid = scrollEl.createDiv({ cls: "skyline-cal-year-grid" });
-	const year = parseIsoParts(anchorDateIso).year;
+	const monthStarts = getYearMonthStarts(anchorDateIso, anchorMode);
+	const spansMultipleYears =
+		monthStarts.length > 0 &&
+		monthStarts[0]!.slice(0, 4) !== monthStarts[monthStarts.length - 1]!.slice(0, 4);
 
-	for (let monthIndex = 0; monthIndex < 12; monthIndex++) {
-		const monthIso = `${year}-${String(monthIndex + 1).padStart(2, "0")}-01`;
+	for (const monthIso of monthStarts) {
+		const monthParts = parseIsoParts(monthIso);
+		const monthName = LONG_MONTHS[monthParts.month] ?? "";
+		const displayLabel = spansMultipleYears ? `${monthName} ${monthParts.year}` : monthName;
 		const monthCard = yearGrid.createDiv({ cls: "skyline-cal-year-month" });
 		const header = monthCard.createDiv({ cls: "skyline-cal-year-month-header" });
 		const monthBtn = header.createEl("button", {
-			text: LONG_MONTHS[monthIndex],
+			text: displayLabel,
 			cls: "skyline-cal-year-month-title",
-			attr: { "aria-label": `Open ${LONG_MONTHS[monthIndex]} ${year} in Month view` },
+			attr: { "aria-label": `Open ${monthName} ${monthParts.year} in Month view` },
 		});
 		monthBtn.addEventListener("click", () => callbacks.onOpenMonth(monthIso));
 

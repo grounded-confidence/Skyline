@@ -1,4 +1,4 @@
-import { CalendarSubView, Priority, ResolvedTask } from "./types";
+import { CalendarAnchorMode, CalendarSubView, Priority, ResolvedTask } from "./types";
 import { getWeekStartIso, shiftIsoDate } from "./timezone";
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -38,18 +38,47 @@ export function shiftIsoYear(dateIso: string, deltaYears: number): string {
 	return shiftIsoMonth(dateIso, deltaYears * 12);
 }
 
+/** Returns 7 dates for the Week view: Monday-first in `"period"` mode, or starting on `dateIso` in `"rolling"` mode. */
+export function getWeekCalendarDates(
+	dateIso: string,
+	anchorMode: CalendarAnchorMode = "period"
+): string[] {
+	const startIso = anchorMode === "rolling" ? dateIso : getWeekStartIso(dateIso);
+	return Array.from({ length: 7 }, (_, index) => shiftIsoDate(startIso, index));
+}
+
 /** Returns a fixed Monday-first 6-week grid for the month containing `dateIso`. */
 export function getMonthCalendarDates(dateIso: string): string[] {
 	const gridStart = getWeekStartIso(getMonthStartIso(dateIso));
 	return Array.from({ length: 42 }, (_, index) => shiftIsoDate(gridStart, index));
 }
 
-/** Returns every unique mini-month grid date needed by a 12-month year overview. */
-export function getYearOverviewDates(dateIso: string): string[] {
+/** Returns a rolling 5-week (35-day) grid starting on `dateIso`. */
+export function getRollingMonthCalendarDates(dateIso: string): string[] {
+	return Array.from({ length: 35 }, (_, index) => shiftIsoDate(dateIso, index));
+}
+
+/** Returns the 12 month-start ISO dates (`YYYY-MM-01`) for the Year view. */
+export function getYearMonthStarts(
+	dateIso: string,
+	anchorMode: CalendarAnchorMode = "period"
+): string[] {
+	if (anchorMode === "rolling") {
+		const startMonth = getMonthStartIso(dateIso);
+		return Array.from({ length: 12 }, (_, index) => shiftIsoMonth(startMonth, index));
+	}
 	const year = getMonthStartIso(dateIso).slice(0, 4);
+	return Array.from({ length: 12 }, (_, month) => `${year}-${String(month + 1).padStart(2, "0")}-01`);
+}
+
+/** Returns every unique mini-month grid date needed by a 12-month year overview. */
+export function getYearOverviewDates(
+	dateIso: string,
+	anchorMode: CalendarAnchorMode = "period"
+): string[] {
 	const dates = new Set<string>();
-	for (let month = 0; month < 12; month++) {
-		for (const iso of getMonthCalendarDates(`${year}-${String(month + 1).padStart(2, "0")}-01`)) {
+	for (const monthStart of getYearMonthStarts(dateIso, anchorMode)) {
+		for (const iso of getMonthCalendarDates(monthStart)) {
 			dates.add(iso);
 		}
 	}
