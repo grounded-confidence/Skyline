@@ -109,7 +109,7 @@ export class SkylineView extends ItemView {
 	private activeView: ActiveViewMode;
 	private calendarSubView: CalendarSubView;
 	private calendarAnchorDateIso: string;
-	private calendarAnchorMode: CalendarAnchorMode = "period";
+	private calendarAnchorMode: CalendarAnchorMode = "rolling";
 	private pendingCalendarScroll: "now" | "top" | null = null;
 	private hasScrolledCalendarOnce = false;
 	private timeboxOverride: TimeboxFilterOverride = "auto";

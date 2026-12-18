@@ -159,7 +159,7 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
 	tasksFolder: "Tasks",
 	timeboxesFolder: "Timeboxes",
 	defaultTimezone: "",
-	calendarSubView: "week",
+	calendarSubView: "month",
 	hasCompletedSetup: false,
 	defaultView: "focus",
 	columns: ["Inbox", "Draft", "Organised", "Archive"],
