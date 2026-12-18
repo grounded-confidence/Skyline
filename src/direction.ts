@@ -61,7 +61,7 @@ export const DIRECTION_CELL_META: readonly DirectionCellMeta[] = [
 	{
 		key: "specificHabit",
 		title: "Specific Habit",
-		placeholder: "Add specific daily habits / triggers",
+		placeholder: "Add specific weekly habits / triggers",
 		defaultKind: "checklist",
 	},
 ];

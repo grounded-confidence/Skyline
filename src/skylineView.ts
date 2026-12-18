@@ -1231,7 +1231,7 @@ export class SkylineView extends ItemView {
 		}> = [
 			{ value: "focus", label: "Focus", icon: "target" },
 			{ value: "priorities", label: "Priorities", icon: "list-checks" },
-			{ value: "ideas", label: "Notes", icon: "file-text" },
+			{ value: "ideas", label: "Projects", icon: "folder" },
 			{ value: "calendar", label: "Calendar", icon: "calendar" },
 			{ value: "direction", label: "Direction", icon: "compass" },
 		];
@@ -2653,7 +2653,7 @@ export class SkylineView extends ItemView {
 				});
 			} else {
 				const openIdeasBtn = btns.createEl("button", {
-					text: "Open Notes",
+					text: "Open Projects",
 					cls: "mod-cta",
 				});
 				openIdeasBtn.addEventListener("click", () => this.setActiveView("ideas"));

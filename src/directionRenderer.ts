@@ -68,6 +68,21 @@ function renderHeader(
 	});
 
 	const actions = header.createDiv({ cls: "skyline-direction-header-actions" });
+	if (mode === "direction") {
+		const logBtn = actions.createEl("button", {
+			cls: "mod-cta skyline-direction-log-btn",
+			attr: {
+				type: "button",
+				title: `Log Direction for ${formatDirectionDate(todayIso)}`,
+			},
+		});
+		const icon = logBtn.createSpan({ cls: "skyline-btn-icon" });
+		setIcon(icon, "check");
+		logBtn.createSpan({ text: isLogging ? "Logging..." : "Log" });
+		logBtn.disabled = isLogging || isLoading;
+		logBtn.addEventListener("click", () => callbacks.onLog());
+	}
+
 	const switcher = actions.createDiv({
 		cls: "skyline-segmented skyline-direction-mode-switch",
 		attr: { role: "tablist", "aria-label": "Direction mode" },
@@ -86,21 +101,6 @@ function renderHeader(
 		btn.addEventListener("click", () => {
 			if (!isActive) callbacks.onSetMode(option.value);
 		});
-	}
-
-	if (mode === "direction") {
-		const logBtn = actions.createEl("button", {
-			cls: "mod-cta skyline-direction-log-btn",
-			attr: {
-				type: "button",
-				title: `Log Direction for ${formatDirectionDate(todayIso)}`,
-			},
-		});
-		const icon = logBtn.createSpan({ cls: "skyline-btn-icon" });
-		setIcon(icon, "check");
-		logBtn.createSpan({ text: isLogging ? "Logging..." : "Log" });
-		logBtn.disabled = isLogging || isLoading;
-		logBtn.addEventListener("click", () => callbacks.onLog());
 	}
 }
 
@@ -284,11 +284,11 @@ function renderCell(
 	if (isHighlighted) {
 		const badge = head.createSpan({
 			cls: "skyline-direction-cell-badge",
-			attr: { title: "Checked habits move to the daily log" },
+			attr: { title: "Checked weekly habits move to the log" },
 		});
 		const badgeIcon = badge.createSpan({ cls: "skyline-btn-icon" });
 		setIcon(badgeIcon, "check");
-		badge.createSpan({ text: "Daily" });
+		badge.createSpan({ text: "Weekly" });
 	}
 
 	const items = data[cellKey];

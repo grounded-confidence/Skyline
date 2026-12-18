@@ -175,7 +175,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 		const card = parent.createDiv({ cls: "skyline-settings-card" });
 		new Setting(card)
 			.setName("Workspace and calendar")
-			.setDesc("Core defaults for Priorities, Notes, and Calendar views.")
+			.setDesc("Core defaults for Priorities, Projects, and Calendar views.")
 			.setHeading();
 
 		new Setting(card)
@@ -185,7 +185,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 				dropdown
 					.addOption("focus", "Focus view")
 					.addOption("priorities", "Priorities view")
-					.addOption("ideas", "Notes view")
+					.addOption("ideas", "Projects view")
 					.addOption("calendar", "Calendar view")
 					.addOption("direction", "Direction view")
 					.setValue(this.plugin.settings.defaultView)

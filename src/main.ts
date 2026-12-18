@@ -68,7 +68,7 @@ export default class SkylinePlugin extends Plugin {
 
 		this.addCommand({
 			id: "open-notes",
-			name: "Open Notes",
+			name: "Open Projects",
 			callback: () => {
 				void this.activateBoardView("ideas");
 			},
