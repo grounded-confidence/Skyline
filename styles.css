@@ -635,16 +635,68 @@
 .skyline-priorities-split {
 	flex: 1;
 	display: grid;
-	grid-template-columns: minmax(270px, 31%) minmax(300px, 1fr) minmax(250px, 27%);
+	grid-template-columns: minmax(520px, 56%) minmax(320px, 1fr);
 	overflow: hidden;
 	min-height: 0;
+}
+
+.skyline-prio-schedule-group {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+	border-right: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+}
+
+.skyline-prio-timeframe-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 10px 18px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	background-color: var(--background-secondary);
+	flex-shrink: 0;
+}
+
+.skyline-prio-timeframe-meta {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+}
+
+.skyline-prio-timeframe-meta .skyline-btn-icon {
+	color: var(--interactive-accent);
+}
+
+.skyline-prio-timeframe-label {
+	font-size: var(--font-ui-small);
+	font-weight: 600;
+	color: var(--text-normal);
+}
+
+.skyline-prio-timeframe-scope {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	padding-left: 6px;
+	border-left: 1px solid var(--background-modifier-border);
+}
+
+.skyline-prio-schedule-cols {
+	flex: 1;
+	display: grid;
+	grid-template-columns: minmax(250px, 1.08fr) minmax(230px, 0.92fr);
+	min-height: 0;
+	overflow: hidden;
 }
 
 .skyline-tasks-pane {
 	display: flex;
 	flex-direction: column;
 	overflow-y: auto;
-	padding: 18px 20px 28px 20px;
+	padding: 18px 18px 28px 18px;
 	border-right: 1px solid var(--background-modifier-border);
 	background-color: var(--background-primary);
 }
@@ -661,7 +713,6 @@
 	flex-direction: column;
 	overflow-y: auto;
 	padding: 18px 18px 28px 18px;
-	border-left: 1px solid var(--background-modifier-border);
 	background-color: var(--background-primary);
 }
 
@@ -2532,6 +2583,17 @@
 		overflow-y: auto;
 	}
 
+	.skyline-prio-schedule-group {
+		border-right: none;
+		border-bottom: 1px solid var(--background-modifier-border);
+		overflow: visible;
+	}
+
+	.skyline-prio-schedule-cols {
+		grid-template-columns: 1fr;
+		overflow: visible;
+	}
+
 	.skyline-tasks-pane {
 		overflow-y: visible;
 		border-right: none;
@@ -2545,7 +2607,7 @@
 	.skyline-prio-timeboxes-pane {
 		overflow-y: visible;
 		border-left: none;
-		border-top: 1px solid var(--background-modifier-border);
+		border-top: none;
 	}
 }
 
@@ -4860,10 +4922,29 @@
 	flex-wrap: wrap;
 }
 
-.skyline-prio-projects-title-group {
+.skyline-root button.skyline-prio-projects-title-btn {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
+	height: auto;
+	padding: 2px 6px 2px 2px;
+	margin: 0;
+	border: none;
+	border-radius: var(--radius-s);
+	background: transparent;
+	box-shadow: none;
+	cursor: pointer;
+	transition: background-color 120ms ease;
+}
+
+.skyline-root button.skyline-prio-projects-title-btn:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.skyline-prio-projects-hidden-hint {
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--interactive-accent);
 }
 
 .skyline-prio-projects-label {

@@ -2092,9 +2092,29 @@ export class SkylineView extends ItemView {
 		const split = container.createDiv({ cls: "skyline-priorities-split" });
 		this.boardScrollEl = split;
 
-		this.renderTasksPane(split, workspace, todayIso);
+		const scheduleGroup = split.createDiv({ cls: "skyline-prio-schedule-group" });
+		const timeframeBar = scheduleGroup.createDiv({ cls: "skyline-prio-timeframe-bar" });
+		const tfMeta = timeframeBar.createDiv({ cls: "skyline-prio-timeframe-meta" });
+		const tfIcon = tfMeta.createSpan({ cls: "skyline-btn-icon" });
+		setIcon(tfIcon, "calendar-clock");
+		const tfLabel =
+			this.plugin.settings.prioritiesTimeframe === "day"
+				? "Today"
+				: this.plugin.settings.prioritiesTimeframe === "month"
+					? "Next 30 days"
+					: "Next 7 days";
+		tfMeta.createSpan({ text: tfLabel, cls: "skyline-prio-timeframe-label" });
+		tfMeta.createSpan({
+			text: "Tasks & Calendar",
+			cls: "skyline-prio-timeframe-scope",
+		});
+		this.renderPrioritiesTimeframeSwitch(timeframeBar);
+
+		const scheduleCols = scheduleGroup.createDiv({ cls: "skyline-prio-schedule-cols" });
+		this.renderTasksPane(scheduleCols, workspace, todayIso);
+		this.renderPrioritiesTimeboxesPane(scheduleCols, workspace, todayIso);
+
 		this.renderPrioritiesIdeasPane(split, workspace, renderGen);
-		this.renderPrioritiesTimeboxesPane(split, workspace, todayIso);
 	}
 
 	private renderPrioritiesTimeboxesPane(
@@ -2135,7 +2155,6 @@ export class SkylineView extends ItemView {
 			cls: "skyline-count-pill",
 			attr: { title: `${totalOccurrences} scheduled ${totalOccurrences === 1 ? "time-box" : "time-boxes"}` },
 		});
-		this.renderPrioritiesTimeframeSwitch(header);
 
 		const listWrap = pane.createDiv({ cls: "skyline-prio-tb-list" });
 		const formatDayLabel = (iso: string): string => {
@@ -2789,21 +2808,6 @@ export class SkylineView extends ItemView {
 			includeSort: false,
 		});
 
-		const scheduleBtn = controls.createEl("button", {
-			cls: `clickable-icon skyline-col-action-btn ${hasConfiguredSchedules ? "is-active" : ""}`,
-			attr: {
-				type: "button",
-				"aria-label": "Schedule project visibility",
-				title: "Schedule when each project appears in Priorities Notes",
-			},
-		});
-		setIcon(scheduleBtn, "clock");
-		scheduleBtn.addEventListener("click", () => {
-			new ProjectScheduleModal(this.app, this.plugin, visibleProjects, () => {
-				this.render();
-			}).open();
-		});
-
 		const availableIdeas = workspace.ideas.filter(
 			(idea) =>
 				!idea.inPriorities &&
@@ -2851,14 +2855,32 @@ export class SkylineView extends ItemView {
 		if (allTargets.length > 0) {
 			const bar = pane.createDiv({ cls: "skyline-prio-projects-bar" });
 			const barHeader = bar.createDiv({ cls: "skyline-prio-projects-header" });
-			const barTitleGroup = barHeader.createDiv({ cls: "skyline-prio-projects-title-group" });
-			barTitleGroup.createSpan({
+			const scheduleTrigger = barHeader.createEl("button", {
+				cls: "skyline-prio-projects-title-btn",
+				attr: {
+					type: "button",
+					title: "Edit Active Projects schedule",
+					"aria-label": "Edit Active Projects schedule",
+				},
+			});
+			scheduleTrigger.createSpan({
 				text: "Active Projects",
 				cls: "skyline-prio-projects-label",
 			});
-			barTitleGroup.createSpan({
+			scheduleTrigger.createSpan({
 				text: String(shownTargets.length),
 				cls: "skyline-count-pill",
+			});
+			if (hiddenTargets.length > 0 && !isManualFocus) {
+				scheduleTrigger.createSpan({
+					text: `· ${hiddenTargets.length} hidden by schedule`,
+					cls: "skyline-prio-projects-hidden-hint",
+				});
+			}
+			scheduleTrigger.addEventListener("click", () => {
+				new ProjectScheduleModal(this.app, this.plugin, visibleProjects, () => {
+					this.render();
+				}).open();
 			});
 
 			if (isManualFocus) {
@@ -2872,17 +2894,6 @@ export class SkylineView extends ItemView {
 						this.plugin.settings.prioritiesFocusProjects = [];
 						await this.plugin.saveSettings();
 					})();
-				});
-			} else if (hiddenTargets.length > 0) {
-				const schedHintBtn = barHeader.createEl("button", {
-					text: `${hiddenTargets.length} hidden by schedule`,
-					cls: "skyline-prio-projects-reset",
-					attr: { type: "button", title: "Edit project schedule" },
-				});
-				schedHintBtn.addEventListener("click", () => {
-					new ProjectScheduleModal(this.app, this.plugin, visibleProjects, () => {
-						this.render();
-					}).open();
 				});
 			}
 
