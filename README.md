@@ -93,13 +93,13 @@ The same source is available in the repository as the [Vault structure and migra
 
 ## Features
 
-- **Priorities view**: Focus on active Tasks grouped by manual task buckets alongside pinned Priority notes, with a two-pane task detail editor that lets you edit both task details and attached notes side by side. Gentle reminders help you keep one Task in progress and limit Next to three Tasks by default.
+- **Priorities view**: Focus on active Tasks grouped by manual task buckets alongside pinned Priority notes, with Day, Week, and Month timeframes over a shared Tasks and Calendar section. Schedule project visibility, open linked Projects from clickable chips, and edit task details and attached notes side by side. Gentle reminders help you keep one Task in progress and limit Next to three Tasks by default.
 - **Single-action Focus and distraction capture**: Start Focus from a Task or Note Focus calendar block to see only the current Task, its working note, next checklist step, and optional timer. Complete, pause, switch, or extend the session, and capture stray thoughts without losing your place.
-- **Notes swimlane matrix**: View all projects, nested subfolder group trees, and workflow stages on one page.
+- **Projects swimlane matrix**: View all projects, nested subfolder group trees, and workflow stages on one page, with per-column filter, sort, and content-preview controls plus project focus and collapse-all actions.
 - **Direction and Journey**: A Goals & Habits matrix with General and Specific rows for Goals and Habits, with the Specific Habit cell highlighted. Edit list and checklist items inline, press **Log** to snapshot the full matrix for today and move checked Specific Habits into that day's log, and review past snapshots read-only in Journey. No streaks, percentages, or shaming metrics.
-- **Calendar / TimeBox view (Day, Week, Month, and Year)**: Schedule single-day or multiday Events, Note Focus sessions with an optional Task, recurring Project Hours (`Include` / `Exclude` / `Neither` per project), and open Play blocks stored as plain Markdown notes in `Skyline/Timeboxes/`. Time-boxes in another timezone convert automatically to your default view timezone, live Project Hours and active Note Focus filter Priorities and Notes (with toolbar overrides), and the Play Picker helps choose an eligible note for open time. Tasks with due dates also appear on their due day and can be completed from the Calendar.
+- **Calendar / TimeBox view (Day, Week, Month, and Year)**: Schedule single-day or multiday Events, Note Focus sessions with an optional Task, recurring Project Hours (`Include` / `Exclude` / `Neither` per project), and open Focus blocks stored as plain Markdown notes in `Skyline/Timeboxes/`. Choose between period and rolling anchors, with rolling Month as the default. Time-boxes in another timezone convert automatically to your default view timezone, live Project Hours and active Note Focus filter Priorities and Projects (with toolbar overrides), and the Play Picker helps choose an eligible note for open time. Tasks with due dates also appear on their due day and can be completed from the Calendar.
 - **Comprehensive card properties**: Displays explicit priority pills (`High`, `Medium`, `Low`), `start` and `due` dates (with overdue/today highlights), effort `estimate`, checklist progress (`done/total`), `completed` date, frontmatter and inline `#tags`, and custom Obsidian properties.
-- **Note content toggle (`Content: Off / On`)**: Switch cards between compact **title + properties** and rendered Markdown note bodies directly from the toolbar (or peek at an individual card's content anytime). Checklist boxes can be toggled directly on cards, updating the original note and progress count.
+- **Note content previews**: Switch cards between compact **title + properties** and rendered Markdown note bodies per column in Projects or from the Priorities Notes header (or peek at an individual card's content anytime). Checklist boxes can be toggled directly on cards, updating the original note and progress count.
 - **Desktop drag-and-drop, multi-select, and mobile tap-to-move**:
   - Drag single or multi-selected cards across stages, onto group headers (with spring-loaded expand), or across project rows.
   - Perform bulk actions on selected cards, or use the context menu on desktop and touch screens to move cards in two taps.
@@ -117,13 +117,13 @@ Open Skyline from the **left ribbon icon** (`Open Skyline`) or via the Command P
 - `Skyline: Open board`: Open or focus the Skyline workspace tab.
 - `Skyline: Open Focus`: Open directly to the Focus view.
 - `Skyline: Open Priorities`: Open directly to the Priorities view.
-- `Skyline: Open Notes`: Open directly to the Notes swimlane matrix.
+- `Skyline: Open Projects`: Open directly to the Projects swimlane matrix.
 - `Skyline: Open Calendar view`: Open directly to the Calendar / TimeBox view.
 - `Skyline: Open Direction`: Open directly to the Direction Goals & Habits matrix.
 - `Skyline: New note`: Capture a new note into any project, group, and stage.
 - `Skyline: New task`: Create a new task linked to a note or project.
 - `Skyline: New project`: Create a new project folder and project note under your Skyline root folder.
-- `Skyline: New time-box`: Schedule a new event, Note Focus, Project Hours, or Play block.
+- `Skyline: New time-box`: Schedule a new Focus session, Project time-box, or Event.
 - `Skyline: Capture thought and return`: Save an Unassigned note or Later task and return to the previous workspace leaf.
 - `Skyline: Return to current Focus session`: Resume the single-action Focus view after opening a working note.
 - `Skyline: Open vault structure and migration guide`: Read the bundled offline guide and copy the migration-agent prompt.

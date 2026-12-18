@@ -4,15 +4,39 @@ All notable changes to **Skyline** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-18
 
 ### Added
 
+- **Direction and Journey**: A Goals & Habits matrix with General and Specific rows for Goals and Habits, with the Specific Habit cell highlighted. Edit list and checklist items inline, press **Log** to snapshot the full matrix for the day and move checked Specific Habits into that day's log, then review dated snapshots read-only in Journey.
 - **Single-action Focus**: Start from any active Task card or Note Focus calendar block. A quiet, mobile-ready view shows only the current Task, working note, next unchecked checklist step, optional countdown, and essential controls. Pause, resume, complete, switch tasks, extend a timed session by 15 minutes, or show the board without losing the session.
 - **Task-specific Note Focus time-boxes**: Optional `task_id` frontmatter links a Note Focus block to one Task belonging to its `idea_id`. Starting Focus during the block uses its scheduled end time; starting early or late creates an untimed session, while ordinary whole-note Focus remains supported.
 - **Distraction capture**: `Skyline: Capture thought and return` saves an Unassigned note or standalone Later task and restores the previous workspace leaf. The same capture action is available inside Focus.
 - **Gentle work-in-progress guidance**: Starting Focus asks before switching and returns other in-progress Tasks to To do. A quiet reminder appears when multiple Tasks are in progress or Next exceeds the configurable limit, which defaults to three and can be disabled with zero.
 - **Focus return command**: `Skyline: Return to current Focus session` restores the active session after opening a working note elsewhere in Obsidian.
+- **Embedded note editing and task start dates**: Edit the working note directly inside Focus, set `start` dates on Tasks, and stage start-dated Tasks across Priorities buckets until their start date arrives.
+- **Priorities timeframes and project schedules**: Switch Priorities between Today, Next 7 days, and Next 30 days across a shared Tasks and Calendar section, schedule project visibility in Active Projects, and open linked Projects from clickable chips.
+- **Projects matrix controls**: Filter notes by project, collapse all rows, and filter, sort, and toggle content previews independently for each workflow column. Note cards also show linked Project badges.
+- **Rolling Calendar views and refined time-box modal**: Choose period or rolling anchors in Day, Week, Month, and Year views, with rolling Month as the default. Create Focus, Project, and Event time-boxes with a timing card, duration summary, and quick duration presets.
+- **Note sorting and per-column limits**: Sort notes with configurable criteria and limit how many notes appear in each matrix column.
+- **Checklist promotion and unified quick-add**: Promote checklist items into Tasks and use consistent quick-add flows across views.
+- **Material 3 navigation and active counts**: The centred view switcher shows active item counts, with a responsive dropdown on narrow viewports and mobile.
+
+### Changed
+
+- Renamed the Notes view to Projects throughout navigation, commands, and interface copy.
+- Simplified time-box modes to Focus, Project, and Event, with legacy Play blocks treated as Focus sessions.
+- Reworked the Priorities layout into a shared timeframe bar over side-by-side Tasks and Calendar columns, with compact icon controls and inline schedule hints.
+- Refined the Calendar layout with sticky day headers, an all-day task row, and aligned column borders, plus a default rolling month view.
+- Updated curated light and dark palettes for WCAG readability, added accent HSL and checkbox variables, and restyled checkboxes across note cards, Focus previews, and Direction.
+- Themed modals and improved light theme contrast for headings, icons, dropdowns, and date/time inputs.
+
+### Fixed
+
+- Staged start-dated Tasks across Priorities buckets instead of surfacing them before their start date.
+- Fixed light theme contrast issues and curated palette readability on primary and container surfaces.
+- Corrected Calendar header alignment and column borders inside the scroll container.
+- Fixed mobile Projects focus navigation and in-place project filtering in the Projects matrix.
 
 ## [0.1.0] - 2026-12-13
 

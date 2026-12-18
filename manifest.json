@@ -1,7 +1,7 @@
 {
 	"id": "skyline",
 	"name": "Skyline",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"minAppVersion": "1.7.2",
 	"description": "Organise notes, projects, tasks, and calendar time-boxes on one swimlane board using plain Markdown files and nested folders.",
 	"author": "Grounded Confidence",
