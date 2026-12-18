@@ -2104,10 +2104,6 @@ export class SkylineView extends ItemView {
 					? "Next 30 days"
 					: "Next 7 days";
 		tfMeta.createSpan({ text: tfLabel, cls: "skyline-prio-timeframe-label" });
-		tfMeta.createSpan({
-			text: "Tasks & Calendar",
-			cls: "skyline-prio-timeframe-scope",
-		});
 		this.renderPrioritiesTimeframeSwitch(timeframeBar);
 
 		const scheduleCols = scheduleGroup.createDiv({ cls: "skyline-prio-schedule-cols" });

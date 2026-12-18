@@ -677,13 +677,6 @@
 	color: var(--text-normal);
 }
 
-.skyline-prio-timeframe-scope {
-	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
-	padding-left: 6px;
-	border-left: 1px solid var(--background-modifier-border);
-}
-
 .skyline-prio-schedule-cols {
 	flex: 1;
 	display: grid;
