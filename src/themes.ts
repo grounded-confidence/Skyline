@@ -30,61 +30,61 @@ export const SKYLINE_THEME_PALETTES: readonly ThemePalette[] = [
 		id: "light-cloud",
 		name: "Cloud Light",
 		mode: "light",
-		description: "Cool Material 3 slate and cobalt surfaces",
-		surface: "#f8f9fc",
-		surfaceContainer: "#eef2f8",
-		surfaceHigh: "#e3e9f3",
-		accent: "#2563eb",
-		text: "#181c24",
-		textMuted: "#545e70",
-		textFaint: "#8792a6",
-		border: "#d8e0ec",
-		hover: "rgba(37, 99, 235, 0.08)",
+		description: "Soft low-glare slate and cobalt surfaces",
+		surface: "#f6f7f9",
+		surfaceContainer: "#edf0f5",
+		surfaceHigh: "#e2e7f0",
+		accent: "#1d5bbf",
+		text: "#181d26",
+		textMuted: "#454f60",
+		textFaint: "#5a6578",
+		border: "#cdd6e3",
+		hover: "rgba(29, 91, 191, 0.08)",
 	},
 	{
 		id: "light-sand",
 		name: "Warm Sand",
 		mode: "light",
-		description: "Warm Material 3 sandstone and terracotta tones",
-		surface: "#fbf8f4",
-		surfaceContainer: "#f2ece3",
-		surfaceHigh: "#e8dfd2",
-		accent: "#c25934",
-		text: "#241d18",
-		textMuted: "#685b50",
-		textFaint: "#9a8b7d",
-		border: "#e2d6c8",
-		hover: "rgba(194, 89, 52, 0.08)",
+		description: "Night-light friendly sandstone and terracotta tones",
+		surface: "#faf6f0",
+		surfaceContainer: "#f0e9de",
+		surfaceHigh: "#e5dccd",
+		accent: "#b54b27",
+		text: "#1f1813",
+		textMuted: "#564a40",
+		textFaint: "#695b4f",
+		border: "#d8cbb9",
+		hover: "rgba(181, 75, 39, 0.08)",
 	},
 	{
 		id: "dark-slate",
 		name: "Slate Dark",
 		mode: "dark",
-		description: "Deep Material 3 indigo and slate elevation",
-		surface: "#12151c",
-		surfaceContainer: "#1a1f2b",
-		surfaceHigh: "#242b3b",
-		accent: "#7aa2ff",
-		text: "#e6eaf2",
-		textMuted: "#9ea8bd",
-		textFaint: "#6e788e",
-		border: "#2c3447",
-		hover: "rgba(122, 162, 255, 0.12)",
+		description: "Low-glare charcoal-slate and soft indigo elevation",
+		surface: "#14171f",
+		surfaceContainer: "#1c212c",
+		surfaceHigh: "#252c3b",
+		accent: "#7aa7ff",
+		text: "#eceff5",
+		textMuted: "#aeb8cc",
+		textFaint: "#8b97ad",
+		border: "#323b4f",
+		hover: "rgba(122, 167, 255, 0.12)",
 	},
 	{
 		id: "dark-forest",
 		name: "Forest Dark",
 		mode: "dark",
-		description: "Calm Material 3 charcoal and sage elevation",
-		surface: "#101613",
-		surfaceContainer: "#18221d",
-		surfaceHigh: "#223029",
-		accent: "#52c48c",
-		text: "#e4eee8",
-		textMuted: "#99b0a3",
-		textFaint: "#6a8074",
-		border: "#293931",
-		hover: "rgba(82, 196, 140, 0.12)",
+		description: "Night-light friendly deep charcoal and sage elevation",
+		surface: "#121714",
+		surfaceContainer: "#1a221d",
+		surfaceHigh: "#243029",
+		accent: "#59c993",
+		text: "#e9f1ec",
+		textMuted: "#abc0b4",
+		textFaint: "#89a194",
+		border: "#304037",
+		hover: "rgba(89, 201, 147, 0.12)",
 	},
 ];
 
@@ -109,6 +109,10 @@ const MANAGED_THEME_VARS = [
 	"--interactive-hover",
 	"--interactive-accent",
 	"--interactive-accent-hover",
+	"--interactive-accent-hsl",
+	"--accent-h",
+	"--accent-s",
+	"--accent-l",
 	"--color-accent",
 	"--color-accent-1",
 	"--color-accent-2",
@@ -128,7 +132,11 @@ const MANAGED_THEME_VARS = [
 	"--h4-color",
 	"--h5-color",
 	"--h6-color",
+	"--checkbox-color",
+	"--checkbox-color-hover",
 	"--checkbox-border-color",
+	"--checkbox-border-color-hover",
+	"--checkbox-marker-color",
 	"--skyline-surface-high",
 	"--skyline-accent-rgb",
 ];
@@ -157,15 +165,60 @@ export function hasCustomThemeOverrides(custom: SkylineCustomThemeColours): bool
 	);
 }
 
-/** Returns `#ffffff` or `#111318` based on WCAG relative luminance of `hex`. */
-export function getContrastingTextHex(hex: string): string {
+function relativeLuminance(hex: string): number {
 	const norm = normaliseHexColour(hex);
-	if (!norm) return "#ffffff";
+	if (!norm) return 0;
+	const linear = (channel: number): number =>
+		channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+	const r = linear(Number.parseInt(norm.slice(1, 3), 16) / 255);
+	const g = linear(Number.parseInt(norm.slice(3, 5), 16) / 255);
+	const b = linear(Number.parseInt(norm.slice(5, 7), 16) / 255);
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Computes WCAG 2.1 contrast ratio between two hex colours (1..21). */
+export function getContrastRatio(hexA: string, hexB: string): number {
+	const l1 = relativeLuminance(hexA);
+	const l2 = relativeLuminance(hexB);
+	const lighter = Math.max(l1, l2);
+	const darker = Math.min(l1, l2);
+	return (lighter + 0.05) / (darker + 0.05);
+}
+
+/** Converts a hex colour into HSL components for Obsidian's `--interactive-accent-hsl`. */
+export function hexToHslParts(hex: string): { h: number; s: number; l: number; hsl: string } | null {
+	const norm = normaliseHexColour(hex);
+	if (!norm) return null;
 	const r = Number.parseInt(norm.slice(1, 3), 16) / 255;
 	const g = Number.parseInt(norm.slice(3, 5), 16) / 255;
 	const b = Number.parseInt(norm.slice(5, 7), 16) / 255;
-	const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-	return lum > 0.56 ? "#111318" : "#ffffff";
+	const max = Math.max(r, g, b);
+	const min = Math.min(r, g, b);
+	const delta = max - min;
+	const l = (max + min) / 2;
+	let h = 0;
+	let s = 0;
+	if (delta !== 0) {
+		s = delta / (1 - Math.abs(2 * l - 1));
+		if (max === r) h = ((g - b) / delta) % 6;
+		else if (max === g) h = (b - r) / delta + 2;
+		else h = (r - g) / delta + 4;
+		h *= 60;
+		if (h < 0) h += 360;
+	}
+	const hRound = Math.round(h);
+	const sRound = Math.round(s * 100);
+	const lRound = Math.round(l * 100);
+	return { h: hRound, s: sRound, l: lRound, hsl: `${hRound}, ${sRound}%, ${lRound}%` };
+}
+
+/** Returns `#ffffff` or `#111318` based on WCAG 2.1 relative luminance of `hex`. */
+export function getContrastingTextHex(hex: string): string {
+	const norm = normaliseHexColour(hex);
+	if (!norm) return "#ffffff";
+	const whiteRatio = getContrastRatio(norm, "#ffffff");
+	const darkRatio = getContrastRatio(norm, "#111318");
+	return darkRatio >= whiteRatio ? "#111318" : "#ffffff";
 }
 
 /**
@@ -215,9 +268,20 @@ export function resolveThemeVariables(
 		vars["--h4-color"] = palette.text;
 		vars["--h5-color"] = palette.text;
 		vars["--h6-color"] = palette.text;
+		vars["--checkbox-color"] = palette.accent;
+		vars["--checkbox-color-hover"] = palette.accent;
 		vars["--checkbox-border-color"] = palette.textMuted;
+		vars["--checkbox-border-color-hover"] = palette.accent;
+		vars["--checkbox-marker-color"] = getContrastingTextHex(palette.accent);
 		const rgb = hexToRgbString(palette.accent);
 		if (rgb) vars["--skyline-accent-rgb"] = rgb;
+		const hsl = hexToHslParts(palette.accent);
+		if (hsl) {
+			vars["--interactive-accent-hsl"] = hsl.hsl;
+			vars["--accent-h"] = String(hsl.h);
+			vars["--accent-s"] = `${hsl.s}%`;
+			vars["--accent-l"] = `${hsl.l}%`;
+		}
 	}
 
 	const cSurface = normaliseHexColour(custom.surface);
@@ -262,10 +326,21 @@ export function resolveThemeVariables(
 		vars["--color-accent-1"] = cAccent;
 		vars["--color-accent-2"] = cAccent;
 		vars["--text-on-accent"] = getContrastingTextHex(cAccent);
+		vars["--checkbox-color"] = cAccent;
+		vars["--checkbox-color-hover"] = cAccent;
+		vars["--checkbox-border-color-hover"] = cAccent;
+		vars["--checkbox-marker-color"] = getContrastingTextHex(cAccent);
 		const rgb = hexToRgbString(cAccent);
 		if (rgb) {
 			vars["--skyline-accent-rgb"] = rgb;
 			vars["--background-modifier-hover"] = `rgba(${rgb}, 0.1)`;
+		}
+		const hsl = hexToHslParts(cAccent);
+		if (hsl) {
+			vars["--interactive-accent-hsl"] = hsl.hsl;
+			vars["--accent-h"] = String(hsl.h);
+			vars["--accent-s"] = `${hsl.s}%`;
+			vars["--accent-l"] = `${hsl.l}%`;
 		}
 	}
 

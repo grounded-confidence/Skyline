@@ -2066,15 +2066,44 @@
 }
 
 .skyline-card-content .task-list-item > input[type="checkbox"] {
+	position: relative;
 	display: inline-block;
-	appearance: auto;
-	width: 14px;
-	height: 14px;
-	min-width: 14px;
-	margin: 2px 6px 0 0;
+	appearance: none;
+	-webkit-appearance: none;
+	width: 15px;
+	height: 15px;
+	min-width: 15px;
+	margin: 2px 7px 0 0;
+	padding: 0;
 	vertical-align: top;
-	accent-color: var(--interactive-accent);
+	border-radius: 4px;
+	border: 1.5px solid var(--checkbox-border-color, var(--text-muted));
+	background-color: var(--background-secondary);
+	box-shadow: none;
 	cursor: pointer;
+	transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.skyline-card-content .task-list-item > input[type="checkbox"]:hover {
+	border-color: var(--interactive-accent);
+	background-color: hsla(var(--interactive-accent-hsl), 0.14);
+}
+
+.skyline-card-content .task-list-item > input[type="checkbox"]:checked {
+	background-color: var(--interactive-accent);
+	border-color: var(--interactive-accent);
+}
+
+.skyline-card-content .task-list-item > input[type="checkbox"]:checked::after {
+	content: "";
+	position: absolute;
+	left: 4px;
+	top: 1px;
+	width: 4px;
+	height: 8px;
+	border: solid var(--checkbox-marker-color, var(--text-on-accent));
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg);
 }
 
 .skyline-card-content .task-list-item.is-checked {
@@ -4585,46 +4614,67 @@
 
 .skyline-prio-projects-bar {
 	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 6px;
+	flex-direction: column;
+	gap: 8px;
 	padding: 0 0 12px 0;
 	margin-bottom: 14px;
 	border-bottom: 1px solid var(--background-modifier-border);
 	background-color: transparent;
 }
 
+.skyline-prio-projects-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.skyline-prio-projects-title-group {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
 .skyline-prio-projects-label {
-	font-size: var(--font-ui-smaller);
-	font-weight: 600;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
 	color: var(--text-muted);
-	margin-right: 2px;
 }
 
 .skyline-prio-projects-chips {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
-	gap: 5px;
+	gap: 6px;
 }
 
 .skyline-prio-project-chip {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
-	height: 24px;
-	padding: 0 6px 0 8px;
+	gap: 5px;
+	height: 28px;
+	padding: 0 7px 0 11px;
 	border-radius: 999px;
 	border: 1px solid var(--background-modifier-border);
 	background-color: var(--background-secondary);
 	color: var(--text-normal);
 	font-size: 12px;
 	font-weight: 500;
+	cursor: pointer;
+	transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+.skyline-prio-project-chip:hover {
+	border-color: var(--interactive-accent);
+	background-color: var(--background-modifier-hover);
 }
 
 .skyline-prio-project-chip.skyline-has-colour {
 	border-left: 3px solid var(--skyline-item-colour);
-	background-color: rgba(var(--skyline-item-colour-rgb), 0.08);
+	background-color: rgba(var(--skyline-item-colour-rgb), 0.1);
 }
 
 .skyline-prio-project-chip.skyline-colour-custom {
@@ -4633,7 +4683,7 @@
 }
 
 .skyline-prio-project-chip-label {
-	max-width: 140px;
+	max-width: 150px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -4643,8 +4693,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 16px;
-	height: 16px;
+	width: 18px;
+	height: 18px;
 	padding: 0;
 	margin: 0;
 	border: none;
@@ -4652,7 +4702,14 @@
 	background: transparent;
 	box-shadow: none;
 	color: var(--text-muted);
+	opacity: 0.72;
 	cursor: pointer;
+	transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+
+.skyline-prio-project-chip:hover button.skyline-prio-project-chip-remove,
+.is-mobile .skyline-root button.skyline-prio-project-chip-remove {
+	opacity: 1;
 }
 
 .skyline-root button.skyline-prio-project-chip-remove:hover {
@@ -4666,15 +4723,17 @@
 }
 
 .skyline-prio-project-add-select {
-	height: 24px;
+	height: 28px;
+	border-radius: 999px;
+	border-style: dashed;
 	font-size: 12px;
-	padding: 0 22px 0 8px;
-	max-width: 165px;
+	padding: 0 24px 0 10px;
+	max-width: 155px;
 }
 
 .skyline-root button.skyline-prio-projects-reset {
-	height: 24px;
-	padding: 0 8px;
+	height: 22px;
+	padding: 0 4px;
 	border: none;
 	background: transparent;
 	box-shadow: none;
@@ -5152,15 +5211,44 @@
 }
 
 .skyline-focus-note-preview .task-list-item > input[type="checkbox"] {
+	position: relative;
 	display: inline-block;
-	appearance: auto;
-	width: 14px;
-	height: 14px;
-	min-width: 14px;
-	margin: 3px 6px 0 0;
+	appearance: none;
+	-webkit-appearance: none;
+	width: 15px;
+	height: 15px;
+	min-width: 15px;
+	margin: 3px 7px 0 0;
+	padding: 0;
 	vertical-align: top;
-	accent-color: var(--interactive-accent);
+	border-radius: 4px;
+	border: 1.5px solid var(--checkbox-border-color, var(--text-muted));
+	background-color: var(--background-secondary);
+	box-shadow: none;
 	cursor: pointer;
+	transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.skyline-focus-note-preview .task-list-item > input[type="checkbox"]:hover {
+	border-color: var(--interactive-accent);
+	background-color: hsla(var(--interactive-accent-hsl), 0.14);
+}
+
+.skyline-focus-note-preview .task-list-item > input[type="checkbox"]:checked {
+	background-color: var(--interactive-accent);
+	border-color: var(--interactive-accent);
+}
+
+.skyline-focus-note-preview .task-list-item > input[type="checkbox"]:checked::after {
+	content: "";
+	position: absolute;
+	left: 4px;
+	top: 1px;
+	width: 4px;
+	height: 8px;
+	border: solid var(--checkbox-marker-color, var(--text-on-accent));
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg);
 }
 
 .skyline-focus-note-preview .task-list-item.is-checked {
@@ -5686,12 +5774,42 @@
 }
 
 .skyline-direction-checkbox {
+	position: relative;
+	appearance: none;
+	-webkit-appearance: none;
 	width: 16px;
 	height: 16px;
 	margin: 0;
+	padding: 0;
 	flex-shrink: 0;
-	accent-color: var(--interactive-accent);
+	border-radius: 4px;
+	border: 1.5px solid var(--checkbox-border-color, var(--text-muted));
+	background-color: var(--background-secondary);
+	box-shadow: none;
 	cursor: pointer;
+	transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.skyline-direction-checkbox:hover {
+	border-color: var(--interactive-accent);
+	background-color: hsla(var(--interactive-accent-hsl), 0.14);
+}
+
+.skyline-direction-checkbox:checked {
+	background-color: var(--interactive-accent);
+	border-color: var(--interactive-accent);
+}
+
+.skyline-direction-checkbox:checked::after {
+	content: "";
+	position: absolute;
+	left: 4.5px;
+	top: 1.5px;
+	width: 4px;
+	height: 8px;
+	border: solid var(--checkbox-marker-color, var(--text-on-accent));
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg);
 }
 
 .skyline-direction-bullet {

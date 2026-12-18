@@ -2556,7 +2556,8 @@ export class SkylineView extends ItemView {
 			Boolean(task.due) ||
 			Boolean(task.priority) ||
 			isInProgress ||
-			Boolean(idea);
+			Boolean(idea) ||
+			Boolean(project);
 
 		if (hasMeta) {
 			const meta = body.createDiv({ cls: "skyline-card-meta" });
@@ -2617,6 +2618,20 @@ export class SkylineView extends ItemView {
 						idea.path,
 						e.metaKey || e.ctrlKey
 					);
+				});
+			} else if (project) {
+				const projBadge = meta.createSpan({
+					cls: "skyline-badge skyline-lineage-badge",
+					attr: {
+						title: `Linked project note: ${project.title}`,
+					},
+				});
+				const folderIcon = projBadge.createSpan({ cls: "skyline-badge-icon" });
+				setIcon(folderIcon, "folder");
+				projBadge.createSpan({ text: project.title, cls: "skyline-prop-val" });
+				projBadge.addEventListener("click", (e) => {
+					e.stopPropagation();
+					void this.openProjectHubNote(project, e.metaKey || e.ctrlKey);
 				});
 			}
 		}
@@ -2700,9 +2715,15 @@ export class SkylineView extends ItemView {
 		);
 
 		// Project focus bar: add/remove projects shown in Priorities Notes
-		const allTargets: { key: string; label: string; colour: SkylineProject["colour"] }[] = [
+		const allTargets: {
+			key: string;
+			rowKey: string;
+			label: string;
+			colour: SkylineProject["colour"];
+		}[] = [
 			...visibleProjects.map((p) => ({
 				key: p.folderName,
+				rowKey: p.id,
 				label: p.title,
 				colour: p.colour,
 			})),
@@ -2713,7 +2734,12 @@ export class SkylineView extends ItemView {
 			this.plugin.settings.prioritiesFocusProjects.includes(UNASSIGNED_ROW_KEY) ||
 			Boolean(this.plugin.settings.prioritiesProjectSchedules[UNASSIGNED_ROW_KEY])
 		) {
-			allTargets.push({ key: UNASSIGNED_ROW_KEY, label: UNASSIGNED_LABEL, colour: "" });
+			allTargets.push({
+				key: UNASSIGNED_ROW_KEY,
+				rowKey: UNASSIGNED_ROW_KEY,
+				label: UNASSIGNED_LABEL,
+				colour: "",
+			});
 		}
 
 		const nowMs = Date.now();
@@ -2727,7 +2753,41 @@ export class SkylineView extends ItemView {
 
 		if (allTargets.length > 0) {
 			const bar = pane.createDiv({ cls: "skyline-prio-projects-bar" });
-			bar.createSpan({ text: "Projects:", cls: "skyline-prio-projects-label" });
+			const barHeader = bar.createDiv({ cls: "skyline-prio-projects-header" });
+			const barTitleGroup = barHeader.createDiv({ cls: "skyline-prio-projects-title-group" });
+			barTitleGroup.createSpan({
+				text: "Active Projects",
+				cls: "skyline-prio-projects-label",
+			});
+			barTitleGroup.createSpan({
+				text: String(shownTargets.length),
+				cls: "skyline-count-pill",
+			});
+
+			if (isManualFocus) {
+				const resetBtn = barHeader.createEl("button", {
+					text: hasConfiguredSchedules ? "Use schedule" : "Show all",
+					cls: "skyline-prio-projects-reset",
+					attr: { type: "button" },
+				});
+				resetBtn.addEventListener("click", () => {
+					void (async () => {
+						this.plugin.settings.prioritiesFocusProjects = [];
+						await this.plugin.saveSettings();
+					})();
+				});
+			} else if (hiddenTargets.length > 0) {
+				const schedHintBtn = barHeader.createEl("button", {
+					text: `${hiddenTargets.length} hidden by schedule`,
+					cls: "skyline-prio-projects-reset",
+					attr: { type: "button", title: "Edit project schedule" },
+				});
+				schedHintBtn.addEventListener("click", () => {
+					new ProjectScheduleModal(this.app, this.plugin, visibleProjects, () => {
+						this.render();
+					}).open();
+				});
+			}
 
 			const chipsWrap = bar.createDiv({ cls: "skyline-prio-projects-chips" });
 			for (const target of shownTargets) {
@@ -2735,13 +2795,28 @@ export class SkylineView extends ItemView {
 				const chip = chipsWrap.createDiv({
 					cls: `skyline-prio-project-chip ${skylineColourClass(target.colour)}`,
 					attr: {
+						role: "button",
+						tabindex: "0",
 						title: isManualFocus
-							? `${target.label} (focused)`
-							: `${target.label} (${formatScheduleSummary(sched)})`,
+							? `Open ${target.label} in Projects (focused)`
+							: `Open ${target.label} in Projects (${formatScheduleSummary(sched)})`,
 					},
 				});
 				applySkylineColourStyle(chip, target.colour);
 				chip.createSpan({ text: target.label, cls: "skyline-prio-project-chip-label" });
+
+				const openProject = (): void => {
+					this.focusedRowKey = target.rowKey;
+					this.activeView = "ideas";
+					this.render();
+				};
+				chip.addEventListener("click", openProject);
+				chip.addEventListener("keydown", (evt) => {
+					if (evt.key === "Enter" || evt.key === " ") {
+						evt.preventDefault();
+						openProject();
+					}
+				});
 
 				if (shownTargets.length > 1 || isManualFocus) {
 					const removeProjBtn = chip.createEl("button", {
@@ -2768,13 +2843,13 @@ export class SkylineView extends ItemView {
 			}
 
 			if (hiddenTargets.length > 0) {
-				const addProjSelect = bar.createEl("select", {
+				const addProjSelect = chipsWrap.createEl("select", {
 					cls: "dropdown skyline-prio-project-add-select",
 					attr: { "aria-label": "Add project to Priorities Notes" },
 				});
 				addProjSelect.createEl("option", {
 					value: "",
-					text: "+ Add project...",
+					text: "+ Add project",
 				});
 				for (const target of hiddenTargets) {
 					addProjSelect.createEl("option", {
@@ -2804,31 +2879,6 @@ export class SkylineView extends ItemView {
 						}
 						await this.plugin.saveSettings();
 					})();
-				});
-			}
-
-			if (isManualFocus) {
-				const resetBtn = bar.createEl("button", {
-					text: hasConfiguredSchedules ? "Use schedule" : "Show all",
-					cls: "skyline-prio-projects-reset",
-					attr: { type: "button" },
-				});
-				resetBtn.addEventListener("click", () => {
-					void (async () => {
-						this.plugin.settings.prioritiesFocusProjects = [];
-						await this.plugin.saveSettings();
-					})();
-				});
-			} else if (hiddenTargets.length > 0) {
-				const schedHintBtn = bar.createEl("button", {
-					text: `${hiddenTargets.length} hidden by schedule`,
-					cls: "skyline-prio-projects-reset",
-					attr: { type: "button", title: "Edit project schedule" },
-				});
-				schedHintBtn.addEventListener("click", () => {
-					new ProjectScheduleModal(this.app, this.plugin, visibleProjects, () => {
-						this.render();
-					}).open();
 				});
 			}
 		}
