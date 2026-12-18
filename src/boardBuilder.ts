@@ -376,7 +376,10 @@ function buildRow(
 	ideas: SkylineIdea[],
 	columns: string[],
 	knownGroups: string[],
-	settings: SkylineSettings
+	settings: SkylineSettings,
+	projectById: Map<string, SkylineProject>,
+	columnSearchQueries?: ReadonlyMap<string, string>,
+	columnSortBy?: ReadonlyMap<string, NoteSortBy>
 ): BoardRow {
 	const key = rowKeyForProject(project);
 	const cells = new Map<string, BoardCell>();
@@ -391,10 +394,16 @@ function buildRow(
 
 	for (const column of rowColumns) {
 		const isAttention = column === NEEDS_ATTENTION_COLUMN;
-		const cellItems = ideas.filter((idea) =>
-			isAttention ? needsAttention(idea) : !needsAttention(idea) && idea.status === column
-		);
+		const colQuery = (columnSearchQueries?.get(column) ?? "").trim().toLowerCase();
+		const cellItems = ideas.filter((idea) => {
+			const inCol = isAttention
+				? needsAttention(idea)
+				: !needsAttention(idea) && idea.status === column;
+			if (!inCol) return false;
+			return colQuery ? matchesIdeaSearch(idea, projectById, colQuery) : true;
+		});
 		total += cellItems.length;
+		const sortBy = columnSortBy?.get(column) ?? settings.noteSortBy;
 		cells.set(
 			column,
 			buildCellGroupTree(
@@ -404,7 +413,7 @@ function buildRow(
 				column,
 				isAttention,
 				cellItems,
-				settings.noteSortBy
+				sortBy
 			)
 		);
 	}
@@ -425,6 +434,10 @@ function buildRow(
 
 export interface WorkspaceOptions {
 	searchQuery?: string;
+	/** Per-column search queries in the Projects matrix */
+	columnSearchQueries?: ReadonlyMap<string, string>;
+	/** Per-column note sort overrides in the Projects matrix */
+	columnSortBy?: ReadonlyMap<string, NoteSortBy>;
 	/** ISO date (YYYY-MM-DD) treated as today; injectable for tests */
 	todayIso: string;
 	/** Current UTC timestamp in ms for active time-box evaluation; injectable for tests */
@@ -612,7 +625,9 @@ export function buildWorkspaceModel(
 		visibleIdeas,
 		settings,
 		folders,
-		query.length > 0 || applyProjectHours || isIdeaFocusActive
+		query.length > 0 || applyProjectHours || isIdeaFocusActive,
+		options.columnSearchQueries,
+		options.columnSortBy
 	);
 	const priorities = buildPriorities(
 		visibleIdeas,
@@ -649,7 +664,9 @@ function buildIdeasBoard(
 	ideas: SkylineIdea[],
 	settings: SkylineSettings,
 	folders: FolderSnapshot,
-	isFiltering: boolean
+	isFiltering: boolean,
+	columnSearchQueries?: ReadonlyMap<string, string>,
+	columnSortBy?: ReadonlyMap<string, NoteSortBy>
 ): IdeasBoardModel {
 	const projectById = new Map(visibleProjects.map((project) => [project.id, project]));
 	const hasNeedsAttention = ideas.some((idea) => {
@@ -668,21 +685,37 @@ function buildIdeasBoard(
 			ideasForProject(ideas, project),
 			columns,
 			folders.projectGroups.get(project.folderName) ?? [],
-			settings
+			settings,
+			projectById,
+			columnSearchQueries,
+			columnSortBy
 		)
 	);
 
 	const unassigned = ideasForProject(ideas, null);
 	if (unassigned.length > 0 || (visibleProjects.length === 0 && !isFiltering)) {
-		rows.push(buildRow(null, unassigned, columns, [], settings));
+		rows.push(
+			buildRow(
+				null,
+				unassigned,
+				columns,
+				[],
+				settings,
+				projectById,
+				columnSearchQueries,
+				columnSortBy
+			)
+		);
 	}
+
+	const totalItems = rows.reduce((sum, row) => sum + row.totalItems, 0);
 
 	return {
 		rootExists: folders.rootExists,
 		columns,
 		hasNeedsAttention,
 		rows,
-		totalItems: ideas.length,
+		totalItems,
 	};
 }
 

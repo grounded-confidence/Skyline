@@ -203,6 +203,16 @@
 	height: 15px;
 }
 
+.skyline-m3-nav-count {
+	margin-left: 2px;
+	height: 18px;
+	padding: 0 6px;
+	background-color: hsla(var(--interactive-accent-hsl), 0.18);
+	border-color: hsla(var(--interactive-accent-hsl), 0.35);
+	color: var(--text-normal);
+	font-weight: 600;
+}
+
 .skyline-m3-select-wrap.skyline-m3-select-responsive {
 	display: none;
 }
@@ -1050,6 +1060,7 @@
 
 /* Priorities Right Pane: Focused Priority Notes */
 .skyline-prio-ideas-header {
+	position: relative;
 	flex-wrap: wrap;
 }
 
@@ -1227,8 +1238,70 @@
 }
 
 .skyline-matrix-header .skyline-col-header {
+	position: relative;
 	padding: 11px 14px;
 	border-right: 1px solid var(--background-modifier-border);
+}
+
+.skyline-col-header-right {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex-shrink: 0;
+}
+
+.skyline-root button.skyline-col-action-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: var(--radius-s);
+	background: transparent;
+	color: var(--text-muted);
+	box-shadow: none;
+	cursor: pointer;
+	transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.skyline-root button.skyline-col-action-btn:hover {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.skyline-root button.skyline-col-action-btn.is-active {
+	background-color: hsla(var(--interactive-accent-hsl), 0.16);
+	border-color: hsla(var(--interactive-accent-hsl), 0.4);
+	color: var(--interactive-accent);
+}
+
+.skyline-root button.skyline-col-action-btn svg {
+	width: 13px;
+	height: 13px;
+}
+
+.skyline-col-search-popover {
+	position: absolute;
+	top: calc(100% + 4px);
+	right: 8px;
+	z-index: 30;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 6px 8px;
+	border-radius: var(--radius-m);
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+
+.skyline-col-search-input {
+	width: 170px;
+	height: 26px;
+	padding: 0 8px;
+	font-size: var(--font-ui-smaller);
 }
 
 .skyline-matrix-header .skyline-col-header:last-child {
@@ -2672,6 +2745,13 @@
 	font-variant-numeric: tabular-nums;
 }
 
+.skyline-cal-sticky-head {
+	position: sticky;
+	top: 0;
+	z-index: 20;
+	background-color: var(--background-primary);
+}
+
 .skyline-cal-days-header {
 	display: grid;
 	border-bottom: 1px solid var(--background-modifier-border);
@@ -2732,7 +2812,7 @@
 }
 
 .skyline-cal-grid.is-week {
-	grid-template-columns: 56px repeat(7, minmax(110px, 1fr));
+	grid-template-columns: 56px repeat(7, minmax(0, 1fr));
 }
 
 .skyline-cal-grid.is-day {

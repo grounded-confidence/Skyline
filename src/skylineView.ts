@@ -15,6 +15,7 @@ import {
 	groupCollapseKey,
 	limitCellForDisplay,
 	NOTE_SORT_OPTIONS,
+	rowKeyForProject,
 } from "./boardBuilder";
 import { CustomColourModal } from "./colourPicker";
 import {
@@ -113,6 +114,14 @@ export class SkylineView extends ItemView {
 	private hasScrolledCalendarOnce = false;
 	private timeboxOverride: TimeboxFilterOverride = "auto";
 	private searchQuery = "";
+	/** Column currently showing an inline filter input in the Projects matrix */
+	private activeColumnSearchCol: string | null = null;
+	/** Per-column filter queries in the Projects matrix */
+	private columnSearchQueries = new Map<string, string>();
+	/** Per-column note sort overrides in the Projects matrix */
+	private columnSortBy = new Map<string, NoteSortBy>();
+	/** Per-column note content preview overrides in the Projects matrix */
+	private columnShowContent = new Map<string, boolean>();
 	/** Focused row key (e.g. "project:proj_123" or "unassigned"), or null for full overview */
 	private focusedRowKey: string | null = null;
 	/** On mobile Ideas view, a project list leads into Focus by default */
@@ -308,6 +317,8 @@ export class SkylineView extends ItemView {
 			this.plugin.settings,
 			{
 				searchQuery: this.searchQuery,
+				columnSearchQueries: this.columnSearchQueries,
+				columnSortBy: this.columnSortBy,
 				todayIso,
 				nowUtcMs,
 				timeboxOverride: this.timeboxOverride,
@@ -1148,7 +1159,13 @@ export class SkylineView extends ItemView {
 				? model.rows.find((r) => r.key === this.focusedRowKey)?.projectId
 				: undefined;
 
-		if (this.activeView === "ideas" && this.focusedRowKey !== null) {
+		const isMobileFocusedProject =
+			Platform.isMobile &&
+			this.activeView === "ideas" &&
+			this.mobileSurface === "projects" &&
+			this.focusedRowKey !== null;
+
+		if (isMobileFocusedProject) {
 			const focusedRow = model.rows.find((r) => r.key === this.focusedRowKey);
 			const backBtn = left.createEl("button", {
 				cls: "skyline-btn-ghost skyline-back-btn",
@@ -1156,12 +1173,7 @@ export class SkylineView extends ItemView {
 			});
 			const backIcon = backBtn.createSpan({ cls: "skyline-btn-icon" });
 			setIcon(backIcon, "arrow-left");
-			backBtn.createSpan({
-				text:
-					Platform.isMobile && this.mobileSurface === "projects"
-						? "Projects"
-						: "All projects",
-			});
+			backBtn.createSpan({ text: "Projects" });
 			backBtn.addEventListener("click", () => {
 				this.focusedRowKey = null;
 				this.render();
@@ -1171,12 +1183,6 @@ export class SkylineView extends ItemView {
 			left.createSpan({
 				text: focusedRow?.name ?? "",
 				cls: "skyline-toolbar-title",
-			});
-			const focusedCount = focusedRow?.totalItems ?? 0;
-			left.createSpan({
-				text: focusedCount > 999 ? "999+" : String(focusedCount),
-				cls: "skyline-count-pill",
-				attr: { title: `${focusedCount} notes` },
 			});
 			if (focusedRow?.project) {
 				const openHubBtn = left.createEl("button", {
@@ -1194,28 +1200,6 @@ export class SkylineView extends ItemView {
 			}
 			this.renderNewMenuButton(left, workspace, focusedProjectId);
 		} else {
-			left.createSpan({ text: "Skyline", cls: "skyline-toolbar-title" });
-			const countVal =
-				this.activeView === "focus" || this.activeView === "priorities"
-					? workspace.priorities.totalActiveTasks
-					: this.activeView === "calendar"
-						? workspace.timeboxes.length
-						: this.activeView === "direction"
-							? this.directionLogs.length
-							: model.totalItems;
-			const countTitle =
-				this.activeView === "focus" || this.activeView === "priorities"
-					? `${countVal} active tasks`
-					: this.activeView === "calendar"
-						? `${countVal} time-boxes`
-						: this.activeView === "direction"
-							? `${countVal} logs`
-							: `${countVal} notes`;
-			left.createSpan({
-				text: countVal > 999 ? "999+" : String(countVal),
-				cls: "skyline-count-pill",
-				attr: { title: countTitle },
-			});
 			this.renderNewMenuButton(left, workspace, focusedProjectId);
 
 			if (this.activeView === "ideas" && Platform.isMobile) {
@@ -1240,91 +1224,200 @@ export class SkylineView extends ItemView {
 			}
 		}
 
+		const focusedIdeasRow =
+			this.activeView === "ideas" && this.focusedRowKey !== null
+				? model.rows.find((r) => r.key === this.focusedRowKey) ?? null
+				: null;
+		const activeCountVal =
+			this.activeView === "focus" || this.activeView === "priorities"
+				? workspace.priorities.totalActiveTasks
+				: this.activeView === "calendar"
+					? workspace.timeboxes.length
+					: this.activeView === "direction"
+						? this.directionLogs.length
+						: focusedIdeasRow
+							? focusedIdeasRow.totalItems
+							: model.totalItems;
+		const activeCountTitle =
+			this.activeView === "focus" || this.activeView === "priorities"
+				? `${activeCountVal} active tasks`
+				: this.activeView === "calendar"
+					? `${activeCountVal} time-boxes`
+					: this.activeView === "direction"
+						? `${activeCountVal} logs`
+						: `${activeCountVal} notes`;
+		const activeCountBadge = {
+			text: activeCountVal > 999 ? "999+" : String(activeCountVal),
+			title: activeCountTitle,
+		};
+
 		// Centre view switcher: Material 3 navigation bar on PC, dropdown on mobile (and narrow viewports)
 		const centre = toolbar.createDiv({ cls: "skyline-toolbar-centre" });
-		this.renderViewSwitcher(centre);
+		this.renderViewSwitcher(centre, activeCountBadge);
 
-		// Right controls
-		const right = toolbar.createDiv({ cls: "skyline-toolbar-right" });
-
-		if (this.activeView === "ideas") {
-			this.renderNoteFilterAndSortControls(right);
-		}
+		// Right controls (kept clean; view-specific filter/sort/content controls live inside each section)
+		toolbar.createDiv({ cls: "skyline-toolbar-right" });
 	}
 
-	private renderNoteFilterAndSortControls(parent: HTMLElement): void {
-		const searchWrap = parent.createDiv({ cls: "skyline-search-wrap" });
-		const searchIcon = searchWrap.createSpan({ cls: "skyline-search-icon" });
-		setIcon(searchIcon, "search");
-		const searchInput = searchWrap.createEl("input", {
-			type: "text",
-			placeholder: "Filter...",
-			value: this.searchQuery,
-			cls: "skyline-search-input",
-		});
-		searchInput.addEventListener("input", () => {
-			this.searchQuery = searchInput.value;
-			this.render();
-		});
-		if (this.searchQuery.length > 0) {
-			const clearBtn = searchWrap.createEl("button", {
-				cls: "clickable-icon skyline-search-clear",
-				attr: { "aria-label": "Clear filter" },
+	private renderNoteActionButtons(
+		parent: HTMLElement,
+		popoverHost: HTMLElement,
+		filterKey: string,
+		options: { column?: string; includeFilter?: boolean; includeSort?: boolean } = {}
+	): void {
+		const col = options.column;
+		const includeFilter = options.includeFilter ?? true;
+		const includeSort = options.includeSort ?? true;
+		const isFilterOpen = includeFilter && this.activeColumnSearchCol === filterKey;
+		const currentFilter = col ? this.columnSearchQueries.get(col) ?? "" : this.searchQuery;
+		const hasFilter = currentFilter.trim().length > 0;
+		if (includeFilter) {
+			const filterBtn = parent.createEl("button", {
+				cls: `clickable-icon skyline-col-action-btn ${hasFilter || isFilterOpen ? "is-active" : ""}`,
+				attr: {
+					type: "button",
+					"aria-label": hasFilter
+						? `Filter ${col ?? "notes"} (active: ${currentFilter})`
+						: `Filter ${col ?? "notes"}`,
+					title: hasFilter ? `Filter: "${currentFilter}"` : `Filter ${col ?? "notes"}`,
+				},
 			});
-			setIcon(clearBtn, "x");
-			clearBtn.addEventListener("click", () => {
-				this.searchQuery = "";
+			setIcon(filterBtn, "search");
+			filterBtn.addEventListener("click", (evt) => {
+				evt.stopPropagation();
+				this.activeColumnSearchCol = isFilterOpen ? null : filterKey;
 				this.render();
+				if (!isFilterOpen && this.rootContainerEl) {
+					const input = this.rootContainerEl.querySelector<HTMLInputElement>(
+						".skyline-col-search-input"
+					);
+					input?.focus();
+				}
 			});
 		}
 
-		// Sort notes dropdown
-		const sortWrap = parent.createDiv({ cls: "skyline-sort-wrap" });
-		const sortIcon = sortWrap.createSpan({ cls: "skyline-sort-icon" });
-		setIcon(sortIcon, "arrow-up-down");
-		const sortSelect = sortWrap.createEl("select", {
-			cls: "dropdown skyline-sort-select",
-			attr: {
-				"aria-label": "Sort notes by",
-				title: "Sort notes by",
-			},
-		});
-		for (const opt of NOTE_SORT_OPTIONS) {
-			sortSelect.createEl("option", { value: opt.value, text: opt.label });
+		if (includeSort) {
+			const activeSort = col
+				? this.columnSortBy.get(col) ?? this.plugin.settings.noteSortBy
+				: this.plugin.settings.noteSortBy;
+			const hasCustomSort = Boolean(col && this.columnSortBy.has(col) && activeSort !== this.plugin.settings.noteSortBy);
+			const currentSortLabel =
+				NOTE_SORT_OPTIONS.find((opt) => opt.value === activeSort)?.label ?? activeSort;
+			const sortBtn = parent.createEl("button", {
+				cls: `clickable-icon skyline-col-action-btn ${hasCustomSort ? "is-active" : ""}`,
+				attr: {
+					type: "button",
+					"aria-label": `Sort ${col ?? "notes"} (current: ${currentSortLabel})`,
+					title: `Sort ${col ?? "notes"}: ${currentSortLabel}`,
+				},
+			});
+			setIcon(sortBtn, "arrow-up-down");
+			sortBtn.addEventListener("click", (evt) => {
+				evt.stopPropagation();
+				const menu = new Menu();
+				for (const opt of NOTE_SORT_OPTIONS) {
+					menu.addItem((item) => {
+						item
+							.setTitle(opt.label)
+							.setChecked(activeSort === opt.value)
+							.onClick(() => {
+								if (col) {
+									if (opt.value === this.plugin.settings.noteSortBy) {
+										this.columnSortBy.delete(col);
+									} else {
+										this.columnSortBy.set(col, opt.value);
+									}
+									this.render();
+								} else {
+									void (async () => {
+										this.plugin.settings.noteSortBy = opt.value;
+										await this.plugin.saveSettingsWithoutRefresh();
+										this.render();
+									})();
+								}
+							});
+					});
+				}
+				menu.showAtMouseEvent(evt);
+			});
 		}
-		sortSelect.value = this.plugin.settings.noteSortBy;
-		sortSelect.addEventListener("change", () => {
-			void (async () => {
-				this.plugin.settings.noteSortBy = sortSelect.value as NoteSortBy;
-				await this.plugin.saveSettingsWithoutRefresh();
-				this.render();
-			})();
-		});
 
-		// Toggle: Note content on Idea cards
-		const showContent = this.plugin.settings.showNoteContent;
-		const contentToggleBtn = parent.createEl("button", {
-			cls: `skyline-btn-subtle skyline-content-toggle ${showContent ? "is-active" : ""}`,
+		const showContent = col
+			? this.columnShowContent.get(col) ?? this.plugin.settings.showNoteContent
+			: this.plugin.settings.showNoteContent;
+		const contentBtn = parent.createEl("button", {
+			cls: `clickable-icon skyline-col-action-btn ${showContent ? "is-active" : ""}`,
 			attr: {
+				type: "button",
 				"aria-pressed": showContent ? "true" : "false",
+				"aria-label": showContent
+					? `Hide ${col ?? "note"} content preview`
+					: `Show ${col ?? "note"} content preview`,
 				title: showContent
-					? "Showing note content on cards: click to show only title and properties"
-					: "Showing title and properties: click to also show note content",
+					? `${col ?? "Content"} preview: On`
+					: `${col ?? "Content"} preview: Off`,
 			},
 		});
-		const contentIcon = contentToggleBtn.createSpan({ cls: "skyline-btn-icon" });
-		setIcon(contentIcon, showContent ? "book-open" : "file-text");
-		contentToggleBtn.createSpan({
-			text: showContent ? "Content: On" : "Content: Off",
-			cls: "skyline-btn-label",
-		});
-		contentToggleBtn.addEventListener("click", () => {
-			void (async () => {
-				this.plugin.settings.showNoteContent = !this.plugin.settings.showNoteContent;
-				await this.plugin.saveSettingsWithoutRefresh();
+		setIcon(contentBtn, showContent ? "book-open" : "file-text");
+		contentBtn.addEventListener("click", (evt) => {
+			evt.stopPropagation();
+			if (col) {
+				this.columnShowContent.set(col, !showContent);
 				this.render();
-			})();
+			} else {
+				void (async () => {
+					this.plugin.settings.showNoteContent = !this.plugin.settings.showNoteContent;
+					await this.plugin.saveSettingsWithoutRefresh();
+					this.render();
+				})();
+			}
 		});
+
+		if (isFilterOpen) {
+			const searchBar = popoverHost.createDiv({ cls: "skyline-col-search-popover" });
+			const input = searchBar.createEl("input", {
+				type: "text",
+				placeholder: col ? `Filter ${col}...` : "Filter notes...",
+				value: currentFilter,
+				cls: "skyline-search-input skyline-col-search-input",
+			});
+			input.addEventListener("click", (evt) => evt.stopPropagation());
+			input.addEventListener("input", () => {
+				if (col) {
+					if (input.value) this.columnSearchQueries.set(col, input.value);
+					else this.columnSearchQueries.delete(col);
+				} else {
+					this.searchQuery = input.value;
+				}
+				this.render();
+			});
+			input.addEventListener("keydown", (evt) => {
+				if (evt.key === "Escape") {
+					evt.preventDefault();
+					this.activeColumnSearchCol = null;
+					this.render();
+				}
+			});
+			const closeBtn = searchBar.createEl("button", {
+				cls: "clickable-icon skyline-col-action-btn",
+				attr: {
+					type: "button",
+					"aria-label": hasFilter ? "Clear filter" : "Close filter",
+					title: hasFilter ? "Clear filter" : "Close",
+				},
+			});
+			setIcon(closeBtn, "x");
+			closeBtn.addEventListener("click", (evt) => {
+				evt.stopPropagation();
+				if (currentFilter.length > 0) {
+					if (col) this.columnSearchQueries.delete(col);
+					else this.searchQuery = "";
+				} else {
+					this.activeColumnSearchCol = null;
+				}
+				this.render();
+			});
+		}
 	}
 
 	private renderPrioritiesTimeframeSwitch(parent: HTMLElement): void {
@@ -1359,7 +1452,10 @@ export class SkylineView extends ItemView {
 		}
 	}
 
-	private renderViewSwitcher(centre: HTMLElement): void {
+	private renderViewSwitcher(
+		centre: HTMLElement,
+		activeCountBadge: { text: string; title: string }
+	): void {
 		const viewOptions: ReadonlyArray<{
 			value: ActiveViewMode;
 			label: string;
@@ -1393,6 +1489,13 @@ export class SkylineView extends ItemView {
 				const iconSpan = navBtn.createSpan({ cls: "skyline-m3-nav-icon" });
 				setIcon(iconSpan, opt.icon);
 				navBtn.createSpan({ text: opt.label, cls: "skyline-m3-nav-label" });
+				if (isActive) {
+					navBtn.createSpan({
+						text: activeCountBadge.text,
+						cls: "skyline-count-pill skyline-m3-nav-count",
+						attr: { title: activeCountBadge.title },
+					});
+				}
 				navBtn.addEventListener("click", () => {
 					if (opt.value !== this.activeView) {
 						this.setActiveView(opt.value);
@@ -1426,13 +1529,14 @@ export class SkylineView extends ItemView {
 			});
 		}
 
-		this.renderViewDropdown(centre, viewOptions, !Platform.isMobile);
+		this.renderViewDropdown(centre, viewOptions, !Platform.isMobile, activeCountBadge);
 	}
 
 	private renderViewDropdown(
 		centre: HTMLElement,
 		viewOptions: ReadonlyArray<{ value: ActiveViewMode; label: string; icon: string }>,
-		responsiveOnly: boolean
+		responsiveOnly: boolean,
+		activeCountBadge: { text: string; title: string }
 	): void {
 		const activeOpt = viewOptions.find((opt) => opt.value === this.activeView) ?? viewOptions[0]!;
 		const menuWrap = centre.createDiv({
@@ -1452,6 +1556,11 @@ export class SkylineView extends ItemView {
 		const triggerIcon = triggerBtn.createSpan({ cls: "skyline-m3-select-icon" });
 		setIcon(triggerIcon, activeOpt.icon);
 		triggerBtn.createSpan({ text: activeOpt.label, cls: "skyline-m3-select-label" });
+		triggerBtn.createSpan({
+			text: activeCountBadge.text,
+			cls: "skyline-count-pill skyline-m3-nav-count",
+			attr: { title: activeCountBadge.title },
+		});
 		const triggerChev = triggerBtn.createSpan({ cls: "skyline-m3-select-chevron" });
 		setIcon(triggerChev, "chevron-down");
 
@@ -2675,19 +2784,20 @@ export class SkylineView extends ItemView {
 			Object.keys(this.plugin.settings.prioritiesProjectSchedules ?? {}).length > 0;
 
 		const controls = header.createDiv({ cls: "skyline-prio-pane-controls" });
-		this.renderNoteFilterAndSortControls(controls);
+		this.renderNoteActionButtons(controls, header, "__priorities_notes__", {
+			includeFilter: false,
+			includeSort: false,
+		});
 
 		const scheduleBtn = controls.createEl("button", {
-			cls: `skyline-btn-subtle ${hasConfiguredSchedules ? "is-active" : ""}`,
+			cls: `clickable-icon skyline-col-action-btn ${hasConfiguredSchedules ? "is-active" : ""}`,
 			attr: {
 				type: "button",
 				"aria-label": "Schedule project visibility",
 				title: "Schedule when each project appears in Priorities Notes",
 			},
 		});
-		const clockIcon = scheduleBtn.createSpan({ cls: "skyline-btn-icon" });
-		setIcon(clockIcon, "clock");
-		scheduleBtn.createSpan({ text: "Schedule", cls: "skyline-btn-label" });
+		setIcon(scheduleBtn, "clock");
 		scheduleBtn.addEventListener("click", () => {
 			new ProjectScheduleModal(this.app, this.plugin, visibleProjects, () => {
 				this.render();
@@ -2710,7 +2820,7 @@ export class SkylineView extends ItemView {
 		}[] = [
 			...visibleProjects.map((p) => ({
 				key: p.folderName,
-				rowKey: p.id,
+				rowKey: rowKeyForProject(p),
 				label: p.title,
 				colour: p.colour,
 			})),
@@ -3042,7 +3152,7 @@ export class SkylineView extends ItemView {
 
 		if (isMobileProjectList) {
 			this.renderMobileProjectList(container, workspace);
-		} else if (this.focusedRowKey !== null) {
+		} else if (Platform.isMobile && this.mobileSurface === "projects" && this.focusedRowKey !== null) {
 			const row = model.rows.find((r) => r.key === this.focusedRowKey);
 			if (row) {
 				this.renderFocusedRowBoard(container, workspace, row, renderGen);
@@ -3175,6 +3285,12 @@ export class SkylineView extends ItemView {
 		const matrix = scroll.createDiv({ cls: "skyline-matrix" });
 		matrix.style.setProperty("--skyline-col-count", String(model.columns.length));
 
+		const displayedRows =
+			this.focusedRowKey !== null
+				? model.rows.filter((r) => r.key === this.focusedRowKey)
+				: model.rows;
+		const isSingleProject = this.focusedRowKey !== null && displayedRows.length === 1;
+
 		// Sticky matrix header row: left corner + status columns
 		const headerRow = matrix.createDiv({ cls: "skyline-matrix-header" });
 		const corner = headerRow.createDiv({ cls: "skyline-matrix-corner" });
@@ -3182,7 +3298,7 @@ export class SkylineView extends ItemView {
 		if (model.rows.length > 1) {
 			const focusSelect = corner.createEl("select", {
 				cls: "dropdown skyline-focus-select skyline-matrix-project-select",
-				attr: { "aria-label": "Focus on a project" },
+				attr: { "aria-label": "Filter by project" },
 			});
 			focusSelect.createEl("option", { value: "", text: "All projects" });
 			for (const r of model.rows) {
@@ -3194,38 +3310,42 @@ export class SkylineView extends ItemView {
 				this.render();
 			});
 
-			const allCollapsed = model.rows.every((r) => collapsedSet.has(r.key));
-			const toggleRowsBtn = corner.createEl("button", {
-				cls: "clickable-icon skyline-icon-btn skyline-matrix-collapse-all-btn",
-				attr: {
-					type: "button",
-					"aria-label": allCollapsed ? "Expand all rows" : "Collapse all rows",
-					title: allCollapsed ? "Expand all rows" : "Collapse all rows",
-				},
-			});
-			setIcon(toggleRowsBtn, allCollapsed ? "chevrons-up-down" : "chevrons-down-up");
-			toggleRowsBtn.addEventListener("click", () => {
-				void (async () => {
-					if (allCollapsed) {
-						this.plugin.settings.collapsedRows = [];
-					} else {
-						this.plugin.settings.collapsedRows = model.rows.map((r) => r.key);
-					}
-					await this.plugin.saveSettingsWithoutRefresh();
-					this.render();
-				})();
-			});
+			if (!isSingleProject) {
+				const allCollapsed = model.rows.every((r) => collapsedSet.has(r.key));
+				const toggleRowsBtn = corner.createEl("button", {
+					cls: "clickable-icon skyline-icon-btn skyline-matrix-collapse-all-btn",
+					attr: {
+						type: "button",
+						"aria-label": allCollapsed ? "Expand all rows" : "Collapse all rows",
+						title: allCollapsed ? "Expand all rows" : "Collapse all rows",
+					},
+				});
+				setIcon(toggleRowsBtn, allCollapsed ? "chevrons-up-down" : "chevrons-down-up");
+				toggleRowsBtn.addEventListener("click", () => {
+					void (async () => {
+						if (allCollapsed) {
+							this.plugin.settings.collapsedRows = [];
+						} else {
+							this.plugin.settings.collapsedRows = model.rows.map((r) => r.key);
+						}
+						await this.plugin.saveSettingsWithoutRefresh();
+						this.render();
+					})();
+				});
+			}
 		} else {
 			corner.createSpan({ text: "Projects", cls: "skyline-matrix-corner-label" });
 		}
 
 		for (const col of model.columns) {
-			this.renderStageHeaderCell(headerRow, col, model.rows);
+			this.renderStageHeaderCell(headerRow, col, displayedRows);
 		}
 
-		for (const row of model.rows) {
+		for (const row of displayedRows) {
 			const isCollapsed =
-				collapsedSet.has(row.key) && !this.tempExpandedRows.has(row.key);
+				!isSingleProject &&
+				collapsedSet.has(row.key) &&
+				!this.tempExpandedRows.has(row.key);
 			const matrixRow = matrix.createDiv({
 				cls: `skyline-matrix-row ${isCollapsed ? "is-collapsed" : ""} ${
 					this.tempExpandedRows.has(row.key) ? "is-temp-expanded" : ""
@@ -3378,7 +3498,10 @@ export class SkylineView extends ItemView {
 		}
 
 		titleGroup.createSpan({ text: col, cls: "skyline-col-name" });
-		colHeader.createSpan({ text: String(colCount), cls: "skyline-count-pill" });
+
+		const rightGroup = colHeader.createDiv({ cls: "skyline-col-header-right" });
+		this.renderNoteActionButtons(rightGroup, colHeader, col, { column: col });
+		rightGroup.createSpan({ text: String(colCount), cls: "skyline-count-pill" });
 	}
 
 	private renderMatrixProjectCell(
@@ -3579,7 +3702,7 @@ export class SkylineView extends ItemView {
 			const { visibleCell, hiddenCount } = limitCellForDisplay(
 				cell,
 				maxNotes,
-				this.plugin.settings.noteSortBy
+				this.columnSortBy.get(cell.column) ?? this.plugin.settings.noteSortBy
 			);
 			this.renderCellContents(cellEl, row, visibleCell, workspace, renderGen);
 			if (hiddenCount > 0) {
@@ -3641,7 +3764,9 @@ export class SkylineView extends ItemView {
 
 		if (cell.groups.length === 0) {
 			for (const idea of cell.ungroupedItems) {
-				this.renderIdeaCard(bodyEl, idea, workspace, renderGen);
+				this.renderIdeaCard(bodyEl, idea, workspace, renderGen, {
+					showContentOverride: this.columnShowContent.get(cell.column),
+				});
 			}
 		} else {
 			for (const groupNode of cell.groups) {
@@ -3680,7 +3805,9 @@ export class SkylineView extends ItemView {
 					cls: "skyline-ungrouped-cards",
 				});
 				for (const idea of cell.ungroupedItems) {
-					this.renderIdeaCard(ungroupedCards, idea, workspace, renderGen);
+					this.renderIdeaCard(ungroupedCards, idea, workspace, renderGen, {
+						showContentOverride: this.columnShowContent.get(cell.column),
+					});
 				}
 			}
 		}
@@ -3821,7 +3948,9 @@ export class SkylineView extends ItemView {
 			const contentEl = branchEl.createDiv({ cls: "skyline-group-content" });
 
 			for (const idea of node.directItems) {
-				this.renderIdeaCard(contentEl, idea, workspace, renderGen);
+				this.renderIdeaCard(contentEl, idea, workspace, renderGen, {
+					showContentOverride: this.columnShowContent.get(cell.column),
+				});
 			}
 
 			for (const child of node.children) {
@@ -3879,11 +4008,13 @@ export class SkylineView extends ItemView {
 		idea: SkylineIdea,
 		workspace: SkylineWorkspaceModel,
 		renderGen: number,
-		options?: { isPrioritiesView?: boolean }
+		options?: { isPrioritiesView?: boolean; showContentOverride?: boolean }
 	): void {
 		const isPrioritiesView = options?.isPrioritiesView ?? false;
+		const effectiveShowContent =
+			options?.showContentOverride ?? this.plugin.settings.showNoteContent;
 		const shouldShowContent =
-			this.plugin.settings.showNoteContent || this.expandedCardPaths.has(idea.path);
+			effectiveShowContent || this.expandedCardPaths.has(idea.path);
 		const isDraggable = !Platform.isMobile && !isPrioritiesView;
 
 		const isSelected = this.selectedIdeaPaths.has(idea.path);
@@ -3997,7 +4128,7 @@ export class SkylineView extends ItemView {
 			});
 		}
 
-		if (!this.plugin.settings.showNoteContent) {
+		if (!effectiveShowContent) {
 			const isExpanded = this.expandedCardPaths.has(idea.path);
 			const peekBtn = cardActions.createEl("button", {
 				cls: `clickable-icon skyline-card-menu-btn ${isExpanded ? "is-active" : ""}`,

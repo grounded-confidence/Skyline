@@ -143,4 +143,44 @@ describe("Note sorting and per-column display limit", () => {
 		expect(visibleCell.groups[0]!.directItems.map((i) => i.title)).toEqual(["NewestGrouped"]);
 		expect(visibleCell.ungroupedItems.map((i) => i.title)).toEqual(["NewestUngrouped"]);
 	});
+
+	it("applies per-column search filters and sort orders only to the targeted column", () => {
+		const entries: RawNoteEntry[] = [
+			makeEntry("Beta Inbox", { ctime: 100 }),
+			makeEntry("Alpha Inbox", { ctime: 500 }),
+			{
+				...makeEntry("Zulu Draft", { ctime: 100 }),
+				frontmatter: { status: "Draft" },
+			},
+			{
+				...makeEntry("Alpha Draft", { ctime: 500 }),
+				frontmatter: { status: "Draft" },
+			},
+		];
+
+		const ws = buildWorkspaceModel(
+			entries,
+			{
+				rootExists: true,
+				projectNames: ["Content Ideas"],
+				projectGroups: new Map([["Content Ideas", []]]),
+			},
+			{ ...DEFAULT_SETTINGS, noteSortBy: "name-asc" },
+			{
+				todayIso: "2026-12-18",
+				columnSearchQueries: new Map([["Inbox", "beta"]]),
+				columnSortBy: new Map([["Draft", "name-desc"]]),
+			}
+		);
+
+		const row = ws.ideasBoard.rows.find((r) => r.name === "Content Ideas")!;
+		// Inbox is filtered to "beta" only
+		expect(row.cells.get("Inbox")!.ungroupedItems.map((i) => i.title)).toEqual(["Beta Inbox"]);
+		// Draft is unfiltered, and sorted descending by name
+		expect(row.cells.get("Draft")!.ungroupedItems.map((i) => i.title)).toEqual([
+			"Zulu Draft",
+			"Alpha Draft",
+		]);
+		expect(ws.ideasBoard.totalItems).toBe(3);
+	});
 });

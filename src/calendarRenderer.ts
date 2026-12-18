@@ -354,8 +354,13 @@ export function renderCalendarView(params: {
 				});
 	}
 
+	// Scrollable container holding sticky day headers, all-day Tasks row, and 24-hour grid
+	// so every vertical column border stays pixel-aligned regardless of scrollbar width.
+	const scrollEl = surface.createDiv({ cls: "skyline-cal-scroll" });
+	const stickyHead = scrollEl.createDiv({ cls: "skyline-cal-sticky-head" });
+
 	// Sticky Day column header row
-	const daysHeader = surface.createDiv({
+	const daysHeader = stickyHead.createDiv({
 		cls: `skyline-cal-days-header is-${subView}`,
 	});
 	daysHeader.createDiv({ cls: "skyline-cal-gutter-header" });
@@ -372,7 +377,7 @@ export function renderCalendarView(params: {
 	// All-day strip for tasks starting or due on visible dates
 	const tasksByDay = groupTasksForCalendar(workspace.tasks, visibleDates);
 	if (tasksByDay.size > 0) {
-		const tasksStrip = surface.createDiv({
+		const tasksStrip = stickyHead.createDiv({
 			cls: `skyline-cal-allday-row is-${subView}`,
 		});
 		tasksStrip.createDiv({ text: "Tasks", cls: "skyline-cal-allday-gutter" });
@@ -394,8 +399,7 @@ export function renderCalendarView(params: {
 		}
 	}
 
-	// Scrollable 24-hour grid
-	const scrollEl = surface.createDiv({ cls: "skyline-cal-scroll" });
+	// 24-hour grid
 	const gridBody = scrollEl.createDiv({ cls: `skyline-cal-grid is-${subView}` });
 	gridBody.style.height = `${24 * CALENDAR_HOUR_HEIGHT_PX}px`;
 
