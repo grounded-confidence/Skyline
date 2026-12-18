@@ -41,7 +41,7 @@ export class PlayPickerModal extends Modal {
 		const metaText = `${this.occurrence.sourceDateIso}, ${this.occurrence.timebox.startTime} - ${this.occurrence.timebox.endTime} (${this.occurrence.durationMinutes}m). ${
 			isRecurring
 				? "Assigning a note applies only to this date; future sessions stay open for Play."
-				: "Assigning a note updates this Play block into a Note Focus session."
+				: "Assigning a note updates this Play block into a Focus session."
 		}`;
 		contentEl.createEl("p", { text: metaText, cls: "skyline-play-meta" });
 

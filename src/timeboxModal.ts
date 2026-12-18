@@ -246,7 +246,7 @@ export class TimeboxModal extends Modal {
 		// Mode switcher
 		const modeWrap = contentEl.createDiv({ cls: "skyline-tb-mode-bar" });
 		const modes: Array<{ key: TimeboxMode; label: string }> = [
-			{ key: "idea", label: "Note focus" },
+			{ key: "idea", label: "Focus" },
 			{ key: "event", label: "Event" },
 			{ key: "projects", label: "Project hours" },
 			{ key: "play", label: "Play" },

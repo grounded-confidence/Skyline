@@ -228,21 +228,6 @@ export class SkylineSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(card)
-			.setName("Due soon window (days)")
-			.addText((text) => {
-				text.inputEl.type = "number";
-				text.inputEl.min = "0";
-				text.setValue(String(this.plugin.settings.dueSoonDays));
-				text.onChange(async (value) => {
-					const parsed = Number.parseInt(value, 10);
-					if (!Number.isNaN(parsed) && parsed >= 0) {
-						this.plugin.settings.dueSoonDays = parsed;
-						await this.plugin.saveSettings();
-					}
-				});
-			});
-
-		new Setting(card)
 			.setName("Next task limit")
 			.setDesc("Show a gentle reminder when Next exceeds this number. Use 0 to disable it.")
 			.addText((text) => {

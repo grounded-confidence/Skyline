@@ -29,6 +29,7 @@ export type TaskStatus = "todo" | "in-progress" | "done";
 export type TaskBucket = "due-soon" | "next" | "later";
 export type ActiveViewMode = "focus" | "priorities" | "ideas" | "calendar" | "direction";
 export type CalendarSubView = "day" | "week" | "month" | "year";
+export type PrioritiesTimeframe = "day" | "week" | "month";
 export type NoteSortBy =
 	| "priority"
 	| "date-added-desc"
@@ -126,8 +127,8 @@ export interface SkylineSettings {
 	prioritiesFocusProjects: string[];
 	/** Optional per-project visibility schedules (keyed by project folder name or `"unassigned"`) for Priorities Notes. */
 	prioritiesProjectSchedules: Record<string, ProjectPrioritySchedule>;
-	/** Tasks due within this many days appear under Due Soon. */
-	dueSoonDays: number;
+	/** Active Day / Week / Month horizon filter on the Priorities page (controls Due Soon and Timeboxes). */
+	prioritiesTimeframe: PrioritiesTimeframe;
 	/** Advisory maximum number of active tasks in Next. Zero disables the warning. */
 	nextTaskLimit: number;
 	/** Current single-action Focus session, if any. Task notes remain the source of truth for status. */
@@ -168,7 +169,7 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
 	hiddenProjects: [],
 	prioritiesFocusProjects: [],
 	prioritiesProjectSchedules: {},
-	dueSoonDays: 7,
+	prioritiesTimeframe: "week",
 	nextTaskLimit: 3,
 	focusSession: null,
 	defaultPriority: "medium",

@@ -1,3 +1,4 @@
+import { shiftIsoMonth } from "./calendarRanges";
 import { parseIdeaNote, parseProjectNote, parseTaskNote, parseTimeboxNote } from "./parser";
 import { getProjectWorkflowColumns, getVisibleWorkflowColumns } from "./projectColumns";
 import {
@@ -13,6 +14,7 @@ import {
 	NEEDS_ATTENTION_COLUMN,
 	NoteSortBy,
 	PrioritiesModel,
+	PrioritiesTimeframe,
 	Priority,
 	RawNoteEntry,
 	ResolvedTask,
@@ -139,27 +141,59 @@ export function addDaysIso(iso: string, days: number): string {
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Returns the inclusive end ISO date for the Priorities Day / Week / Month horizon. */
+export function getPrioritiesHorizonEndIso(
+	todayIso: string,
+	timeframe: PrioritiesTimeframe
+): string {
+	switch (timeframe) {
+		case "day":
+			return todayIso;
+		case "month":
+			return shiftIsoMonth(todayIso, 1);
+		case "week":
+		default:
+			return addDaysIso(todayIso, 7);
+	}
+}
+
+/** Returns the list of ISO dates covered by the Priorities Day / Week / Month horizon. */
+export function getPrioritiesTimeframeDates(
+	todayIso: string,
+	timeframe: PrioritiesTimeframe
+): string[] {
+	const count = timeframe === "day" ? 1 : timeframe === "month" ? 30 : 7;
+	return Array.from({ length: count }, (_, idx) => addDaysIso(todayIso, idx));
+}
+
 /**
  * Returns the Priorities bucket for an active task (`due-soon`, `next`, or `later`),
  * or `null` for completed tasks (which belong in `doneTasks`).
  *
- * When a task has a `start` date and `todayIso` is provided:
- * - `start` beyond `todayIso + dueSoonDays` -> `"later"`
- * - `start` within `dueSoonDays` (`todayIso < start <= soonCutoff`) -> `"next"`
- * - `start` on or before `todayIso` -> `"due-soon"` when stored in `"later"`, otherwise `task.bucket`
+ * When `todayIso` is provided, the active Day / Week / Month `timeframe` dynamically updates:
+ * - Tasks with `due <= horizonEnd` -> `"due-soon"`
+ * - Tasks with `start > horizonEnd` -> `"later"`
+ * - Tasks with `todayIso < start <= horizonEnd` -> `"next"`
+ * - Tasks with `start <= todayIso` -> `"due-soon"` when stored in `"later"`, otherwise `task.bucket`
  */
 export function classifyTaskBucket(
 	task: SkylineTask,
 	todayIso?: string,
-	dueSoonDays = 7
+	timeframe: PrioritiesTimeframe = "week"
 ): TaskBucket | null {
 	if (task.status === "done") return null;
-	const start = task.start?.trim() ?? "";
-	if (todayIso && start && ISO_DATE_PATTERN.test(start)) {
-		const soonCutoff = addDaysIso(todayIso, Math.max(0, dueSoonDays));
-		if (start > soonCutoff) return "later";
-		if (start > todayIso) return "next";
-		return task.bucket === "later" ? "due-soon" : task.bucket;
+	if (todayIso) {
+		const horizonEnd = getPrioritiesHorizonEndIso(todayIso, timeframe);
+		const due = task.due?.trim() ?? "";
+		if (due && ISO_DATE_PATTERN.test(due) && due <= horizonEnd) {
+			return "due-soon";
+		}
+		const start = task.start?.trim() ?? "";
+		if (start && ISO_DATE_PATTERN.test(start)) {
+			if (start > horizonEnd) return "later";
+			if (start > todayIso) return "next";
+			return task.bucket === "later" ? "due-soon" : task.bucket;
+		}
 	}
 	return task.bucket;
 }
@@ -687,7 +721,11 @@ function buildPriorities(
 	const doneTasks: ResolvedTask[] = [];
 
 	for (const resolved of tasks) {
-		const bucket = classifyTaskBucket(resolved.task, todayIso, settings.dueSoonDays);
+		const bucket = classifyTaskBucket(
+			resolved.task,
+			todayIso,
+			settings.prioritiesTimeframe
+		);
 		if (bucket === "due-soon") dueSoonTasks.push(resolved);
 		else if (bucket === "next") nextTasks.push(resolved);
 		else if (bucket === "later") laterTasks.push(resolved);

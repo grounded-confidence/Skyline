@@ -403,11 +403,11 @@ export default class SkylinePlugin extends Plugin {
 		);
 
 		if (
-			typeof this.settings.dueSoonDays !== "number" ||
-			Number.isNaN(this.settings.dueSoonDays) ||
-			this.settings.dueSoonDays < 0
+			this.settings.prioritiesTimeframe !== "day" &&
+			this.settings.prioritiesTimeframe !== "week" &&
+			this.settings.prioritiesTimeframe !== "month"
 		) {
-			this.settings.dueSoonDays = DEFAULT_SETTINGS.dueSoonDays;
+			this.settings.prioritiesTimeframe = DEFAULT_SETTINGS.prioritiesTimeframe;
 		}
 
 		if (

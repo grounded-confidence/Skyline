@@ -31,7 +31,7 @@ const baseSettings: SkylineSettings = {
 	tasksFolder: "Tasks",
 	columns: ["Inbox", "Draft", "Organised", "Archive"],
 	completeColumn: "Archive",
-	dueSoonDays: 7,
+	prioritiesTimeframe: "week",
 };
 
 const TODAY = "2026-12-07";
@@ -354,7 +354,7 @@ describe("Priorities view & Ideas matrix models", () => {
 					id: "task_default",
 					status: "todo",
 					priority: "high",
-					due: "2026-12-07",
+					due: "2026-12-30",
 				},
 				subtasksTotal: 0,
 				subtasksDone: 0,
@@ -798,7 +798,7 @@ describe("Regular Markdown file compatibility (notes created outside Skyline)", 
 		expect(ws.tasks.map((t) => ({ title: t.task.title, status: t.task.status }))).toEqual([
 			{ title: "Proofread intro", status: "todo" },
 		]);
-		expect(ws.priorities.laterTasks.map((t) => t.task.title)).toEqual(["Proofread intro"]);
+		expect(ws.priorities.dueSoonTasks.map((t) => t.task.title)).toEqual(["Proofread intro"]);
 		expect(ws.priorities.ideas).toEqual([]);
 	});
 });

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildWorkspaceModel, classifyTaskBucket } from "../src/boardBuilder";
+import {
+	buildWorkspaceModel,
+	classifyTaskBucket,
+	getPrioritiesTimeframeDates,
+} from "../src/boardBuilder";
 import {
 	getMonthCalendarDates,
 	getMonthStartIso,
@@ -166,7 +170,7 @@ describe("Calendar month and year ranges", () => {
 		const ws = buildWorkspaceModel(
 			entries,
 			{ rootExists: true, projectNames: [], projectGroups: new Map() },
-			{ ...DEFAULT_SETTINGS, dueSoonDays: 7 },
+			{ ...DEFAULT_SETTINGS, prioritiesTimeframe: "week" },
 			{ todayIso: "2026-12-17" }
 		);
 		expect(ws.priorities.laterTasks.map((r) => r.task.title)).toEqual(["Far future task"]);
@@ -175,8 +179,17 @@ describe("Calendar month and year ranges", () => {
 		expect(ws.priorities.totalActiveTasks).toBe(3);
 
 		const upcoming = ws.tasks.find((r) => r.task.title === "Upcoming task")!.task;
-		expect(classifyTaskBucket(upcoming, "2026-12-10", 7)).toBe("later");
-		expect(classifyTaskBucket(upcoming, "2026-12-17", 7)).toBe("next");
-		expect(classifyTaskBucket(upcoming, "2026-12-20", 7)).toBe("due-soon");
+		expect(classifyTaskBucket(upcoming, "2026-12-17", "day")).toBe("later");
+		expect(classifyTaskBucket(upcoming, "2026-12-17", "week")).toBe("next");
+		expect(classifyTaskBucket(upcoming, "2026-12-20", "day")).toBe("due-soon");
+
+		const dueInTwoWeeks = { ...upcoming, start: null, due: "2026-12-30", bucket: "later" as const };
+		expect(classifyTaskBucket(dueInTwoWeeks, "2026-12-17", "day")).toBe("later");
+		expect(classifyTaskBucket(dueInTwoWeeks, "2026-12-17", "week")).toBe("later");
+		expect(classifyTaskBucket(dueInTwoWeeks, "2026-12-17", "month")).toBe("due-soon");
+
+		expect(getPrioritiesTimeframeDates("2026-12-17", "day")).toHaveLength(1);
+		expect(getPrioritiesTimeframeDates("2026-12-17", "week")).toHaveLength(7);
+		expect(getPrioritiesTimeframeDates("2026-12-17", "month")).toHaveLength(30);
 	});
 });
