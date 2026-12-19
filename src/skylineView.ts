@@ -1165,9 +1165,18 @@ export class SkylineView extends ItemView {
 			this.mobileSurface === "projects" &&
 			this.focusedRowKey !== null;
 
-		if (isMobileFocusedProject) {
+		// "+ New" sits on the left on every platform, matching desktop
+		this.renderNewMenuButton(left, workspace, focusedProjectId);
+
+		// Mobile only: breadcrumb or surface switcher on its own sub-row
+		const sub = Platform.isMobile
+			? toolbar.createDiv({ cls: "skyline-toolbar-sub" })
+			: null;
+
+		if (sub && isMobileFocusedProject) {
+			sub.addClass("is-mobile-breadcrumb");
 			const focusedRow = model.rows.find((r) => r.key === this.focusedRowKey);
-			const backBtn = left.createEl("button", {
+			const backBtn = sub.createEl("button", {
 				cls: "skyline-btn-ghost skyline-back-btn",
 				attr: { "aria-label": "Back to all projects" },
 			});
@@ -1179,13 +1188,13 @@ export class SkylineView extends ItemView {
 				this.render();
 			});
 
-			left.createSpan({ text: "/", cls: "skyline-breadcrumb-sep" });
-			left.createSpan({
+			sub.createSpan({ text: "/", cls: "skyline-breadcrumb-sep" });
+			sub.createSpan({
 				text: focusedRow?.name ?? "",
 				cls: "skyline-toolbar-title",
 			});
 			if (focusedRow?.project) {
-				const openHubBtn = left.createEl("button", {
+				const openHubBtn = sub.createEl("button", {
 					cls: "clickable-icon skyline-row-action-btn",
 					attr: {
 						"aria-label": `Open ${focusedRow.name} project note`,
@@ -1198,30 +1207,25 @@ export class SkylineView extends ItemView {
 					void this.openProjectHubNote(focusedRow.project!, e.ctrlKey || e.metaKey);
 				});
 			}
-			this.renderNewMenuButton(left, workspace, focusedProjectId);
-		} else {
-			this.renderNewMenuButton(left, workspace, focusedProjectId);
+		} else if (sub && this.activeView === "ideas") {
+			const seg = sub.createDiv({ cls: "skyline-segmented" });
+			const projTab = seg.createEl("button", {
+				text: "Projects",
+				cls: `skyline-segment-btn ${this.mobileSurface === "projects" ? "is-active" : ""}`,
+			});
+			projTab.addEventListener("click", () => {
+				this.mobileSurface = "projects";
+				this.render();
+			});
 
-			if (this.activeView === "ideas" && Platform.isMobile) {
-				const seg = left.createDiv({ cls: "skyline-segmented" });
-				const projTab = seg.createEl("button", {
-					text: "Projects",
-					cls: `skyline-segment-btn ${this.mobileSurface === "projects" ? "is-active" : ""}`,
-				});
-				projTab.addEventListener("click", () => {
-					this.mobileSurface = "projects";
-					this.render();
-				});
-
-				const boardTab = seg.createEl("button", {
-					text: "Matrix",
-					cls: `skyline-segment-btn ${this.mobileSurface === "swimlane" ? "is-active" : ""}`,
-				});
-				boardTab.addEventListener("click", () => {
-					this.mobileSurface = "swimlane";
-					this.render();
-				});
-			}
+			const boardTab = seg.createEl("button", {
+				text: "Matrix",
+				cls: `skyline-segment-btn ${this.mobileSurface === "swimlane" ? "is-active" : ""}`,
+			});
+			boardTab.addEventListener("click", () => {
+				this.mobileSurface = "swimlane";
+				this.render();
+			});
 		}
 
 		const focusedIdeasRow =
@@ -1255,8 +1259,13 @@ export class SkylineView extends ItemView {
 		const centre = toolbar.createDiv({ cls: "skyline-toolbar-centre" });
 		this.renderViewSwitcher(centre, activeCountBadge);
 
-		// Right controls (kept clean; view-specific filter/sort/content controls live inside each section)
+		// Right spacer keeps the view switcher truly centred
 		toolbar.createDiv({ cls: "skyline-toolbar-right" });
+
+		if (sub) {
+			toolbar.appendChild(sub);
+			if (sub.childElementCount === 0) sub.remove();
+		}
 	}
 
 	private renderNoteActionButtons(
@@ -1573,12 +1582,12 @@ export class SkylineView extends ItemView {
 			popover.addClass("skyline-is-hidden");
 			menuWrap.removeClass("is-open");
 			triggerBtn.setAttribute("aria-expanded", "false");
-			activeDocument.removeEventListener("mousedown", onOutsideClick, true);
+			activeDocument.removeEventListener("pointerdown", onOutsideClick, true);
 			activeDocument.removeEventListener("keydown", onKeydown, true);
 		};
 
-		const onOutsideClick = (evt: MouseEvent): void => {
-			if (!menuWrap.contains(evt.target as Node | null)) {
+		const onOutsideClick = (evt: Event): void => {
+			if (!menuWrap.isConnected || !menuWrap.contains(evt.target as Node | null)) {
 				closeMenu();
 			}
 		};
@@ -1620,7 +1629,7 @@ export class SkylineView extends ItemView {
 				popover.removeClass("skyline-is-hidden");
 				menuWrap.addClass("is-open");
 				triggerBtn.setAttribute("aria-expanded", "true");
-				activeDocument.addEventListener("mousedown", onOutsideClick, true);
+				activeDocument.addEventListener("pointerdown", onOutsideClick, true);
 				activeDocument.addEventListener("keydown", onKeydown, true);
 			}
 		});
@@ -3277,7 +3286,7 @@ export class SkylineView extends ItemView {
 		renderGen: number
 	): void {
 		const model = workspace.ideasBoard;
-		const scroll = container.createDiv({ cls: "skyline-board-scroll" });
+		const scroll = container.createDiv({ cls: "skyline-board-scroll is-matrix" });
 		this.boardScrollEl = scroll;
 
 		if (

@@ -197,6 +197,7 @@ export class TimeboxModal extends Modal {
 	onOpen(): void {
 		const { contentEl } = this;
 		contentEl.empty();
+		contentEl.addClass("skyline-modal");
 		this.modalEl.addClass("skyline-timebox-modal", "skyline-themed-modal");
 		applySkylineTheme(this.modalEl, this.settings);
 
