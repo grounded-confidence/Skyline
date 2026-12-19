@@ -64,7 +64,19 @@ import {
 } from "./modals";
 import { normalizeFolderPath } from "./parser";
 import { PlayPickerModal } from "./playPickerModal";
-import { getProjectWorkflowColumns, getVisibleWorkflowColumns } from "./projectColumns";
+import {
+	addProjectColumnFirst,
+	buildProjectColumnOrder,
+	getCompleteWorkflowColumn,
+	getProjectWorkflowColumns,
+	getProjectsStageColumns,
+	getVisibleWorkflowColumns,
+	orderProjectRowsForBoard,
+	pinProjectColumnFirst,
+	projectsStageRowKey,
+	reorderProjectColumnOrder,
+	selectProjectBoardColumns,
+} from "./projectColumns";
 import {
 	evaluateProjectPriorityVisibility,
 	formatScheduleSummary,
@@ -139,6 +151,8 @@ export class SkylineView extends ItemView {
 	private draggedIdea: SkylineIdea | null = null;
 	private draggedIdeas: SkylineIdea[] = [];
 	private draggedTask: SkylineTask | null = null;
+	/** Folder name of the Project column currently being reordered */
+	private draggedProjectColumn: string | null = null;
 	private tempExpandedRows = new Set<string>();
 	private springExpandTimer: number | null = null;
 	private springExpandRowKey: string | null = null;
@@ -269,6 +283,7 @@ export class SkylineView extends ItemView {
 		}
 		this.draggedIdea = null;
 		this.draggedIdeas = [];
+		this.draggedProjectColumn = null;
 		this.selectedIdeaPaths.clear();
 		this.tempExpandedRows.clear();
 	}
@@ -898,7 +913,7 @@ export class SkylineView extends ItemView {
 
 		card.createEl("h2", { text: "Welcome to Skyline", cls: "skyline-onboarding-title" });
 		card.createEl("p", {
-			text: "Focus on due-soon tasks alongside pinned notes in Priorities, and manage every project and workflow stage in the Notes matrix. Everything is stored as plain Markdown notes.",
+			text: "Focus on due-soon tasks alongside pinned notes in Priorities, and manage every project and workflow stage in the Projects matrix. Everything is stored as plain Markdown notes.",
 			cls: "skyline-onboarding-desc",
 		});
 
@@ -1716,9 +1731,14 @@ export class SkylineView extends ItemView {
 			item.setTitle("New project")
 				.setIcon("folder-plus")
 				.onClick(() => {
-					new ProjectModal(this.app, this.plugin.vaultService, null, () => {
-						this.render();
-					}).open();
+					new ProjectModal(
+						this.app,
+						this.plugin.vaultService,
+						null,
+						(folderName, renamedFrom, isNewProject) => {
+							void this.handleProjectSaved(folderName, renamedFrom, isNewProject);
+						}
+					).open();
 				});
 		});
 
@@ -3194,11 +3214,31 @@ export class SkylineView extends ItemView {
 			return;
 		}
 
-		for (const row of model.rows) {
+		const orderedRows = orderProjectRowsForBoard(
+			model.rows,
+			this.plugin.settings.projectColumnOrder
+		);
+		const knownFolderNames = orderedRows
+			.map((row) => row.projectFolderName)
+			.filter((name): name is string => Boolean(name));
+		const visibleStages = new Set(getProjectsStageColumns(this.plugin.settings, false));
+		const completeStage = getCompleteWorkflowColumn(this.plugin.settings);
+		for (const row of orderedRows) {
 			const rowCard = scroll.createDiv({
 				cls: `skyline-mobile-project-card ${row.project ? skylineColourClass(row.project.colour) : ""}`,
 			});
 			if (row.project) applySkylineColourStyle(rowCard, row.project.colour);
+			const breakdownColumns = row.columns.filter(
+				(col) => col === NEEDS_ATTENTION_COLUMN || visibleStages.has(col)
+			);
+			const visibleCount = breakdownColumns.reduce(
+				(sum, col) => sum + (row.cells.get(col)?.totalCount ?? 0),
+				0
+			);
+			const hiddenCompleteCount =
+				!this.plugin.settings.projectsShowCompleteStage && !visibleStages.has(completeStage)
+					? row.cells.get(completeStage)?.totalCount ?? 0
+					: 0;
 			const top = rowCard.createDiv({ cls: "skyline-mobile-project-top" });
 			const titleWrap = top.createDiv({ cls: "skyline-mobile-project-title-wrap" });
 			const iconSpan = titleWrap.createSpan({ cls: "skyline-row-icon" });
@@ -3220,7 +3260,16 @@ export class SkylineView extends ItemView {
 					void this.openProjectHubNote(row.project!, event.ctrlKey || event.metaKey);
 				});
 			}
-			rightWrap.createSpan({ text: String(row.totalItems), cls: "skyline-count-pill" });
+			const countTitle =
+				`${visibleCount} note${visibleCount === 1 ? "" : "s"} in visible stages` +
+				(hiddenCompleteCount > 0
+					? `; ${hiddenCompleteCount} more in ${completeStage}, hidden on this page`
+					: "");
+			rightWrap.createSpan({
+				text: String(visibleCount),
+				cls: "skyline-count-pill",
+				attr: { title: countTitle },
+			});
 			const chevron = rightWrap.createSpan({ cls: "skyline-btn-icon" });
 			setIcon(chevron, "chevron-right");
 
@@ -3231,21 +3280,23 @@ export class SkylineView extends ItemView {
 				});
 			}
 
-			const breakdown = rowCard.createDiv({ cls: "skyline-mobile-project-breakdown" });
-			for (const col of row.columns) {
-				const count = row.cells.get(col)?.totalCount ?? 0;
-				const chip = breakdown.createSpan({
-					cls: `skyline-stage-chip ${count > 0 ? "has-items" : ""}`,
-				});
-				chip.createSpan({ text: col });
-				chip.createSpan({ text: String(count), cls: "skyline-stage-chip-num" });
+			if (breakdownColumns.length > 0) {
+				const breakdown = rowCard.createDiv({ cls: "skyline-mobile-project-breakdown" });
+				for (const col of breakdownColumns) {
+					const count = row.cells.get(col)?.totalCount ?? 0;
+					const chip = breakdown.createSpan({
+						cls: `skyline-stage-chip ${count > 0 ? "has-items" : ""}`,
+					});
+					chip.createSpan({ text: col });
+					chip.createSpan({ text: String(count), cls: "skyline-stage-chip-num" });
+				}
 			}
 
 			if (row.project) {
 				rowCard.addEventListener("contextmenu", (event) => {
 					event.preventDefault();
 					event.stopPropagation();
-					this.openProjectContextMenu(event, row.project!);
+					this.openProjectContextMenu(event, row.project!, knownFolderNames);
 				});
 			}
 
@@ -3254,6 +3305,7 @@ export class SkylineView extends ItemView {
 				this.render();
 			});
 		}
+		this.renderProjectsHiddenCompleteNotice(scroll, orderedRows);
 	}
 
 	private renderFocusedRowBoard(
@@ -3265,19 +3317,30 @@ export class SkylineView extends ItemView {
 		const scroll = container.createDiv({ cls: "skyline-board-scroll is-focused" });
 		this.boardScrollEl = scroll;
 
-		const grid = scroll.createDiv({ cls: "skyline-grid" });
-		grid.style.setProperty("--skyline-col-count", String(row.columns.length));
+		const visibleStages = new Set(getProjectsStageColumns(this.plugin.settings, false));
+		const columns = row.columns.filter(
+			(col) => col === NEEDS_ATTENTION_COLUMN || visibleStages.has(col)
+		);
+		if (columns.length > 0) {
+			const grid = scroll.createDiv({ cls: "skyline-grid" });
+			grid.style.setProperty("--skyline-col-count", String(columns.length));
 
-		const headerRow = grid.createDiv({ cls: "skyline-col-headers" });
-		for (const col of row.columns) {
-			this.renderStageHeaderCell(headerRow, col, [row]);
-		}
+			const headerRow = grid.createDiv({ cls: "skyline-col-headers" });
+			for (const col of columns) {
+				this.renderStageHeaderCell(headerRow, col, [row]);
+			}
 
-		const cellsRow = grid.createDiv({ cls: "skyline-row-cells" });
-		for (const col of row.columns) {
-			const cell = row.cells.get(col)!;
-			this.renderMatrixDataCell(cellsRow, row, cell, workspace, renderGen);
+			const cellsRow = grid.createDiv({ cls: "skyline-row-cells" });
+			for (const col of columns) {
+				const cell = row.cells.get(col);
+				if (cell) {
+					this.renderMatrixDataCell(cellsRow, row, cell, workspace, renderGen);
+				} else {
+					this.renderRestrictedMatrixCell(cellsRow, col, row);
+				}
+			}
 		}
+		this.renderProjectsHiddenCompleteNotice(scroll, [row]);
 	}
 
 	private renderMatrixBoard(
@@ -3286,6 +3349,7 @@ export class SkylineView extends ItemView {
 		renderGen: number
 	): void {
 		const model = workspace.ideasBoard;
+		const settings = this.plugin.settings;
 		const scroll = container.createDiv({ cls: "skyline-board-scroll is-matrix" });
 		this.boardScrollEl = scroll;
 
@@ -3298,154 +3362,124 @@ export class SkylineView extends ItemView {
 			return;
 		}
 
-		const matrix = scroll.createDiv({ cls: "skyline-matrix" });
-		matrix.style.setProperty("--skyline-col-count", String(model.columns.length));
+		// Projects are columns; workflow stages are rows.
+		const selection = selectProjectBoardColumns(model.rows, settings);
+		const isFocused = this.focusedRowKey !== null;
+		const displayedRows = isFocused
+			? model.rows.filter((row) => row.key === this.focusedRowKey)
+			: selection.rows;
+		if (displayedRows.length === 0) {
+			this.renderEmptyProjectsCallout(scroll, workspace);
+			return;
+		}
 
-		const displayedRows =
-			this.focusedRowKey !== null
-				? model.rows.filter((r) => r.key === this.focusedRowKey)
-				: model.rows;
-		const isSingleProject = this.focusedRowKey !== null && displayedRows.length === 1;
+		const hasAttention = displayedRows.some((row) =>
+			row.cells.has(NEEDS_ATTENTION_COLUMN)
+		);
+		const stageColumns = getProjectsStageColumns(settings, hasAttention);
+		const collapsedSet = new Set(settings.collapsedRows);
+		const matrix = scroll.createDiv({ cls: "skyline-matrix skyline-matrix-projects" });
+		matrix.style.setProperty("--skyline-col-count", String(displayedRows.length));
 
-		// Sticky matrix header row: left corner + status columns
 		const headerRow = matrix.createDiv({ cls: "skyline-matrix-header" });
 		const corner = headerRow.createDiv({ cls: "skyline-matrix-corner" });
-		const collapsedSet = new Set(this.plugin.settings.collapsedRows);
-		if (model.rows.length > 1) {
-			const focusSelect = corner.createEl("select", {
-				cls: "dropdown skyline-focus-select skyline-matrix-project-select",
-				attr: { "aria-label": "Filter by project" },
-			});
-			focusSelect.createEl("option", { value: "", text: "All projects" });
-			for (const r of model.rows) {
-				focusSelect.createEl("option", { value: r.key, text: r.name });
-			}
-			focusSelect.value = this.focusedRowKey ?? "";
-			focusSelect.addEventListener("change", () => {
-				this.focusedRowKey = focusSelect.value || null;
-				this.render();
-			});
+		this.renderProjectsMatrixCorner(
+			corner,
+			model,
+			selection.rows,
+			selection.hasOverflow,
+			stageColumns,
+			collapsedSet
+		);
 
-			if (!isSingleProject) {
-				const allCollapsed = model.rows.every((r) => collapsedSet.has(r.key));
-				const toggleRowsBtn = corner.createEl("button", {
-					cls: "clickable-icon skyline-icon-btn skyline-matrix-collapse-all-btn",
-					attr: {
-						type: "button",
-						"aria-label": allCollapsed ? "Expand all rows" : "Collapse all rows",
-						title: allCollapsed ? "Expand all rows" : "Collapse all rows",
-					},
-				});
-				setIcon(toggleRowsBtn, allCollapsed ? "chevrons-up-down" : "chevrons-down-up");
-				toggleRowsBtn.addEventListener("click", () => {
-					void (async () => {
-						if (allCollapsed) {
-							this.plugin.settings.collapsedRows = [];
-						} else {
-							this.plugin.settings.collapsedRows = model.rows.map((r) => r.key);
-						}
-						await this.plugin.saveSettingsWithoutRefresh();
-						this.render();
-					})();
-				});
-			}
-		} else {
-			corner.createSpan({ text: "Projects", cls: "skyline-matrix-corner-label" });
-		}
-
-		for (const col of model.columns) {
-			this.renderStageHeaderCell(headerRow, col, displayedRows);
-		}
-
+		const orderedProjectRows = displayedRows.filter((row) => !row.isUnassigned);
 		for (const row of displayedRows) {
+			const isOutsideTop =
+				isFocused &&
+				row.project !== null &&
+				!selection.rows.some((selected) => selected.key === row.key);
+			this.renderProjectColumnHeader(headerRow, row, workspace, {
+				stageColumns,
+				orderedProjectRows,
+				orderedFolderNames: selection.orderedFolderNames,
+				isOutsideTop,
+			});
+		}
+
+		for (const stage of stageColumns) {
+			const stageKey = projectsStageRowKey(stage);
 			const isCollapsed =
-				!isSingleProject &&
-				collapsedSet.has(row.key) &&
-				!this.tempExpandedRows.has(row.key);
+				collapsedSet.has(stageKey) && !this.tempExpandedRows.has(stageKey);
 			const matrixRow = matrix.createDiv({
-				cls: `skyline-matrix-row ${isCollapsed ? "is-collapsed" : ""} ${
-					this.tempExpandedRows.has(row.key) ? "is-temp-expanded" : ""
+				cls: `skyline-matrix-row skyline-stage-matrix-row ${isCollapsed ? "is-collapsed" : ""} ${
+					this.tempExpandedRows.has(stageKey) ? "is-temp-expanded" : ""
 				}`,
+				attr: { "data-stage": stage },
 			});
 
 			if (isCollapsed) {
-				this.renderMatrixProjectCell(matrixRow, row, true, workspace);
-				const summaryCell = matrixRow.createDiv({
-					cls: "skyline-matrix-collapsed-summary",
-				});
-				for (const col of row.columns) {
-					const count = row.cells.get(col)?.totalCount ?? 0;
-					const chip = summaryCell.createSpan({
-						cls: `skyline-stage-chip ${count > 0 ? "has-items" : ""}`,
-					});
-					chip.createSpan({ text: col });
-					chip.createSpan({ text: String(count), cls: "skyline-stage-chip-num" });
-				}
-
-				matrixRow.addEventListener("dragover", (e: DragEvent) => {
-					if (!this.draggedIdea || !matrixRow.hasClass("is-collapsed")) return;
-					e.preventDefault();
-					if (e.dataTransfer) {
-						e.dataTransfer.dropEffect = "move";
-					}
-					matrixRow.addClass("is-spring-hover");
-					if (this.springExpandRowKey !== row.key) {
-						this.clearSpringExpandTimer();
-						this.springExpandRowKey = row.key;
-						this.springExpandTimer = window.setTimeout(() => {
-							this.springExpandTimer = null;
-							this.springExpandRowKey = null;
-							if (!this.draggedIdea || !matrixRow.isConnected) return;
-							this.tempExpandedRows.add(row.key);
-							matrixRow.removeClass("is-collapsed", "is-spring-hover");
-							matrixRow.addClass("is-temp-expanded");
-							matrixRow.empty();
-							this.populateExpandedMatrixRow(
-								matrixRow,
-								row,
-								model.columns,
-								workspace,
-								renderGen
-							);
-						}, 200);
-					}
-				});
-
-				matrixRow.addEventListener("dragleave", (e: DragEvent) => {
-					const related = e.relatedTarget as Node | null;
-					if (!related || !matrixRow.contains(related)) {
-						matrixRow.removeClass("is-spring-hover");
-						if (this.springExpandRowKey === row.key) {
-							this.clearSpringExpandTimer();
-						}
-					}
-				});
+				this.renderStageRowHeader(matrixRow, stage, displayedRows, true);
+				this.renderCollapsedStageSummary(matrixRow, stage, displayedRows);
+				this.attachCollapsedStageRowExpand(
+					matrixRow,
+					stage,
+					displayedRows,
+					workspace,
+					renderGen
+				);
 			} else {
 				this.populateExpandedMatrixRow(
 					matrixRow,
-					row,
-					model.columns,
+					stage,
+					displayedRows,
 					workspace,
 					renderGen
 				);
 			}
 		}
+
+		this.renderProjectsHiddenCompleteNotice(matrix, displayedRows);
+		if (!isFocused && selection.hasOverflow) {
+			this.renderProjectsOverflowNotice(
+				scroll,
+				model.rows,
+				displayedRows,
+				selection.orderedFolderNames
+			);
+		}
 	}
 
 	private populateExpandedMatrixRow(
 		matrixRow: HTMLElement,
-		row: BoardRow,
-		columns: string[],
+		stage: string,
+		displayedRows: BoardRow[],
 		workspace: SkylineWorkspaceModel,
 		renderGen: number
 	): void {
-		this.renderMatrixProjectCell(matrixRow, row, false, workspace);
-		for (const col of columns) {
-			const cell = row.cells.get(col);
+		this.renderStageRowHeader(matrixRow, stage, displayedRows, false);
+		for (const row of displayedRows) {
+			const cell = row.cells.get(stage);
 			if (cell) {
 				this.renderMatrixDataCell(matrixRow, row, cell, workspace, renderGen);
+			} else if (stage === NEEDS_ATTENTION_COLUMN) {
+				this.renderMatrixDataCell(
+					matrixRow,
+					row,
+					{
+						rowKey: row.key,
+						projectId: row.projectId,
+						projectFolderName: row.projectFolderName,
+						column: stage,
+						isNeedsAttentionColumn: true,
+						groups: [],
+						ungroupedItems: [],
+						totalCount: 0,
+					},
+					workspace,
+					renderGen
+				);
 			} else {
-				this.renderRestrictedMatrixCell(matrixRow, col);
+				this.renderRestrictedMatrixCell(matrixRow, stage, row);
 			}
 		}
 	}
@@ -3476,8 +3510,9 @@ export class SkylineView extends ItemView {
 		col: string,
 		visibleRows: BoardRow[]
 	): void {
+		const completeStage = getCompleteWorkflowColumn(this.plugin.settings);
 		const isNeedsAttention = col === NEEDS_ATTENTION_COLUMN;
-		const isComplete = col === this.plugin.settings.completeColumn;
+		const isComplete = col === completeStage;
 
 		let colCount = 0;
 		for (const r of visibleRows) {
@@ -3520,52 +3555,172 @@ export class SkylineView extends ItemView {
 		rightGroup.createSpan({ text: String(colCount), cls: "skyline-count-pill" });
 	}
 
-	private renderMatrixProjectCell(
-		matrixRow: HTMLElement,
-		row: BoardRow,
-		isCollapsed: boolean,
-		workspace: SkylineWorkspaceModel
+	private renderProjectsMatrixCorner(
+		corner: HTMLElement,
+		model: { rows: BoardRow[] },
+		selectedRows: BoardRow[],
+		hasOverflow: boolean,
+		stageColumns: string[],
+		collapsedSet: Set<string>
 	): void {
-		const projCell = matrixRow.createDiv({
-			cls: `skyline-matrix-project-cell ${row.project ? skylineColourClass(row.project.colour) : ""}`,
-		});
-		if (row.project) applySkylineColourStyle(projCell, row.project.colour);
-
-		const topBar = projCell.createDiv({ cls: "skyline-matrix-project-top" });
-		const titleBtn = topBar.createDiv({ cls: "skyline-row-header-left" });
-		const chevron = titleBtn.createSpan({ cls: "skyline-row-chevron" });
-		setIcon(chevron, isCollapsed ? "chevron-right" : "chevron-down");
-
-		const icon = titleBtn.createSpan({ cls: "skyline-row-icon" });
-		setIcon(icon, row.isUnassigned ? "inbox" : "folder");
-
-		titleBtn.createSpan({ text: row.name, cls: "skyline-row-title" });
-
-		titleBtn.addEventListener("click", () => {
-			void this.toggleRowCollapse(row.key);
-		});
-
-		if (row.project?.status === "archived") {
-			projCell.createSpan({
-				text: "Archived",
-				cls: "skyline-badge",
+		const totalProjects = model.rows.filter((row) => !row.isUnassigned).length;
+		const shownProjects = selectedRows.filter((row) => !row.isUnassigned).length;
+		if (model.rows.length > 1) {
+			const orderedRows = orderProjectRowsForBoard(
+				model.rows,
+				this.plugin.settings.projectColumnOrder
+			);
+			const focusSelect = corner.createEl("select", {
+				cls: "dropdown skyline-focus-select skyline-matrix-project-select",
+				attr: {
+					"aria-label": "Focus project",
+					title: hasOverflow
+						? `Focus a project (showing ${shownProjects} of ${totalProjects} projects). Projects beyond the column limit are listed here.`
+						: "Focus a project",
+				},
 			});
+			focusSelect.createEl("option", { value: "", text: "All projects" });
+			for (const r of orderedRows) {
+				focusSelect.createEl("option", { value: r.key, text: r.name });
+			}
+			focusSelect.value = this.focusedRowKey ?? "";
+			focusSelect.addEventListener("change", () => {
+				this.focusedRowKey = focusSelect.value || null;
+				this.render();
+			});
+		} else {
+			corner.createSpan({ text: "Stages", cls: "skyline-matrix-corner-label" });
+		}
+
+		if (stageColumns.length > 1) {
+			const stageKeys = stageColumns.map((stage) => projectsStageRowKey(stage));
+			const allCollapsed = stageKeys.every((key) => collapsedSet.has(key));
+			const toggleStagesBtn = corner.createEl("button", {
+				cls: "clickable-icon skyline-icon-btn skyline-matrix-collapse-all-btn",
+				attr: {
+					type: "button",
+					"aria-label": allCollapsed
+						? "Expand all stage rows"
+						: "Collapse all stage rows",
+					title: allCollapsed
+						? "Expand all stage rows"
+						: "Collapse all stage rows",
+				},
+			});
+			setIcon(toggleStagesBtn, allCollapsed ? "chevrons-up-down" : "chevrons-down-up");
+			toggleStagesBtn.addEventListener("click", () => {
+				void (async () => {
+					const stageKeySet = new Set(stageKeys);
+					const remaining = this.plugin.settings.collapsedRows.filter(
+						(key) => !stageKeySet.has(key)
+					);
+					this.plugin.settings.collapsedRows = allCollapsed
+						? remaining
+						: [...remaining, ...stageKeys];
+					await this.plugin.saveSettingsWithoutRefresh();
+					this.render();
+				})();
+			});
+		}
+	}
+
+	private renderProjectColumnHeader(
+		parent: HTMLElement,
+		row: BoardRow,
+		workspace: SkylineWorkspaceModel,
+		options: {
+			stageColumns: string[];
+			orderedProjectRows: BoardRow[];
+			orderedFolderNames: string[];
+			isOutsideTop: boolean;
+		}
+	): void {
+		const isFocused = this.focusedRowKey === row.key;
+		const folderName = row.project?.folderName ?? null;
+		const canDrag =
+			!Platform.isMobile &&
+			!isFocused &&
+			folderName !== null &&
+			options.orderedProjectRows.length > 1;
+		const header = parent.createDiv({
+			cls: `skyline-col-header skyline-project-column-header ${
+				row.project ? skylineColourClass(row.project.colour) : ""
+			} ${options.isOutsideTop ? "is-outside-top" : ""}`,
+		});
+		if (row.project) applySkylineColourStyle(header, row.project.colour);
+
+		const top = header.createDiv({ cls: "skyline-project-column-top" });
+		const titleGroup = top.createDiv({ cls: "skyline-project-column-title" });
+
+		let dragHandle: HTMLElement | null = null;
+		if (canDrag) {
+			dragHandle = titleGroup.createSpan({
+				cls: "skyline-project-drag-handle",
+				attr: {
+					draggable: "true",
+					title: "Drag to reorder project column",
+				},
+			});
+			setIcon(dragHandle, "grip-vertical");
+		}
+
+		const icon = titleGroup.createSpan({ cls: "skyline-project-column-icon" });
+		setIcon(icon, row.isUnassigned ? "inbox" : "folder");
+		titleGroup.createSpan({
+			text: row.name,
+			cls: "skyline-project-column-name",
+			attr: { title: row.name },
+		});
+		const visibleCount = options.stageColumns.reduce(
+			(sum, stage) => sum + (row.cells.get(stage)?.totalCount ?? 0),
+			0
+		);
+		const hiddenCount = Math.max(0, row.totalItems - visibleCount);
+		top.createSpan({
+			text: String(visibleCount),
+			cls: "skyline-count-pill",
+			attr: {
+				title:
+					`${visibleCount} note${visibleCount === 1 ? "" : "s"} across ${
+						options.stageColumns.length
+					} visible stage${options.stageColumns.length === 1 ? "" : "s"}` +
+					(hiddenCount > 0 ? ` (${hiddenCount} in hidden stages)` : ""),
+			},
+		});
+
+		if (row.project?.status === "archived" || options.isOutsideTop) {
+			const badges = header.createDiv({ cls: "skyline-project-column-badges" });
+			if (row.project?.status === "archived") {
+				badges.createSpan({ text: "Archived", cls: "skyline-badge" });
+			}
+			if (options.isOutsideTop) {
+				badges.createSpan({
+					text: "Outside top columns",
+					cls: "skyline-badge skyline-badge-outside",
+					attr: {
+						title: "This project is beyond the Projects page column limit. Use the pin button or the project context menu to move it to the first column.",
+					},
+				});
+			}
 		}
 
 		if (row.project?.outcome) {
-			projCell.createDiv({
+			header.createDiv({
 				text: row.project.outcome,
-				cls: "skyline-matrix-project-outcome",
+				cls: "skyline-matrix-project-outcome skyline-project-column-outcome",
 				attr: { title: row.project.outcome },
 			});
 		}
 
-		const actions = projCell.createDiv({ cls: "skyline-matrix-project-actions" });
+		const actions = header.createDiv({
+			cls: "skyline-matrix-project-actions skyline-project-column-actions",
+		});
 
 		if (row.project !== null) {
 			const openHubBtn = actions.createEl("button", {
 				cls: "clickable-icon skyline-row-action-btn",
 				attr: {
+					type: "button",
 					"aria-label": `Open ${row.name} project note`,
 					title: "Open project note",
 				},
@@ -3579,6 +3734,7 @@ export class SkylineView extends ItemView {
 			const newGroupBtn = actions.createEl("button", {
 				cls: "clickable-icon skyline-row-action-btn",
 				attr: {
+					type: "button",
 					"aria-label": `New group in ${row.name}`,
 					title: "New group folder",
 				},
@@ -3592,6 +3748,7 @@ export class SkylineView extends ItemView {
 			const editProjBtn = actions.createEl("button", {
 				cls: "clickable-icon skyline-row-action-btn",
 				attr: {
+					type: "button",
 					"aria-label": `Edit project ${row.name}`,
 					title: "Edit project outcome or status",
 				},
@@ -3613,8 +3770,9 @@ export class SkylineView extends ItemView {
 		const quickAddRowBtn = actions.createEl("button", {
 			cls: "clickable-icon skyline-row-action-btn",
 			attr: {
+				type: "button",
 				"aria-label": `Add note to ${row.name}`,
-				title: "Add note to this row",
+				title: "Add note to this project",
 			},
 		});
 		setIcon(quickAddRowBtn, "plus");
@@ -3631,36 +3789,407 @@ export class SkylineView extends ItemView {
 			).open();
 		});
 
+		if (options.isOutsideTop && row.project) {
+			const pinFirstBtn = actions.createEl("button", {
+				cls: "clickable-icon skyline-row-action-btn",
+				attr: {
+					type: "button",
+					"aria-label": `Move ${row.name} to the first column`,
+					title: "Keep on board (move to first column)",
+				},
+			});
+			setIcon(pinFirstBtn, "pin");
+			pinFirstBtn.addEventListener("click", (e) => {
+				e.stopPropagation();
+				const order = pinProjectColumnFirst(
+					this.plugin.settings.projectColumnOrder,
+					options.orderedFolderNames,
+					row.project!.folderName
+				);
+				void this.saveProjectColumnOrder(order);
+			});
+		}
+
 		const focusBtn = actions.createEl("button", {
 			cls: "clickable-icon skyline-row-action-btn",
 			attr: {
-				"aria-label": `Focus on ${row.name}`,
-				title: "Focus view",
+				type: "button",
+				"aria-label": isFocused ? "Show all projects" : `Focus on ${row.name}`,
+				title: isFocused ? "Show all projects" : "Focus on this project",
 			},
 		});
-		setIcon(focusBtn, "maximize-2");
+		setIcon(focusBtn, isFocused ? "minimize-2" : "maximize-2");
 		focusBtn.addEventListener("click", (e) => {
 			e.stopPropagation();
-			this.focusedRowKey = row.key;
+			this.focusedRowKey = isFocused ? null : row.key;
 			this.render();
 		});
 
 		if (row.project) {
-			projCell.addEventListener("contextmenu", (e) => {
+			header.addEventListener("contextmenu", (e) => {
 				e.preventDefault();
 				e.stopPropagation();
-				this.openProjectContextMenu(e, row.project!);
+				this.openProjectContextMenu(e, row.project!, options.orderedFolderNames);
+			});
+		}
+
+		if (canDrag && dragHandle && folderName) {
+			const draggedName = folderName;
+			dragHandle.addEventListener("dragstart", (event: DragEvent) => {
+				event.stopPropagation();
+				this.draggedProjectColumn = draggedName;
+				header.addClass("is-dragging");
+				dragHandle?.addClass("is-dragging");
+				if (event.dataTransfer) {
+					event.dataTransfer.effectAllowed = "move";
+					event.dataTransfer.setData("text/plain", draggedName);
+					event.dataTransfer.setDragImage(header, 24, 24);
+				}
+			});
+			dragHandle.addEventListener("dragend", () => {
+				this.finishProjectColumnDrag();
+			});
+		}
+
+		if (
+			!Platform.isMobile &&
+			!isFocused &&
+			folderName !== null &&
+			options.orderedFolderNames.length > 1
+		) {
+			const targetName = folderName;
+			const dropPlacement = (event: DragEvent): "before" | "after" => {
+				const rect = header.getBoundingClientRect();
+				return event.clientX < rect.left + rect.width / 2 ? "before" : "after";
+			};
+			header.addEventListener("dragover", (event: DragEvent) => {
+				if (!this.draggedProjectColumn || this.draggedProjectColumn === targetName) return;
+				event.preventDefault();
+				event.stopPropagation();
+				if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+				this.clearProjectColumnDropIndicators();
+				const placement = dropPlacement(event);
+				header.addClass(
+					placement === "before" ? "is-project-drop-before" : "is-project-drop-after"
+				);
+			});
+			header.addEventListener("dragleave", (event: DragEvent) => {
+				const related = event.relatedTarget as Node | null;
+				if (!related || !header.contains(related)) {
+					header.removeClass("is-project-drop-before", "is-project-drop-after");
+				}
+			});
+			header.addEventListener("drop", (event: DragEvent) => {
+				const dragged = this.draggedProjectColumn;
+				if (!dragged || dragged === targetName) return;
+				event.preventDefault();
+				event.stopPropagation();
+				const placement = dropPlacement(event);
+				const nextOrder = reorderProjectColumnOrder(
+					this.plugin.settings.projectColumnOrder,
+					options.orderedFolderNames,
+					dragged,
+					targetName,
+					placement
+				);
+				this.finishProjectColumnDrag();
+				void this.saveProjectColumnOrder(nextOrder);
 			});
 		}
 	}
 
-	private renderRestrictedMatrixCell(parent: HTMLElement, column: string): void {
+	private clearProjectColumnDropIndicators(): void {
+		this.contentEl
+			.querySelectorAll(".is-project-drop-before, .is-project-drop-after")
+			.forEach((el) => el.removeClass("is-project-drop-before", "is-project-drop-after"));
+	}
+
+	private finishProjectColumnDrag(): void {
+		this.draggedProjectColumn = null;
+		this.contentEl
+			.querySelectorAll(
+				".skyline-project-column-header.is-dragging, .skyline-project-drag-handle.is-dragging"
+			)
+			.forEach((el) => el.removeClass("is-dragging"));
+		this.clearProjectColumnDropIndicators();
+	}
+
+	private async saveProjectColumnOrder(order: string[]): Promise<void> {
+		this.plugin.settings.projectColumnOrder = order;
+		await this.plugin.saveSettingsWithoutRefresh();
+		this.render();
+	}
+
+	private renderStageRowHeader(
+		parent: HTMLElement,
+		stage: string,
+		visibleRows: BoardRow[],
+		isCollapsed: boolean
+	): void {
+		const isNeedsAttention = stage === NEEDS_ATTENTION_COLUMN;
+		const isComplete = stage === getCompleteWorkflowColumn(this.plugin.settings);
+
+		let stageCount = 0;
+		for (const r of visibleRows) {
+			stageCount += r.cells.get(stage)?.totalCount ?? 0;
+		}
+
+		const stageHeader = parent.createDiv({
+			cls: `skyline-matrix-stage-header ${isNeedsAttention ? "is-attention" : ""} ${
+				isComplete ? "is-complete" : ""
+			}`,
+		});
+		if (!isNeedsAttention) {
+			stageHeader.addEventListener("contextmenu", (event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				this.openColumnContextMenu(event, stage);
+			});
+		}
+		if (isNeedsAttention) {
+			stageHeader.setAttr(
+				"title",
+				"Notes whose status is not configured globally or is disabled for their project."
+			);
+		} else if (isComplete) {
+			stageHeader.setAttr(
+				"title",
+				"Complete column: stamps completed date when notes arrive here."
+			);
+		}
+
+		const top = stageHeader.createDiv({ cls: "skyline-stage-row-top" });
+		const toggle = top.createDiv({
+			cls: "skyline-row-header-left skyline-stage-row-toggle",
+			attr: {
+				role: "button",
+				tabindex: "0",
+				"aria-expanded": isCollapsed ? "false" : "true",
+				"aria-label": `${isCollapsed ? "Expand" : "Collapse"} ${stage} stage row`,
+			},
+		});
+		const chevron = toggle.createSpan({ cls: "skyline-row-chevron" });
+		setIcon(chevron, isCollapsed ? "chevron-right" : "chevron-down");
+
+		const iconSpan = toggle.createSpan({
+			cls: `skyline-col-status-icon ${isNeedsAttention ? "is-attention" : ""} ${
+				isComplete ? "is-complete" : ""
+			}`,
+		});
+		setIcon(iconSpan, stageIconForColumn(stage, isComplete, isNeedsAttention));
+		toggle.createSpan({ text: stage, cls: "skyline-row-title skyline-stage-row-name" });
+
+		const toggleCollapse = () => {
+			void this.toggleRowCollapse(projectsStageRowKey(stage));
+		};
+		toggle.addEventListener("click", toggleCollapse);
+		toggle.addEventListener("keydown", (event) => {
+			if (event.key === "Enter" || event.key === " ") {
+				event.preventDefault();
+				toggleCollapse();
+			}
+		});
+
+		top.createSpan({
+			text: String(stageCount),
+			cls: "skyline-count-pill",
+			attr: {
+				title: `${stageCount} note${stageCount === 1 ? "" : "s"} in ${stage} across the visible projects`,
+			},
+		});
+
+		const actions = stageHeader.createDiv({ cls: "skyline-stage-row-actions" });
+		this.renderNoteActionButtons(actions, actions, stage, { column: stage });
+		if (this.activeColumnSearchCol === stage) {
+			stageHeader.addClass("has-open-popover");
+		}
+	}
+
+	private renderCollapsedStageSummary(
+		parent: HTMLElement,
+		stage: string,
+		displayedRows: BoardRow[]
+	): void {
+		const summary = parent.createDiv({
+			cls: "skyline-matrix-collapsed-summary skyline-stage-collapsed-summary",
+		});
+		const counts = displayedRows.map((row) => ({
+			row,
+			count: row.cells.get(stage)?.totalCount ?? 0,
+		}));
+		const total = counts.reduce((sum, entry) => sum + entry.count, 0);
+		if (total === 0) {
+			summary.createSpan({
+				cls: "skyline-collapsed-stage-empty",
+				text: `No notes in ${stage}`,
+			});
+			return;
+		}
+		for (const { row, count } of counts) {
+			if (count <= 0) continue;
+			const chip = summary.createSpan({ cls: "skyline-stage-chip has-items" });
+			chip.createSpan({ text: row.name, cls: "skyline-stage-chip-name" });
+			chip.createSpan({ text: String(count), cls: "skyline-stage-chip-num" });
+		}
+	}
+
+	private attachCollapsedStageRowExpand(
+		matrixRow: HTMLElement,
+		stage: string,
+		displayedRows: BoardRow[],
+		workspace: SkylineWorkspaceModel,
+		renderGen: number
+	): void {
+		const stageKey = projectsStageRowKey(stage);
+		matrixRow.addEventListener("dragover", (e: DragEvent) => {
+			if (!this.draggedIdea || !matrixRow.hasClass("is-collapsed")) return;
+			e.preventDefault();
+			if (e.dataTransfer) {
+				e.dataTransfer.dropEffect = "move";
+			}
+			matrixRow.addClass("is-spring-hover");
+			if (this.springExpandRowKey !== stageKey) {
+				this.clearSpringExpandTimer();
+				this.springExpandRowKey = stageKey;
+				this.springExpandTimer = window.setTimeout(() => {
+					this.springExpandTimer = null;
+					this.springExpandRowKey = null;
+					if (!this.draggedIdea || !matrixRow.isConnected) return;
+					this.tempExpandedRows.add(stageKey);
+					matrixRow.removeClass("is-collapsed", "is-spring-hover");
+					matrixRow.addClass("is-temp-expanded");
+					matrixRow.empty();
+					this.populateExpandedMatrixRow(
+						matrixRow,
+						stage,
+						displayedRows,
+						workspace,
+						renderGen
+					);
+				}, 200);
+			}
+		});
+
+		matrixRow.addEventListener("dragleave", (e: DragEvent) => {
+			const related = e.relatedTarget as Node | null;
+			if (!related || !matrixRow.contains(related)) {
+				matrixRow.removeClass("is-spring-hover");
+				if (this.springExpandRowKey === stageKey) {
+					this.clearSpringExpandTimer();
+				}
+			}
+		});
+	}
+
+	private renderProjectsHiddenCompleteNotice(
+		parent: HTMLElement,
+		rows: readonly BoardRow[]
+	): void {
+		const settings = this.plugin.settings;
+		const completeStage = getCompleteWorkflowColumn(settings);
+		if (settings.projectsShowCompleteStage) return;
+		if (!settings.columns.includes(completeStage)) return;
+		if (settings.hiddenColumns.includes(completeStage)) return;
+
+		let hiddenCount = 0;
+		for (const row of rows) {
+			hiddenCount += row.cells.get(completeStage)?.totalCount ?? 0;
+		}
+		const singular = hiddenCount === 1;
+		const detail =
+			hiddenCount > 0
+				? ` ${hiddenCount} note${singular ? "" : "s"} in ${completeStage} ${
+						singular ? "is" : "are"
+					} safely kept and will appear when you show ${completeStage}.`
+				: ` Show ${completeStage} whenever you need it.`;
+
+		const notice = parent.createDiv({ cls: "skyline-projects-stage-notice" });
+		const icon = notice.createSpan({ cls: "skyline-notice-icon" });
+		setIcon(icon, "archive");
+		notice.createSpan({
+			cls: "skyline-projects-stage-notice-text",
+			text: `${completeStage} is hidden on the Projects page to keep the board focused.${detail}`,
+		});
+		const showBtn = notice.createEl("button", {
+			cls: "skyline-btn-ghost skyline-stage-notice-btn",
+			text: `Show ${completeStage}`,
+			attr: {
+				type: "button",
+				"aria-label": `Show ${completeStage} stage row on the Projects page`,
+			},
+		});
+		showBtn.addEventListener("click", () => {
+			void (async () => {
+				settings.projectsShowCompleteStage = true;
+				await this.plugin.saveSettingsWithoutRefresh();
+				this.render();
+			})();
+		});
+	}
+
+	private renderProjectsOverflowNotice(
+		parent: HTMLElement,
+		allRows: BoardRow[],
+		displayedRows: BoardRow[],
+		orderedFolderNames: string[]
+	): void {
+		const shownFolderNames = new Set(
+			displayedRows
+				.map((row) => row.projectFolderName)
+				.filter((name): name is string => Boolean(name))
+		);
+		const outside = orderedFolderNames.filter((name) => !shownFolderNames.has(name));
+		if (outside.length === 0) return;
+		const shownProjects = displayedRows.filter((row) => !row.isUnassigned).length;
+		const labelForFolder = new Map<string, string>();
+		for (const row of allRows) {
+			if (row.projectFolderName) labelForFolder.set(row.projectFolderName, row.name);
+		}
+
+		const notice = parent.createDiv({ cls: "skyline-projects-overflow-notice" });
+		const icon = notice.createSpan({ cls: "skyline-notice-icon" });
+		setIcon(icon, "info");
+		notice.createSpan({
+			cls: "skyline-projects-overflow-text",
+			text: `Showing the top ${shownProjects} of ${orderedFolderNames.length} projects. Choose a project to bring it to the first column:`,
+		});
+		const select = notice.createEl("select", {
+			cls: "dropdown skyline-projects-overflow-select",
+			attr: { "aria-label": "Bring another project onto the Projects board" },
+		});
+		select.createEl("option", { value: "", text: "Choose a project..." });
+		for (const folderName of outside) {
+			select.createEl("option", {
+				value: folderName,
+				text: labelForFolder.get(folderName) ?? folderName,
+			});
+		}
+		select.addEventListener("change", () => {
+			const folderName = select.value;
+			if (!folderName) return;
+			const order = pinProjectColumnFirst(
+				this.plugin.settings.projectColumnOrder,
+				orderedFolderNames,
+				folderName
+			);
+			void this.saveProjectColumnOrder(order);
+		});
+	}
+
+	private renderRestrictedMatrixCell(
+		parent: HTMLElement,
+		column: string,
+		row?: BoardRow
+	): void {
 		const cellEl = parent.createDiv({ cls: "skyline-matrix-cell is-restricted" });
 		const mobileColLabel = cellEl.createDiv({ cls: "skyline-cell-mobile-header" });
 		mobileColLabel.createSpan({ text: column, cls: "skyline-cell-mobile-col" });
 		cellEl.createDiv({
 			text: "Not used by this project",
 			cls: "skyline-restricted-cell-label",
+			attr: {
+				title: `${row ? `${row.name} does not use` : "This project does not use"} the "${column}" stage. Adjust project workflow columns in Skyline settings.`,
+			},
 		});
 	}
 
@@ -3685,6 +4214,14 @@ export class SkylineView extends ItemView {
 				targetProject: row.project,
 				explicitGroupPath: undefined,
 			});
+		}
+
+		if (cell.totalCount === 0 && cell.isNeedsAttentionColumn) {
+			const clear = cellEl.createDiv({ cls: "skyline-attention-clear" });
+			const clearIcon = clear.createSpan({ cls: "skyline-attention-clear-icon" });
+			setIcon(clearIcon, "check-circle-2");
+			clear.createSpan({ text: "All clear" });
+			return;
 		}
 
 		if (cell.totalCount === 0 && !cell.isNeedsAttentionColumn) {
@@ -3845,7 +4382,7 @@ export class SkylineView extends ItemView {
 			return;
 		}
 		setIcon(iconEl, "sparkles");
-		empty.createEl("h3", { text: "Your Notes matrix is ready" });
+		empty.createEl("h3", { text: "Your Projects matrix is ready" });
 		empty.createEl("p", {
 			text: `Create your first project under "${this.plugin.settings.rootFolder || "/"}", or capture an unassigned note right away.`,
 		});
@@ -3855,8 +4392,13 @@ export class SkylineView extends ItemView {
 			cls: "mod-cta",
 		});
 		projBtn.addEventListener("click", () => {
-			new ProjectModal(this.app, this.plugin.vaultService, null, () =>
-				this.render()
+			new ProjectModal(
+				this.app,
+				this.plugin.vaultService,
+				null,
+				(folderName, renamedFrom, isNewProject) => {
+					void this.handleProjectSaved(folderName, renamedFrom, isNewProject);
+				}
 			).open();
 		});
 		const itemBtn = btns.createEl("button", { text: "New note" });
@@ -5012,8 +5554,17 @@ export class SkylineView extends ItemView {
 
 	private async handleProjectSaved(
 		nextFolderName: string,
-		renamedFromFolder?: string
+		renamedFromFolder?: string,
+		isNewProject = false
 	): Promise<void> {
+		if (isNewProject) {
+			this.plugin.settings.projectColumnOrder = addProjectColumnFirst(
+				this.plugin.settings.projectColumnOrder,
+				nextFolderName
+			);
+			await this.plugin.saveSettings();
+			return;
+		}
 		if (renamedFromFolder && renamedFromFolder !== nextFolderName) {
 			const overrides = this.plugin.settings.projectColumnOverrides;
 			if (Object.prototype.hasOwnProperty.call(overrides, renamedFromFolder)) {
@@ -5025,6 +5576,10 @@ export class SkylineView extends ItemView {
 					(name) => (name === renamedFromFolder ? nextFolderName : name)
 				);
 			}
+			this.plugin.settings.projectColumnOrder =
+				this.plugin.settings.projectColumnOrder.map((name) =>
+					name === renamedFromFolder ? nextFolderName : name
+				);
 			await this.plugin.saveSettings();
 			return;
 		}
@@ -5049,7 +5604,8 @@ export class SkylineView extends ItemView {
 
 	private openProjectContextMenu(
 		event: MouseEvent,
-		project: SkylineProject
+		project: SkylineProject,
+		knownFolderNames: readonly string[] = []
 	): void {
 		const menu = this.createThemedMenu();
 
@@ -5083,6 +5639,66 @@ export class SkylineView extends ItemView {
 					this.promptCreateGroup(project.folderName, "");
 				});
 		});
+
+		const fullOrder = buildProjectColumnOrder(
+			this.plugin.settings.projectColumnOrder,
+			knownFolderNames
+		);
+		const columnIndex = fullOrder.indexOf(project.folderName);
+		if (columnIndex >= 0 && fullOrder.length > 1) {
+			menu.addItem((mi) => {
+				mi.setTitle("Move column left")
+					.setIcon("arrow-left")
+					.setDisabled(columnIndex <= 0)
+					.onClick(() => {
+						const previous = fullOrder[columnIndex - 1];
+						if (!previous) return;
+						void this.saveProjectColumnOrder(
+							reorderProjectColumnOrder(
+								this.plugin.settings.projectColumnOrder,
+								knownFolderNames,
+								project.folderName,
+								previous,
+								"before"
+							)
+						);
+					});
+			});
+
+			menu.addItem((mi) => {
+				mi.setTitle("Move column right")
+					.setIcon("arrow-right")
+					.setDisabled(columnIndex >= fullOrder.length - 1)
+					.onClick(() => {
+						const next = fullOrder[columnIndex + 1];
+						if (!next) return;
+						void this.saveProjectColumnOrder(
+							reorderProjectColumnOrder(
+								this.plugin.settings.projectColumnOrder,
+								knownFolderNames,
+								project.folderName,
+								next,
+								"after"
+							)
+						);
+					});
+			});
+
+			menu.addItem((mi) => {
+				mi.setTitle("Move column to first")
+					.setIcon("pin")
+					.setDisabled(columnIndex <= 0)
+					.onClick(() => {
+						void this.saveProjectColumnOrder(
+							pinProjectColumnFirst(
+								this.plugin.settings.projectColumnOrder,
+								knownFolderNames,
+								project.folderName
+							)
+						);
+					});
+			});
+		}
 
 		menu.addSeparator();
 		for (const colour of SKYLINE_COLOUR_OPTIONS) {
@@ -5142,6 +5758,10 @@ export class SkylineView extends ItemView {
 			this.plugin.settings.hiddenProjects = this.plugin.settings.hiddenProjects.filter(
 				(name) => name !== project.folderName
 			);
+			this.plugin.settings.projectColumnOrder =
+				this.plugin.settings.projectColumnOrder.filter(
+					(name) => name !== project.folderName
+				);
 			delete this.plugin.settings.projectColumnOverrides[project.folderName];
 			this.plugin.settings.collapsedRows = this.plugin.settings.collapsedRows.filter(
 				(key) => key !== rowKey

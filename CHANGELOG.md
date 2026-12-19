@@ -4,6 +4,17 @@ All notable changes to **Skyline** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Projects page layout controls**: Choose whether the Projects page shows 3, 4, or 5 Project columns (default 4), toggle the complete stage (`Archive`) as a row, and reset the saved Project column order under **Settings → Skyline → Projects page layout**.
+
+### Changed
+
+- **Transposed Projects page**: Projects now appear as columns and workflow stages as rows. Drag Project column handles to reorder columns with the order saved automatically, keep the top Project columns in view, and reach Projects beyond the limit from the Focus picker, the overflow project picker, or the project context menu. New Projects open as the first column, and per-stage filter, sort, content preview, drag-and-drop, focus, and mobile views continue to work.
+- **Archive hidden by default on the Projects page**: The complete stage is omitted as a stage row to keep the board focused. Project counts exclude hidden-stage notes with a tooltip explaining the difference, and a friendly notice with a **Show Archive** button appears in the matrix, Focus view, and mobile project list.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

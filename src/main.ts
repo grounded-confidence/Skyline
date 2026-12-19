@@ -7,7 +7,12 @@ import { VaultStructureGuideModal } from "./guideModal";
 import { SKYLINE_ICON_ID, SKYLINE_ICON_SVG } from "./icon";
 import { ProjectModal, QuickAddIdeaModal, QuickAddTaskModal } from "./modals";
 import { resolvePathHierarchy } from "./parser";
-import { normaliseProjectColumnOverrides } from "./projectColumns";
+import {
+	addProjectColumnFirst,
+	normaliseProjectColumnOrder,
+	normaliseProjectColumnOverrides,
+	normaliseProjectsColumnLimit,
+} from "./projectColumns";
 import { normaliseProjectSchedules } from "./projectSchedule";
 import { SkylineSettingTab } from "./settingsTab";
 import { SkylineView, VIEW_TYPE_SKYLINE } from "./skylineView";
@@ -193,9 +198,20 @@ export default class SkylinePlugin extends Plugin {
 			id: "create-new-project",
 			name: "New project",
 			callback: () => {
-				new ProjectModal(this.app, this.vaultService, null, () => {
-					this.refreshAllViews();
-				}).open();
+				new ProjectModal(
+					this.app,
+					this.vaultService,
+					null,
+					(projectName, _renamedFrom, isNewProject) => {
+						if (isNewProject) {
+							this.settings.projectColumnOrder = addProjectColumnFirst(
+								this.settings.projectColumnOrder,
+								projectName
+							);
+						}
+						void this.saveSettings();
+					}
+				).open();
 			},
 		});
 
@@ -341,6 +357,16 @@ export default class SkylinePlugin extends Plugin {
 		if (this.settings.hiddenColumns.length === this.settings.columns.length) {
 			this.settings.hiddenColumns = [];
 		}
+		this.settings.projectsColumnLimit = normaliseProjectsColumnLimit(
+			this.settings.projectsColumnLimit
+		);
+		this.settings.projectColumnOrder = normaliseProjectColumnOrder(
+			this.settings.projectColumnOrder
+		);
+		this.settings.projectsShowCompleteStage =
+			typeof this.settings.projectsShowCompleteStage === "boolean"
+				? this.settings.projectsShowCompleteStage
+				: DEFAULT_SETTINGS.projectsShowCompleteStage;
 		this.settings.hiddenProjects = Array.isArray(this.settings.hiddenProjects)
 			? [
 					...new Set(

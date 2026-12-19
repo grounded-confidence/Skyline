@@ -13,19 +13,24 @@ Check **Settings → Skyline** before migrating. The defaults are:
 | Setting | Default | Migration meaning |
 |---|---|---|
 | Root folder | `Skyline` | Only Markdown notes below this folder are included. |
-| Tasks folder | `Tasks` | A reserved folder directly below the root. It is never a Project row. |
-| Timeboxes folder | `Timeboxes` | A reserved folder directly below the root for Calendar time-box notes. It is never a Project row. |
-| Direction folder | `Direction` (fixed) | A reserved folder directly below the root for the live Direction matrix and Journey logs. It is never a Project row. |
+| Tasks folder | `Tasks` | A reserved folder directly below the root. It is never a Project. |
+| Timeboxes folder | `Timeboxes` | A reserved folder directly below the root for Calendar time-box notes. It is never a Project. |
+| Direction folder | `Direction` (fixed) | A reserved folder directly below the root for the live Direction matrix and Journey logs. It is never a Project. |
 | Default timezone | System timezone | Timezone used to display the Calendar view and to date Direction logs. Events in other timezones convert to this view automatically. |
-| Workflow columns | `Inbox`, `Draft`, `Organised`, `Archive` | Valid Idea statuses, in board order. |
-| Complete column | `Archive` | Entering this column stamps an Idea's `completed` date. |
+| Workflow columns | `Inbox`, `Draft`, `Organised`, `Archive` | Valid Idea statuses, in stage order. They appear as stage rows on the Projects page. |
+| Complete column | `Archive` | Entering this column stamps an Idea's `completed` date. Hidden as a stage row on the Projects page by default. |
 | Priorities membership | Not pinned | Ideas appear in Priorities only when `in_priorities: true`. Any workflow status can be pinned. |
 | Next task limit | `3` | Advisory reminder only. `0` disables it. Focus switching also helps keep one Task in progress. |
-| Project workflow columns | No overrides | Every Project and the Unassigned row uses all global columns unless given a subset. |
-| Hidden columns | None | Global Idea statuses filtered from both views. |
-| Hidden projects | None | Project folders and their linked Tasks filtered from both views. |
+| Project workflow columns | No overrides | Every Project and Unassigned notes use all global columns unless given a subset. |
+| Hidden columns | None | Global Idea statuses filtered from all views. |
+| Hidden projects | None | Project folders and their linked Tasks filtered from all views. |
+| Projects page columns | `4` (3 to 5) | Maximum Project columns shown on the Projects page. Extra Projects stay reachable from the Focus picker and the overflow project list. |
+| Projects page complete row | Hidden | The complete stage (`Archive` by default) is hidden as a stage row on the Projects page. Toggle **Show Archive on Projects page** in settings to display it. |
+| Project column order | Saved automatically | Project columns are draggable on the Projects page. The order is stored in plugin settings, not in notes, and can be reset. |
 
 The root, Tasks, and Timeboxes folder names are configurable. Replace the names in the examples below if your settings differ. An empty root folder setting means the vault root, so every non-hidden top-level folder except the Tasks, Timeboxes, and Direction folders becomes a Project.
+
+On the Projects page, Projects appear as columns and workflow stages as rows. Showing the top 3 to 5 Projects keeps the page focused: drag Project column headers to reorder them, use the Focus picker or overflow project list to bring another Project onto the board, or use the project context menu to move a column. Complete-stage notes stay safe while the complete stage is hidden by default. These preferences are stored in plugin settings under `projectsColumnLimit`, `projectColumnOrder`, and `projectsShowCompleteStage`.
 
 ### Per-project workflow subsets
 
@@ -36,22 +41,22 @@ Under **Settings → Skyline → Project visibility & workflow columns**, each e
 - `Writing` can allow only `Draft` and `Organised`.
 - `Unassigned files` can allow only `Inbox` and `Draft` using the first settings row.
 
-Projects and the Unassigned row without an override continue to use every global column, including columns added later. Every restricted Project and the Unassigned row must keep at least one column. Project overrides are stored in plugin settings under `projectColumnOverrides`, keyed by exact Project folder name, not in note frontmatter. The Unassigned subset is stored separately as `unassignedColumns`. Renaming a Project folder requires reviewing its override.
+Projects and Unassigned notes without an override continue to use every global column, including columns added later. Every restricted Project and Unassigned notes must keep at least one column. Project overrides are stored in plugin settings under `projectColumnOverrides`, keyed by exact Project folder name, not in note frontmatter. The Unassigned subset is stored separately as `unassignedColumns`. Renaming a Project folder requires reviewing its override.
 
-The restriction applies to quick add, inline add, drag-and-drop, context-menu moves, and the move dialog. Unavailable matrix slots are marked as not used. An existing Idea whose status becomes disabled is not hidden or rewritten: it appears under **Needs attention** so it can be moved to an allowed column. A plain note without a status defaults to the Project's first allowed column, or the Unassigned row's first allowed column for an unassigned Idea.
+The restriction applies to quick add, inline add, drag-and-drop, context-menu moves, and the move dialog. Unavailable board cells are marked as not used. An existing Idea whose status becomes disabled is not hidden or rewritten: it appears under **Needs attention** so it can be moved to an allowed column. A plain note without a status defaults to the Project's first allowed column, or the first allowed column for Unassigned notes.
 
 ### Visibility controls
 
-Right-click any visible global column header or Project row and choose **Hide ... from views** to hide it immediately. This works for column headers and Project sections in both Priorities and Ideas views, including mobile project cards. The temporary Needs attention column cannot be hidden. A confirmation notice explains that the item can be restored in settings.
+Right-click any visible workflow stage row header or Project column header on the Projects page and choose **Hide ... from views** to hide it immediately. This works for stage rows and Project columns in the Projects view, for project sections in Priorities, and for mobile project cards. The temporary Needs attention row or column cannot be hidden. A confirmation notice explains that the item can be restored in settings.
 
-Use the eye buttons in settings to hide or restore items in both Priorities and Ideas views:
+Use the eye buttons in settings to hide or restore items in both Priorities and Projects views:
 
 - Each global column under **Workflow columns** has an eye button. At least one global column remains visible.
-- Each Project under **Project visibility & workflow columns** has its own eye button. For example, hiding `Assets` removes that Project row and its Ideas from both views. Tasks linked to its Ideas are also hidden; standalone Tasks and Tasks linked to unassigned Ideas remain visible.
+- Each Project under **Project visibility & workflow columns** has its own eye button. For example, hiding `Assets` removes that Project column and its Ideas from both views. Tasks linked to its Ideas are also hidden; standalone Tasks and Tasks linked to unassigned Ideas remain visible.
 
 Visibility changes only plugin settings. No files, folders, IDs, statuses, or frontmatter are changed. Hidden Projects remain available when adding Ideas or Tasks, and hidden statuses remain valid for capture and moves. Ideas in a hidden column are intentionally filtered rather than shown under Needs attention. Restore hidden items using the same settings lists, which remain visible even when their board entries are hidden.
 
-These preferences are stored as `hiddenColumns` and `hiddenProjects` in plugin settings. Project visibility is keyed by exact Project folder name, so review it after renaming a folder.
+These preferences are stored as `hiddenColumns` and `hiddenProjects` in plugin settings. Project visibility is keyed by exact Project folder name, so review it after renaming a folder. Projects page layout preferences (`projectsColumnLimit`, `projectColumnOrder`, and `projectsShowCompleteStage`) also change only the Projects page view; they never hide notes from Priorities, search, or Calendar.
 
 ## Fastest migration: folders only
 
@@ -68,7 +73,7 @@ Existing notes do not need frontmatter merely to appear in Skyline.
 With no frontmatter:
 
 - A regular note in a Project or group is an Idea in that Project's first allowed workflow column, normally `Inbox`.
-- A regular note directly in the root is an unassigned Idea in the Unassigned row's first allowed workflow column.
+- A regular note directly in the root is an unassigned Idea in the first allowed workflow column for Unassigned notes.
 - A regular note in `Tasks/` is a Task with `status: todo`.
 - A regular note in `Timeboxes/` is a TimeBox only when it has valid `start_time`, `end_time`, and either `date` or `repeat_days`. Explicit `type: timebox` is recommended for imports.
 
@@ -91,7 +96,7 @@ Add the explicit frontmatter below when you want stable relationships, project o
       Direction.md                 # Live Goals & Habits matrix (type: direction)
       Log/
         2026-12-17.md              # Journey snapshot (type: direction-log)
-    Content/                       # Project row
+    Content/                       # Project column on the Projects page
       Content.md                   # Optional Project note, recommended for full metadata
       YouTube/                     # Idea group
         Shorts/                    # Nested Idea group
@@ -100,7 +105,7 @@ Add the explicit frontmatter below when you want stable relationships, project o
       Blog/                        # Another Idea group
         Plugin announcement.md     # Idea
       Loose idea.md                # Ungrouped Idea in Content
-    Home renovation/               # Another Project row
+    Home renovation/               # Another Project column
       Home renovation.md           # Project note
       Paint hallway.md             # Ungrouped Idea
     Quick thought.md               # Unassigned Idea, directly under the root
@@ -114,7 +119,7 @@ Only `.md` files become Skyline entities. Images, PDFs, and other attachments re
 
 | Location or folder | Skyline interpretation |
 |---|---|
-| `<root>/<Project>/` | A Project row, even without a Project note. |
+| `<root>/<Project>/` | A Project (a column on the Projects page), even without a Project note. |
 | `<root>/<Project>/<Group>/` | A collapsible group inside that Project's cells. |
 | Deeper nested folders | Nested groups, with no fixed depth limit. |
 | `<root>/<Tasks>/` | Task storage, excluded from Project discovery. |
@@ -213,9 +218,9 @@ estimate: 3h
 | `tags` | No | YAML list, comma-separated string, or space-separated string. Inline `#tags` are also read. |
 | `estimate` | No | Free text such as `30m`, `3h`, or `2 days`. |
 | `completed` | No | Normally managed by Skyline when entering or leaving the complete column. |
-| `archived` | No | Boolean `true` excludes the note from Ideas. Prefer the `Archive` status for normal board completion. |
+| `archived` | No | Boolean `true` excludes the note from Projects. Prefer the `Archive` status for normal board completion. |
 
-An unknown or project-disabled Idea status is not discarded. It appears in the temporary **Needs attention** column so it can be remapped.
+An unknown or project-disabled Idea status is not discarded. It appears in the temporary **Needs attention** row (or column in single-project views) so it can be remapped.
 
 Markdown `- [ ]` and `- [x]` checklist items supply checklist progress on an Idea card. When note content is visible, the boxes render on the card and can be toggled directly; Skyline updates the original Markdown line and refreshes the progress count. They are not automatically separate Skyline Task notes.
 
@@ -433,7 +438,7 @@ An agent or person migrating an existing vault should follow this order:
 7. **Avoid data loss.** Never overwrite a destination file. Resolve same-name collisions explicitly. Keep existing IDs unless they collide; never reuse an ID for two entities.
 8. **Preserve links.** Prefer moving or renaming through Obsidian so it can update links. If using filesystem tools, update affected wikilinks, Markdown links, embeds, and link aliases, then verify them in Obsidian.
 9. **Create relationships after IDs exist.** Write Project, Idea, and Task IDs before writing `project_id`, Task or Idea-focus `idea_id`, optional Note Focus `task_id`, and Project Hours rule lists.
-10. **Report and verify.** Provide the final mapping and any skipped or ambiguous notes or events. Reload Skyline and check Priorities, Ideas, and Calendar, including recurring events and timezone conversion.
+10. **Report and verify.** Provide the final mapping and any skipped or ambiguous notes or events. Reload Skyline and check Priorities, Projects, and Calendar, including recurring events and timezone conversion.
 
 Do not automatically migrate every vault note. Reference material, templates, daily notes, and attachment folders can remain outside the Skyline root. Do not convert Markdown checklists into Task notes unless the user asks for that extra transformation.
 
@@ -468,7 +473,7 @@ Finish with:
 - All created proj_, idea_, task_, and tb_ IDs and their relationships.
 - Confirmation that references resolve, statuses are allowed, every TimeBox has the required schedule fields, and recurrence/timezone conversion was checked.
 - Confirmation that nothing was overwritten and links and attachments were checked.
-- Instructions to reload Obsidian and verify Priorities, Ideas, Calendar, and Direction.
+- Instructions to reload Obsidian and verify Priorities, Projects, Calendar, and Direction.
 ```
 
 ## Post-migration checklist
@@ -483,9 +488,9 @@ Finish with:
 - [ ] Every TimeBox has a unique `tb_` ID, valid mode and local start/end times, and a date for one-off events.
 - [ ] Recurrences use valid weekdays, exceptions use source-local skipped dates, and timezones have been checked.
 - [ ] Idea-focus links and Project Hours ID lists resolve; Event and Play blocks have no unintended link fields.
-- [ ] Idea statuses match configured columns exactly and are allowed for their Projects or Unassigned row; any Needs attention items are intentional.
+- [ ] Idea statuses match configured columns exactly and are allowed for their Projects or Unassigned notes; any Needs attention items are intentional.
 - [ ] Task statuses use `todo`, `in-progress`, or `done`.
 - [ ] Project notes, if present, are direct children of their Project folders.
 - [ ] Note bodies, custom properties, attachments, wikilinks, Markdown links, and embeds still work.
 - [ ] Notes intended to stay outside Skyline remain outside the root.
-- [ ] Priorities, Ideas, Calendar, and Direction have been reloaded and checked, including Month and Year schedules.
+- [ ] Priorities, Projects, Calendar, and Direction have been reloaded and checked, including Month and Year schedules.

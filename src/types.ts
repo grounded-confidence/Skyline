@@ -77,6 +77,9 @@ export const WEEKDAY_KEYS: readonly WeekdayKey[] = [
 export const NEEDS_ATTENTION_COLUMN = "Needs attention";
 export const UNASSIGNED_ROW_KEY = "unassigned";
 export const UNASSIGNED_LABEL = "Unassigned";
+export const PROJECTS_COLUMN_LIMIT_MIN = 3;
+export const PROJECTS_COLUMN_LIMIT_MAX = 5;
+export const DEFAULT_PROJECTS_COLUMN_LIMIT = 4;
 
 export interface SkylineFocusSession {
 	/** Task currently receiving single-action Focus. */
@@ -132,6 +135,12 @@ export interface SkylineSettings {
 	prioritiesTimeframe: PrioritiesTimeframe;
 	/** Advisory maximum number of active tasks in Next. Zero disables the warning. */
 	nextTaskLimit: number;
+	/** Maximum number of Projects shown as columns on the Projects page (3 to 5). */
+	projectsColumnLimit: number;
+	/** Persisted Project folder order for Projects page columns. */
+	projectColumnOrder: string[];
+	/** Whether the complete workflow stage (Archive by default) is shown as a row on the Projects page. */
+	projectsShowCompleteStage: boolean;
 	/** Current single-action Focus session, if any. Task notes remain the source of truth for status. */
 	focusSession: SkylineFocusSession | null;
 	/** Default priority assigned when creating new items. */
@@ -172,6 +181,9 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
 	prioritiesProjectSchedules: {},
 	prioritiesTimeframe: "week",
 	nextTaskLimit: 3,
+	projectsColumnLimit: DEFAULT_PROJECTS_COLUMN_LIMIT,
+	projectColumnOrder: [],
+	projectsShowCompleteStage: false,
 	focusSession: null,
 	defaultPriority: "medium",
 	showArchivedProjects: false,

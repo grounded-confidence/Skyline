@@ -541,7 +541,11 @@ export class ProjectModal extends Modal {
 		app: App,
 		private readonly vaultService: VaultService,
 		private readonly existingProject: SkylineProject | null = null,
-		private readonly onSaved?: (projectName: string, renamedFromFolder?: string) => void,
+		private readonly onSaved?: (
+			projectName: string,
+			renamedFromFolder?: string,
+			isNewProject?: boolean
+		) => void,
 		private readonly onRequestDelete?: (project: SkylineProject) => void
 	) {
 		super(app);
@@ -657,7 +661,7 @@ export class ProjectModal extends Modal {
 				});
 				this.close();
 				new Notice(`Created project "${created.title}".`);
-				this.onSaved?.(created.title);
+				this.onSaved?.(created.title, undefined, true);
 			}
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);

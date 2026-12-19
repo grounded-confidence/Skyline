@@ -6,7 +6,7 @@
 
 A minimal, portable workspace for **notes, projects, tasks, and calendar time-boxes** in [Obsidian](https://obsidian.md).
 
-Skyline brings every project, task list, and schedule onto a single workspace backed by plain Markdown files: **columns** are global workflow stages, **rows** are project folders, **nested subfolders** become collapsible group trees inside each cell, and **every card is a standard Markdown note**.
+Skyline brings every project, task list, and schedule onto a single workspace backed by plain Markdown files: **columns** on the Projects page are your Projects (top 3 to 5, ordered and draggable) with **workflow stages as rows**, **nested subfolders** become collapsible group trees inside each cell, and **every card is a standard Markdown note**.
 
 ---
 
@@ -25,15 +25,15 @@ Skyline combines both while keeping your vault 100% plain Markdown, with no prop
 
 | Concept | How it is stored |
 |---|---|
-| **Project (row)** | A top-level folder directly under your configured **Root folder** (default `Skyline/`). An optional Project note stores its outcome, colour, and active or archived state. |
+| **Project (column)** | A top-level folder directly under your configured **Root folder** (default `Skyline/`), shown as a column on the Projects page. An optional Project note stores its outcome, colour, and active or archived state. |
 | **Note (card)** | Any plain Markdown note in a Project, nested subfolder, or directly in the root. Its `status` selects a workflow column. Plain notes without frontmatter are supported. |
 | **Task** | A Markdown note in the reserved **Tasks folder** (default `Skyline/Tasks/`). Tasks support manual buckets, priorities, due dates, checklists, and links to a parent Note or Project. |
 | **TimeBox** | A Markdown note in the reserved **Timeboxes folder** (default `Skyline/Timeboxes/`). Supports Events, Note Focus with an optional Task, Project Hours (Include/Exclude), and open Play blocks with per-block IANA timezones. |
 | **Direction** | A Goals & Habits matrix stored in the reserved **Direction folder** (`Skyline/Direction/Direction.md`). Pressing **Log** records today's snapshot into `Skyline/Direction/Log/YYYY-MM-DD.md` and moves checked Specific Habits into it. Journey shows past snapshots read-only. |
 | **Group** | Any nested subfolder inside a Project folder (for example, `Content/YouTube/Shorts`). Shared across stages and rendered as a collapsible tree inside each cell. |
-| **Workflow status (column)** | Frontmatter `status` property (`Inbox`, `Draft`, `Organised`, `Archive` by default). Individual Projects can be restricted to a subset in settings. Task statuses are separate: `todo`, `in-progress`, and `done`. |
-| **Unassigned** | Notes located directly inside the root folder, outside any Project folder. |
-| **Complete column** | One workflow column marked complete (`Archive` by default). Moving a note there automatically stamps `completed: YYYY-MM-DD`. |
+| **Workflow status (stage row)** | Frontmatter `status` property (`Inbox`, `Draft`, `Organised`, `Archive` by default). Workflow stages appear as rows on the Projects page; the complete stage (`Archive`) is hidden there by default to keep the board focused. Individual Projects can be restricted to a subset in settings. Task statuses are separate: `todo`, `in-progress`, and `done`. |
+| **Unassigned** | Notes located directly inside the root folder, outside any Project folder. Shown as a trailing column after the top Project columns. |
+| **Complete stage** | One workflow stage marked complete (`Archive` by default). Moving a note there automatically stamps `completed: YYYY-MM-DD`. |
 
 ### Example Vault Structure
 
@@ -95,16 +95,16 @@ The same source is available in the repository as the [Vault structure and migra
 
 - **Priorities view**: Focus on active Tasks grouped by manual task buckets alongside pinned Priority notes, with Day, Week, and Month timeframes over a shared Tasks and Calendar section. Schedule project visibility, open linked Projects from clickable chips, and edit task details and attached notes side by side. Gentle reminders help you keep one Task in progress and limit Next to three Tasks by default.
 - **Single-action Focus and distraction capture**: Start Focus from a Task or Note Focus calendar block to see only the current Task, its working note, next checklist step, and optional timer. Complete, pause, switch, or extend the session, and capture stray thoughts without losing your place.
-- **Projects swimlane matrix**: View all projects, nested subfolder group trees, and workflow stages on one page, with per-column filter, sort, and content-preview controls plus project focus and collapse-all actions.
+- **Projects page matrix**: Projects appear as columns and workflow stages as rows, showing the top 3 to 5 Projects at a time. Drag project column handles to reorder them (the order is saved automatically), and use the overflow picker or Focus list to bring other Projects onto the board. Archive is hidden as a stage row by default, keeping the board focused while notes stay safe. Each stage row has its own filter, sort, and content-preview controls and can be collapsed, with a friendly summary of counts per Project. Nested subfolder group trees, drag-and-drop, multi-select, spring-loaded collapse, and project focus all work as before.
 - **Direction and Journey**: A Goals & Habits matrix with General and Specific rows for Goals and Habits, with the Specific Habit cell highlighted. Edit list and checklist items inline, press **Log** to snapshot the full matrix for today and move checked Specific Habits into that day's log, and review past snapshots read-only in Journey. No streaks, percentages, or shaming metrics.
 - **Calendar / TimeBox view (Day, Week, Month, and Year)**: Schedule single-day or multiday Events, Note Focus sessions with an optional Task, recurring Project Hours (`Include` / `Exclude` / `Neither` per project), and open Focus blocks stored as plain Markdown notes in `Skyline/Timeboxes/`. Choose between period and rolling anchors, with rolling Month as the default. Time-boxes in another timezone convert automatically to your default view timezone, live Project Hours and active Note Focus filter Priorities and Projects (with toolbar overrides), and the Play Picker helps choose an eligible note for open time. Tasks with due dates also appear on their due day and can be completed from the Calendar.
 - **Comprehensive card properties**: Displays explicit priority pills (`High`, `Medium`, `Low`), `start` and `due` dates (with overdue/today highlights), effort `estimate`, checklist progress (`done/total`), `completed` date, frontmatter and inline `#tags`, and custom Obsidian properties.
-- **Note content previews**: Switch cards between compact **title + properties** and rendered Markdown note bodies per column in Projects or from the Priorities Notes header (or peek at an individual card's content anytime). Checklist boxes can be toggled directly on cards, updating the original note and progress count.
+- **Note content previews**: Switch cards between compact **title + properties** and rendered Markdown note bodies per stage row in Projects or from the Priorities Notes header (or peek at an individual card's content anytime). Checklist boxes can be toggled directly on cards, updating the original note and progress count.
 - **Desktop drag-and-drop, multi-select, and mobile tap-to-move**:
-  - Drag single or multi-selected cards across stages, onto group headers (with spring-loaded expand), or across project rows.
+  - Drag single or multi-selected cards across stages or project columns, onto group headers (with spring-loaded expand), or between Projects.
   - Perform bulk actions on selected cards, or use the context menu on desktop and touch screens to move cards in two taps.
 - **Collision safety and one-click Undo**: Skyline never overwrites existing notes when moving files across folders and shows an **Undo** toast after moves and task status changes.
-- **Per-project workflow subsets and visibility controls**: Restrict any Project (or Unassigned notes) to a subset of columns, hide columns or Projects cleanly without altering any notes, and recover notes with unrecognised statuses in the automatic **Needs attention** column.
+- **Per-project workflow subsets and visibility controls**: Restrict any Project (or Unassigned notes) to a subset of stages, hide stages or Projects cleanly without altering any notes, and recover notes with unrecognised statuses in the automatic **Needs attention** row.
 - **Material-inspired Themes and Custom Colours**: Choose between Obsidian Auto, two Light themes (**Cloud Light**, **Warm Sand**), and two Dark themes (**Slate Dark**, **Forest Dark**), override any theme colour with custom hex pickers, and assign preset or custom hex colours (`colour` or `color`) to Projects, Notes, Tasks, and Calendar events.
 - **Fast and mobile-ready**: Powered by Obsidian's `MetadataCache` with zero Node/Electron dependencies (`isDesktopOnly: false`) and a dedicated mobile Projects overview leading into Focus view.
 
@@ -117,7 +117,7 @@ Open Skyline from the **left ribbon icon** (`Open Skyline`) or via the Command P
 - `Skyline: Open board`: Open or focus the Skyline workspace tab.
 - `Skyline: Open Focus`: Open directly to the Focus view.
 - `Skyline: Open Priorities`: Open directly to the Priorities view.
-- `Skyline: Open Projects`: Open directly to the Projects swimlane matrix.
+- `Skyline: Open Projects`: Open directly to the Projects matrix.
 - `Skyline: Open Calendar view`: Open directly to the Calendar / TimeBox view.
 - `Skyline: Open Direction`: Open directly to the Direction Goals & Habits matrix.
 - `Skyline: New note`: Capture a new note into any project, group, and stage.
@@ -158,7 +158,8 @@ Under **Settings -> Skyline**:
 - **Appearance and theme**: Select a built-in Light/Dark palette or match Obsidian, and optionally override individual theme colours.
 - **Workspace folders and defaults**: Configure the Root folder (default `Skyline`), Tasks folder (`Tasks`), Timeboxes folder (`Timeboxes`), default view, default priority, default timezone, and advisory Next task limit (default `3`; `0` disables the reminder).
 - **Workflow columns**: Add, rename, reorder, hide, or remove global stages and choose which stage stamps `completed` dates.
-- **Projects**: Show or hide Projects (including their linked Tasks) and restrict individual Projects or Unassigned notes to a subset of global workflow columns.
+- **Projects page layout**: Choose whether the Projects page shows 3, 4, or 5 Project columns (default 4), toggle whether the complete stage (`Archive`) appears as a row there, and reset the saved Project column order.
+- **Projects**: Show or hide Projects (including their linked Tasks) and restrict individual Projects or Unassigned notes to a subset of global workflow stages.
 
 ---
 
