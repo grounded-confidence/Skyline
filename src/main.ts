@@ -23,7 +23,13 @@ import {
 } from "./themes";
 import { TimeboxModal } from "./timeboxModal";
 import { isValidTimezone } from "./timezone";
-import { ActiveViewMode, DEFAULT_SETTINGS, NoteSortBy, SkylineSettings } from "./types";
+import {
+	ActiveViewMode,
+	DEFAULT_SETTINGS,
+	NoteSortBy,
+	PROJECT_LANES,
+	SkylineSettings,
+} from "./types";
 import { todayIsoDate, VaultService } from "./vaultService";
 
 export default class SkylinePlugin extends Plugin {
@@ -335,6 +341,34 @@ export default class SkylinePlugin extends Plugin {
 		const loaded = (await this.loadData()) as Partial<SkylineSettings> | null;
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded ?? {});
 
+		const legacyDefaultColumns = ["Inbox", "Draft", "Organised", "Archive"];
+		const interimDefaultColumns = ["Current", "Next", "Done"];
+		const matchesColumns = (expected: string[]): boolean =>
+			Array.isArray(this.settings.columns) &&
+			this.settings.columns.length === expected.length &&
+			expected.every((column, index) => this.settings.columns[index] === column);
+		if (matchesColumns(legacyDefaultColumns)) {
+			this.settings.columns = [...DEFAULT_SETTINGS.columns];
+			this.settings.completeColumn = DEFAULT_SETTINGS.completeColumn;
+			this.settings.projectColumnOverrides = {};
+			this.settings.unassignedColumns = [];
+			this.settings.hiddenColumns = [];
+			this.settings.projectsShowCompleteStage = true;
+		} else if (matchesColumns(interimDefaultColumns)) {
+			const renameDone = (column: string): string =>
+				column === "Done" ? "Archive" : column;
+			this.settings.columns = this.settings.columns.map(renameDone);
+			this.settings.completeColumn = renameDone(this.settings.completeColumn);
+			this.settings.unassignedColumns = this.settings.unassignedColumns.map(renameDone);
+			this.settings.hiddenColumns = this.settings.hiddenColumns.map(renameDone);
+			this.settings.projectColumnOverrides = Object.fromEntries(
+				Object.entries(this.settings.projectColumnOverrides).map(([folder, allowed]) => [
+					folder,
+					allowed.map(renameDone),
+				])
+			);
+		}
+
 		if (!Array.isArray(this.settings.columns) || this.settings.columns.length === 0) {
 			this.settings.columns = [...DEFAULT_SETTINGS.columns];
 		} else {
@@ -455,7 +489,7 @@ export default class SkylinePlugin extends Plugin {
 			this.settings.maxNotesPerCell = Math.floor(this.settings.maxNotesPerCell);
 		}
 		const validSortOptions: readonly NoteSortBy[] = [
-			"priority",
+			"tags",
 			"date-added-desc",
 			"date-added-asc",
 			"date-modified-desc",
@@ -475,6 +509,13 @@ export default class SkylinePlugin extends Plugin {
 		this.settings.collapsedRows = Array.isArray(this.settings.collapsedRows)
 			? [...this.settings.collapsedRows]
 			: [];
+		this.settings.collapsedProjectLanes = Array.isArray(
+			this.settings.collapsedProjectLanes
+		)
+			? PROJECT_LANES.filter((lane) =>
+					this.settings.collapsedProjectLanes.includes(lane)
+				)
+			: [...DEFAULT_SETTINGS.collapsedProjectLanes];
 		this.settings.collapsedGroups = Array.isArray(this.settings.collapsedGroups)
 			? [...this.settings.collapsedGroups]
 			: [];

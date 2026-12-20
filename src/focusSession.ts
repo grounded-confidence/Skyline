@@ -1,4 +1,5 @@
 import {
+	FocusTargetType,
 	ResolvedTask,
 	SkylineFocusSession,
 	SkylineTimebox,
@@ -7,13 +8,24 @@ import {
 
 export const FOCUS_EXTENSION_MS = 15 * 60_000;
 
+export function getFocusTargetType(session: SkylineFocusSession): FocusTargetType {
+	return session.focusType ?? "task";
+}
+
+export function getFocusTargetId(session: SkylineFocusSession): string {
+	return session.targetId?.trim() || session.taskId;
+}
+
 export function createFocusSession(
-	taskId: string,
+	targetId: string,
 	nowUtcMs: number,
-	occurrence?: TimeboxOccurrence
+	occurrence?: TimeboxOccurrence,
+	focusType: FocusTargetType = "task"
 ): SkylineFocusSession {
 	return {
-		taskId,
+		focusType,
+		targetId,
+		taskId: targetId,
 		timeboxId: occurrence?.timebox.id ?? null,
 		occurrenceDateIso: occurrence?.sourceDateIso ?? null,
 		startedAtMs: nowUtcMs,
@@ -35,7 +47,16 @@ function optionalFiniteNumber(value: unknown): number | null {
 export function normaliseFocusSession(value: unknown): SkylineFocusSession | null {
 	if (!value || typeof value !== "object") return null;
 	const raw = value as Record<string, unknown>;
-	if (typeof raw["taskId"] !== "string" || !raw["taskId"].trim()) return null;
+	const rawFocusType = raw["focusType"];
+	const focusType: FocusTargetType =
+		rawFocusType === "note" || rawFocusType === "project" ? rawFocusType : "task";
+	const taskId = typeof raw["taskId"] === "string" ? raw["taskId"].trim() : "";
+	const targetId = typeof raw["targetId"] === "string" ? raw["targetId"].trim() : "";
+	const resolvedId =
+		focusType === "task"
+			? taskId
+			: targetId;
+	if (!resolvedId) return null;
 	const startedAtMs = optionalFiniteNumber(raw["startedAtMs"]);
 	if (startedAtMs === null) return null;
 
@@ -59,7 +80,9 @@ export function normaliseFocusSession(value: unknown): SkylineFocusSession | nul
 		raw["resumedAtMs"] === undefined ? undefined : optionalFiniteNumber(raw["resumedAtMs"]);
 
 	return {
-		taskId: raw["taskId"].trim(),
+		focusType,
+		targetId: resolvedId,
+		taskId: taskId || resolvedId,
 		timeboxId: typeof raw["timeboxId"] === "string" ? raw["timeboxId"] : null,
 		occurrenceDateIso:
 			typeof raw["occurrenceDateIso"] === "string" ? raw["occurrenceDateIso"] : null,

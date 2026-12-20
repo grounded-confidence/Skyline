@@ -5,7 +5,24 @@ import {
 	getFocusRemainingMs,
 	getNextChecklistItem,
 } from "./focusSession";
-import { ResolvedTask, SkylineFocusSession } from "./types";
+import {
+	FocusTargetType,
+	ResolvedTask,
+	SkylineFocusSession,
+	SkylineIdea,
+	SkylineProject,
+} from "./types";
+
+export interface FocusRenderTarget {
+	focusType: FocusTargetType;
+	task?: ResolvedTask | null;
+	idea?: SkylineIdea | null;
+	project?: SkylineProject | null;
+	relatedTasks?: ResolvedTask[];
+	relatedNotes?: SkylineIdea[];
+	workingNotePath: string | null;
+	workingNoteTitle: string;
+}
 
 export interface FocusRenderCallbacks {
 	onShowBoard: () => void;
@@ -51,8 +68,9 @@ export function renderFocusEmptyState(params: {
 	container: HTMLElement;
 	onAddTask: () => void;
 	onOpenPriorities: () => void;
+	onChooseTarget?: () => void;
 }): void {
-	const { container, onAddTask, onOpenPriorities } = params;
+	const { container, onAddTask, onOpenPriorities, onChooseTarget } = params;
 
 	const surface = container.createDiv({ cls: "skyline-focus-surface is-idle" });
 	const main = surface.createEl("main", { cls: "skyline-focus-idle-main" });
@@ -68,14 +86,22 @@ export function renderFocusEmptyState(params: {
 		cls: "skyline-focus-task-title",
 	});
 	headerGroup.createEl("p", {
-		text: "Add a task or visit Priorities to organise what to work on next.",
+		text: "Add a task, or choose a task, note, or project to focus on.",
 		cls: "skyline-focus-idle-subtitle",
 	});
 
 	const actions = main.createDiv({ cls: "skyline-focus-idle-actions" });
+	if (onChooseTarget) {
+		const chooseBtn = actions.createEl("button", {
+			text: "Choose what to focus",
+			cls: "mod-cta skyline-focus-action",
+			attr: { type: "button" },
+		});
+		chooseBtn.addEventListener("click", onChooseTarget);
+	}
 	const addBtn = actions.createEl("button", {
 		text: "Add task",
-		cls: "mod-cta skyline-focus-action",
+		cls: "skyline-btn-subtle skyline-focus-action",
 		attr: { type: "button" },
 	});
 	addBtn.addEventListener("click", onAddTask);
@@ -92,7 +118,7 @@ export function renderFocusSession(params: {
 	app: App;
 	renderComponent: Component;
 	container: HTMLElement;
-	resolved: ResolvedTask;
+	target: FocusRenderTarget;
 	session: SkylineFocusSession;
 	renderGeneration: number;
 	isCurrentRender: (generation: number) => boolean;
@@ -102,13 +128,15 @@ export function renderFocusSession(params: {
 		app,
 		renderComponent,
 		container,
-		resolved,
+		target,
 		session,
 		renderGeneration,
 		isCurrentRender,
 		callbacks,
 	} = params;
-	const { task, idea, project } = resolved;
+	const { task, idea, project } = target;
+	const workingNotePath = target.workingNotePath;
+	const workingNoteTitle = target.workingNoteTitle;
 
 	const surface = container.createDiv({ cls: "skyline-focus-surface" });
 	const layout = surface.createDiv({ cls: "skyline-focus-layout" });
@@ -116,16 +144,29 @@ export function renderFocusSession(params: {
 	const nowBadge = main.createDiv({ cls: "skyline-focus-eyebrow" });
 	const targetIcon = nowBadge.createSpan({ cls: "skyline-btn-icon" });
 	setIcon(targetIcon, "target");
-	nowBadge.createSpan({ text: session.paused ? "Paused" : "Focusing now" });
+	const kindLabel =
+		target.focusType === "task" ? "task" : target.focusType === "note" ? "note" : "project";
+	nowBadge.createSpan({
+		text: session.paused ? "Paused" : `Focusing on a ${kindLabel}`,
+	});
 
-	const context = [
-		project?.title,
-		idea?.title,
-	].filter((value): value is string => Boolean(value));
+	const context = (
+		target.focusType === "task"
+			? [project?.title, idea?.title]
+			: target.focusType === "note"
+				? [project?.title ?? "Unassigned"]
+				: [project?.outcome ?? ""]
+	).filter((value): value is string => Boolean(value));
 	if (context.length > 0) {
 		main.createDiv({ text: context.join(" / "), cls: "skyline-focus-context" });
 	}
-	main.createEl("h1", { text: task.title, cls: "skyline-focus-task-title" });
+	const heading =
+		target.focusType === "task"
+			? task?.task.title ?? ""
+			: target.focusType === "note"
+				? idea?.title ?? ""
+				: project?.title ?? "";
+	main.createEl("h1", { text: heading, cls: "skyline-focus-task-title" });
 
 	const nowMs = Date.now();
 	const timerCard = main.createDiv({ cls: "skyline-focus-timer-card" });
@@ -148,15 +189,17 @@ export function renderFocusSession(params: {
 	const nextStepText = nextStep.createDiv({ cls: "skyline-focus-next-step-text" });
 
 	const primaryActions = main.createDiv({ cls: "skyline-focus-primary-actions" });
-	const completeBtn = primaryActions.createEl("button", {
-		text: "Complete task",
-		cls: "mod-cta skyline-focus-action",
-		attr: { type: "button" },
-	});
-	completeBtn.addEventListener("click", () => {
-		completeBtn.disabled = true;
-		callbacks.onComplete();
-	});
+	if (target.focusType === "task" && task) {
+		const completeBtn = primaryActions.createEl("button", {
+			text: "Complete task",
+			cls: "mod-cta skyline-focus-action",
+			attr: { type: "button" },
+		});
+		completeBtn.addEventListener("click", () => {
+			completeBtn.disabled = true;
+			callbacks.onComplete();
+		});
+	}
 
 	const pauseBtn = primaryActions.createEl("button", {
 		cls: "skyline-btn-subtle skyline-focus-action",
@@ -192,21 +235,86 @@ export function renderFocusSession(params: {
 	}
 
 	const chooseNextBtn = primaryActions.createEl("button", {
-		text: "Choose next task",
+		text: "Choose next",
 		cls: "skyline-btn-ghost skyline-focus-action",
 		attr: { type: "button" },
 	});
 	chooseNextBtn.addEventListener("click", callbacks.onChooseNext);
 
+	const renderRelatedList = (
+		label: string,
+		entries: Array<{ title: string; meta: string }>
+	): void => {
+		if (entries.length === 0) return;
+		const section = main.createDiv({ cls: "skyline-focus-related" });
+		const header = section.createEl("button", {
+			cls: "skyline-focus-related-header",
+			attr: { type: "button", "aria-expanded": "true" },
+		});
+		const chevron = header.createSpan({ cls: "skyline-focus-related-chevron" });
+		setIcon(chevron, "chevron-down");
+		header.createSpan({ text: label, cls: "skyline-focus-related-label" });
+		header.createSpan({
+			text: String(entries.length),
+			cls: "skyline-count-pill",
+		});
+		let collapsed = false;
+		header.addEventListener("click", () => {
+			collapsed = !collapsed;
+			section.toggleClass("is-collapsed", collapsed);
+			header.setAttribute("aria-expanded", String(!collapsed));
+			setIcon(chevron, collapsed ? "chevron-right" : "chevron-down");
+		});
+		const list = section.createDiv({ cls: "skyline-focus-related-list" });
+		for (const entry of entries) {
+			const row = list.createDiv({ cls: "skyline-focus-related-item" });
+			row.createSpan({ text: entry.title, cls: "skyline-focus-related-title" });
+			if (entry.meta) {
+				row.createSpan({ text: entry.meta, cls: "skyline-badge" });
+			}
+		}
+	};
+	if (target.focusType === "note") {
+		renderRelatedList(
+			"Linked tasks",
+			(target.relatedTasks ?? []).map((resolved) => ({
+				title: resolved.task.title,
+				meta: resolved.task.status,
+			}))
+		);
+	} else if (target.focusType === "project") {
+		renderRelatedList(
+			"Project notes",
+			(target.relatedNotes ?? []).map((relatedIdea) => ({
+				title: relatedIdea.title,
+				meta: relatedIdea.status,
+			}))
+		);
+		renderRelatedList(
+			"Project tasks",
+			(target.relatedTasks ?? []).map((resolved) => ({
+				title: resolved.task.title,
+				meta: resolved.task.status,
+			}))
+		);
+	}
+
 	// Embedded working note pane (beside Focus controls on wide screens, below on narrow screens)
-	const workingNotePath = idea?.path ?? (project?.path || task.path);
-	const workingNoteTitle = idea?.title ?? (project?.path ? project.title : task.title);
 	const notePane = layout.createEl("aside", { cls: "skyline-focus-note-pane" });
 	const noteHeader = notePane.createDiv({ cls: "skyline-focus-note-header" });
 	const noteTitleGroup = noteHeader.createDiv({ cls: "skyline-focus-note-title-group" });
 	const noteIcon = noteTitleGroup.createSpan({ cls: "skyline-btn-icon" });
 	setIcon(noteIcon, "file-text");
 	noteTitleGroup.createSpan({ text: workingNoteTitle, cls: "skyline-focus-note-title" });
+
+	const noteBodyEl = notePane.createDiv({ cls: "skyline-focus-note-body" });
+	if (!workingNotePath) {
+		noteBodyEl.createDiv({
+			text: "No project note yet. Open the project to add one.",
+			cls: "skyline-focus-note-empty",
+		});
+		return;
+	}
 
 	const noteActions = noteHeader.createDiv({ cls: "skyline-focus-note-actions" });
 	const editToggleBtn = noteActions.createEl("button", {
@@ -229,8 +337,6 @@ export function renderFocusSession(params: {
 	});
 	setIcon(openExternalBtn, "external-link");
 	openExternalBtn.addEventListener("click", () => callbacks.onOpenNote(workingNotePath));
-
-	const noteBodyEl = notePane.createDiv({ cls: "skyline-focus-note-body" });
 
 	let currentBody = "";
 	let isEditing = false;

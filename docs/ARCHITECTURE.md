@@ -14,7 +14,8 @@ Skyline is built around three engineering principles:
 src/
 ├── id.ts             # Mobile-safe short prefixed ID generator (proj_, idea_, task_, tb_)
 ├── types.ts          # Domain interfaces (Project, Idea, Task, TimeBox), theme & settings schema
-├── colours.ts        # Preset + custom hex colour normalisation, swatch picker, and CustomColourModal
+├── colours.ts        # Preset + custom hex colour normalisation, stable tag colours, and CustomColourModal
+├── tagBadges.ts      # Coloured tag pill renderer shared by note cards and the Play Picker
 ├── themes.ts         # Material 3 theme presets (2 light, 2 dark) and custom theme colour variable resolver
 ├── timezone.ts       # Pure IANA timezone conversion and midnight-splitting utilities (Intl.DateTimeFormat)
 ├── timeboxEngine.ts  # Recurrence expansion, overlap layout, live Project Hours / Idea Focus filter, Play Picker ranking
@@ -22,7 +23,7 @@ src/
 ├── focusRenderer.ts  # Quiet single-action Focus surface and in-place countdown updates
 ├── focusModals.ts    # Distraction capture, Focus task picker, and switch confirmation
 ├── parser.ts         # Path hierarchy resolver and frontmatter parsers for Project, Idea, Task, and TimeBox notes
-├── boardBuilder.ts   # Relational task.idea.project derivation, live time-box filtering, group trees, and view models
+├── boardBuilder.ts   # Relational task.idea.project derivation, tag sorting, live time-box filtering, group trees, and view models
 ├── calendarRanges.ts  # Month/year range construction and clamped calendar navigation
 ├── monthLayout.ts    # Pure month-week continuous multiday span grouping and lane packing
 ├── calendarRenderer.ts # Day/Week hourly grids plus Month/Year schedule overviews
@@ -37,7 +38,7 @@ src/
 ├── vaultService.ts   # MetadataCache snapshot reader + collision-safe file/frontmatter mutations + Direction logging + Undo
 ├── skylineView.ts    # Obsidian ItemView hosting Focus, Priorities, Projects, Calendar, and Direction/Journey
 ├── taskDetailModal.ts # Two-pane task editing view showing editable task details and the attached note
-├── modals.ts         # ProjectModal, QuickAddIdeaModal, QuickAddTaskModal, MoveIdeaModal, BulkMoveNotesModal
+├── modals.ts         # ProjectModal, QuickAddIdeaModal, QuickAddTaskModal, EditTagsModal, MoveIdeaModal, BulkMoveNotesModal
 ├── settingsTab.ts    # Obsidian PluginSettingTab for folders, workflow columns, Projects layout, and Priorities options
 └── main.ts           # Plugin lifecycle, view registration, commands, and persistence
 ```
@@ -63,7 +64,7 @@ Skyline/                          # Configured rootFolder
     Content.md                    # type: project, id: proj_..., outcome: "...", status: active
     YouTube/                      # Group folder
       Shorts/                     # Nested group folder
-        Short idea.md             # type: idea, id: idea_..., status: Organised, project_id: proj_...
+        Short idea.md             # type: idea, id: idea_..., status: Current, project_id: proj_...
     Loose idea.md                 # Ungrouped idea inside Content
   Quick thought.md                # Unassigned idea (project_id omitted/null)
 ```
@@ -107,21 +108,22 @@ buildWorkspaceModel()
         ▼
 SkylineView.render()
         ├── Focus View: single-action task surface with countdown and distraction capture
-        ├── Priorities View: Split Tasks pane (Due Soon, Next, Later, Done buckets) + active Ideas columns (Draft, Organised)
+        ├── Priorities View: Split Tasks pane (Current, Next, Done buckets) + active Ideas rows
         ├── Calendar View: Day/Week/Month/Year time-box grids
         ├── Direction View: Goals & Habits matrix + read-only Journey snapshots
-        └── Projects View: transposed Projects matrix (Projects as columns, stages as rows) + collapsible group trees + Focus view
+        └── Projects View: three project rows (Current, Next, Done) with draggable project cards and standalone notes inside the same boxes
 ```
 
-### Transposed Projects page
+### Projects page lanes
 
-- `IdeasBoardModel`, `BoardRow`, and `BoardCell` stay canonical and row-oriented: each row is a Project (or Unassigned) and each cell is keyed by workflow stage. `SkylineView` presents that model transposed on the Projects page, using pure helpers from `projectColumns.ts`.
-- `selectProjectBoardColumns()` orders Project rows by the persisted `projectColumnOrder`, takes the first `projectsColumnLimit` Projects (default `4`, clamped to `3` to `5`), and appends the Unassigned column without consuming a slot. Projects beyond the limit stay reachable from the Focus project picker, the overflow notice dropdown, and focusing on the Projects page.
-- `buildProjectColumnOrder()` merges saved folder names with currently visible Projects, keeping unavailable saved names at the end so their order returns if they reappear. `reorderProjectColumnOrder()`, `pinProjectColumnFirst()`, and `addProjectColumnFirst()` persist drag reorders, overflow selections, context-menu moves, and newly created Projects. New Projects open as the first column. Renaming a Project updates `projectColumnOrder`; deleting one removes its entry.
-- `getProjectsStageColumns()` builds the stage rows: globally hidden columns are excluded, the complete stage returned by `getCompleteWorkflowColumn()` (`Archive` by default) is omitted unless `projectsShowCompleteStage` is true, and `Needs attention` is appended when present. Stage row collapse state uses `projectsStageRowKey(stage)` (`stage:<column>`) in `collapsedRows`.
-- Each stage row header hosts the existing per-stage filter, sort, and content-preview controls using `columnSearchQueries`, `columnSortBy`, and `columnShowContent`. Project column headers provide drag handles, insertion indicators, colour styling, Focus actions, project actions, context-menu ordering actions, and counts across visible stages with hidden-stage counts in the tooltip.
-- The hidden complete stage is explained by a notice with a **Show Archive** button in the full matrix, desktop Focus view, and mobile project list. Mobile project cards list all Projects in saved order with visible-stage breakdowns. Focused desktop view uses one Project column plus stage rows; mobile Focus retains its single-project stage grid. Neither shows the complete stage unless `projectsShowCompleteStage` is enabled.
-- **Settings -> Skyline -> Projects page layout** edits `projectsColumnLimit` and `projectsShowCompleteStage`, and offers a Reset order action for `projectColumnOrder`. These are plugin settings only; vault Markdown and frontmatter are unchanged.
+- The Projects page renders stacked `Current`, `Next`, and `Done` project rows and places each visible Project card in the row from its Project note `lane` field (`current`, `next`, or `done`; default `current`). Notes are rendered inside their Project card, sorted and grouped with `buildCellGroupTree()`.
+- Standalone notes (`idea.projectId === null`) render directly inside the existing `Current`, `Next`, and `Done` project boxes alongside project cards. Their note status maps to the matching box (`Current` to Current, `Next` to Next, and the complete note stage `Archive` to Done), and unknown statuses fall back to Done. Old archived notes therefore exist in the Done box as standalone notes without belonging to a project. Dropping a project note on a box moves it outside projects into that box's note status; each box has its own **Add note** trigger creating an unassigned note in that status.
+- Old note `Archive` values are preserved as `Archive` (and `Done` from the interim stage name is migrated to `Archive`). Older `Inbox`, `Draft`, and `Organised` values map to `Next` and `Current` and stay visible as coloured tags on the note.
+- Project cards are draggable by their header on desktop; dropping a card on another row calls `VaultService.setProjectLane()`, which writes the project note's `lane` frontmatter and creates a project note for implicit folders when needed.
+- Project cards show up to `maxNotesPerCell` notes (default 5) via `limitCellForDisplay()`; a **Show more** button expands the card to all notes and **Show less** collapses it again.
+- Each project row header is sticky while scrolling so its controls follow the user: it shows explicit project and note counts, with a **Sort** button beside the counts that opens the global `NOTE_SORT_OPTIONS` menu and updates `settings.noteSortBy`; the right side keeps row navigation buttons calling `scrollIntoView({ behavior: "smooth", block: "start" })` to scroll to the target row: Current goes to Next, Next goes to Current or Done, and Done goes back to Next. Mobile also uses the project menu's **Move to Current / Next / Done** actions. Note cards can still be dragged across project cards or into group branches.
+- The old Project column limit, column ordering, and complete-stage row controls are no longer shown on the Projects page. `selectProjectBoardColumns()` and related helpers remain pure for row ordering and project visibility; `projectColumnOrder` still orders projects inside rows.
+- **Settings -> Skyline -> Projects page layout** describes the stacked project rows and their drag and slide behaviour.
 
 ### Single-action Focus and work-in-progress guidance
 
@@ -130,7 +132,7 @@ SkylineView.render()
 - Synthetic `path:` Task IDs are upgraded to stable `task_...` frontmatter IDs before persisting a Focus session or TimeBox relationship. The existing `task.idea.project` invariant remains unchanged.
 - Focus runtime state in `data.json` contains only the selected Task, optional occurrence identity, and timer state. Vault Markdown remains authoritative for Tasks, Notes, relationships, and statuses. Extending a session changes its runtime timer only, never the scheduled calendar block.
 - `focusRenderer.ts` loads the working note body on demand and displays only its first unchecked checklist item, falling back to the Task note. The one-second countdown changes its text in place instead of rebuilding the view. Opening a note does not clear the session; `Skyline: Return to current Focus session` restores it.
-- Distraction capture creates either an Unassigned note in its first allowed column or a standalone Later Task, then restores the previous workspace leaf. The Next task limit is advisory and defaults to three; zero disables its reminder.
+- Distraction capture creates either an Unassigned note in its first allowed work-order row or a standalone Next Task, then restores the previous workspace leaf. The Next task limit is advisory and defaults to three; zero disables its reminder.
 
 ### Direction and Journey
 
@@ -154,7 +156,7 @@ Obsidian parses YAML frontmatter and Markdown task list items (`cache.listItems`
 3. **Project derivation**: Each other non-hidden top-level folder beneath `rootFolder` represents a Project. Folders without an explicit `type: project` note are surfaced as implicit active projects and upgraded with a project note when edited or linked.
 4. **Regular Markdown file compatibility**: Any plain Markdown note created outside Skyline under `rootFolder` works automatically without requiring frontmatter:
    - Regular notes inside `tasksFolder` (without a conflicting `type`) are parsed as Tasks with a default status of `todo`.
-   - Regular notes in a project folder, group folder, or directly in `rootFolder` (excluding `type: project`, `type: task`, `type: timebox`, `type: direction`, `type: direction-log`, and `archived: true`) are parsed as Ideas defaulting to the first configured workflow column (`settings.columns[0]`).
+   - Regular notes in a project folder, group folder, or directly in `rootFolder` (excluding `type: project`, `type: task`, `type: timebox`, `type: direction`, `type: direction-log`, and `archived: true`) are parsed as Ideas defaulting to the first configured note order stage (`settings.columns[0]`, normally `Current`). Legacy `Inbox`, `Draft`, and `Organised` statuses map into Next/Current, while `Archive` stays in Archive; all are preserved as visible coloured note tags. Standalone notes outside projects render directly inside the Current, Next, and Done boxes alongside project cards (`Current` notes in Current, `Next` notes in Next, complete `Archive` notes in Done).
    - Synthetic `path:` IDs are upgraded lazily to stable `idea_...` or `task_...` frontmatter IDs when relationships require them. Task IDs are also upgraded before starting Focus or linking a task-specific TimeBox.
 5. **Group derivation**: All folder segments between `<Project>` and `<Idea>.md` form `groupPath` (for example, `YouTube/Shorts`). Notes directly inside `<Project>` have `groupPath = ""` (ungrouped).
 6. **Cell tree visibility**:
@@ -163,7 +165,7 @@ Obsidian parses YAML frontmatter and Markdown task list items (`cache.listItems`
    - Parent container folders remain visible when only deeper child folders hold cards in that status.
    - Sibling groups sort alphabetically; ungrouped items in a mixed cell render last.
    - Collapse state is persisted per cell (`rowKey::column::groupPath`).
-7. **Per-project workflow subsets**: `settings.projectColumnOverrides` maps exact Project folder names to non-empty allowed-column arrays. Missing, invalid, empty, or all-column overrides resolve to the global workflow. Each `BoardRow` exposes its resolved `columns` and only builds cells for those columns. Disallowed global statuses are treated like unknown statuses for that row and collected under Needs attention on the Projects matrix. `settings.unassignedColumns` stores an optional separate subset for Ideas directly under the root; missing, invalid, empty, or all-column values resolve to the global workflow. Unassigned add, move, and default-status behaviour uses that subset.
+7. **Per-project order subsets**: `settings.projectColumnOverrides` maps exact Project folder names to non-empty allowed-column arrays. Missing, invalid, empty, or all-column overrides resolve to the global work order. Each `BoardRow` exposes its resolved `columns` and only builds cells for those columns. Disallowed global statuses are treated like unknown statuses for that row and collected under Needs attention on the Projects matrix. `settings.unassignedColumns` stores an optional separate subset for Ideas directly under the root; missing, invalid, empty, or all-column values resolve to the global work order. Unassigned add, move, and default-status behaviour uses that subset.
 8. **Visibility filtering**: `settings.hiddenColumns` filters Ideas with those statuses from both views without disabling capture or moves, while `settings.hiddenProjects` filters exact Project folder names and Tasks whose derived Project is hidden. Standalone Tasks and Tasks linked to unassigned Ideas remain visible. Visibility filtering happens before board construction and does not mark intentionally hidden Ideas as Needs attention. Settings retain every column and Project so eye buttons can restore them. Stage-row and Project-column header context menus call the same persisted settings updates for immediate hiding; the temporary Needs attention row is excluded. Projects page layout settings (`projectsColumnLimit`, `projectColumnOrder`, and `projectsShowCompleteStage`) change only the Projects page presentation; their notes remain in the workspace model, search, Priorities, and Calendar.
 
 ---
@@ -174,11 +176,13 @@ All mutations flow through `VaultService`:
 
 | User Action | File Move (`fileManager.renameFile`) | Frontmatter (`fileManager.processFrontMatter`) |
 |---|---|---|
-| Create project | Creates `<root>/<Title>/<Title>.md` | Writes `type: project`, `id`, `outcome`, `status`; plugin settings add the folder first in `projectColumnOrder` |
+| Create project | Creates `<root>/<Title>/<Title>.md` | Writes `type: project`, `id`, `outcome`, `status`, `lane: current`; plugin settings add the folder first in `projectColumnOrder` |
+| Drag project between lanes | None | Updates `lane` (`current`, `next`, or `done`) on the Project note |
 | Drag/move idea between columns (same project) | None (preserves current `groupPath`) | Updates `status` (+ sets/clears `completed`) |
 | Drag/move idea onto a group branch | Moves file to `<root>/<Project>/<groupPath>/<file>.md` | Updates `status` and `project_id` |
 | Drag/move idea across projects | Moves file to target project (preserving `groupPath` if that subfolder exists there) | Updates `project_id` (or removes if Unassigned) and `status` |
 | Create / update task | Stored in `<root>/<tasksFolder>/<Title>.md` | Writes `type: task`, `id`, `status`, `idea_id`, `priority`, `due`, `completed` (never `project_id`) |
+| Edit note tags | None | Writes or clears `tags` (removes `tag` alias); Notes do not store or display `priority` |
 | Toggle task status circle | None | Toggles `status` (`done` / `todo`) and stamps/clears `completed` |
 | Toggle an Idea card checklist box | None | Atomically replaces only that checklist item's `[ ]` or `[x]` marker through `vault.process()` |
 | Edit Direction items | None | Rewrites the four canonical sections in `<root>/Direction/Direction.md` (`type: direction`) |

@@ -177,9 +177,8 @@ export class TaskDetailModal extends Modal {
 		this.updateProjectHint();
 
 		new Setting(container).setName("Bucket").addDropdown((dropdown) => {
-			dropdown.addOption("due-soon", "Due Soon");
+			dropdown.addOption("current", "Current");
 			dropdown.addOption("next", "Next");
-			dropdown.addOption("later", "Later");
 			dropdown.setValue(this.selectedBucket);
 			dropdown.onChange((val) => {
 				this.selectedBucket = val as TaskBucket;
@@ -234,7 +233,6 @@ export class TaskDetailModal extends Modal {
 		title: string;
 		path: string;
 		status: string;
-		priority: Priority;
 		project: SkylineProject | null;
 		isProject: boolean;
 	} | null {
@@ -246,7 +244,6 @@ export class TaskDetailModal extends Modal {
 				title: idea.title,
 				path: idea.path,
 				status: idea.status,
-				priority: idea.priority,
 				project: this.getDerivedProject(idea),
 				isProject: false,
 			};
@@ -258,7 +255,6 @@ export class TaskDetailModal extends Modal {
 				title: project.title,
 				path: project.path,
 				status: "Project",
-				priority: "",
 				project,
 				isProject: true,
 			};
@@ -527,7 +523,7 @@ export class TaskDetailModal extends Modal {
 	}
 
 	private async promoteAttachedChecklistItem(
-		noteTarget: { path: string; id: string; priority: Priority },
+		noteTarget: { path: string; id: string },
 		button: HTMLButtonElement
 	): Promise<void> {
 		if (this.linkedNoteDirty) {

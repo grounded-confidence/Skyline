@@ -5,12 +5,9 @@ import type SkylinePlugin from "./main";
 import { DeleteProjectModal } from "./modals";
 import { normalizeFolderPath } from "./parser";
 import {
-	getCompleteWorkflowColumn,
 	getProjectWorkflowColumns,
 	getVisibleWorkflowColumns,
-	normaliseProjectColumnOrder,
 	normaliseProjectColumnOverrides,
-	normaliseProjectsColumnLimit,
 } from "./projectColumns";
 import {
 	applyActiveSkylineTheme,
@@ -24,8 +21,6 @@ import {
 	NEEDS_ATTENTION_COLUMN,
 	NoteSortBy,
 	Priority,
-	PROJECTS_COLUMN_LIMIT_MAX,
-	PROJECTS_COLUMN_LIMIT_MIN,
 	SkylineCustomThemeColours,
 	SkylineThemePreset,
 } from "./types";
@@ -219,7 +214,8 @@ export class SkylineSettingTab extends PluginSettingTab {
 			});
 
 		new Setting(card)
-			.setName("Default priority")
+			.setName("Default task priority")
+			.setDesc("Assigned when creating new tasks. Notes use tags instead.")
 			.addDropdown((dropdown) =>
 				dropdown
 					.addOption("", "None")
@@ -250,8 +246,8 @@ export class SkylineSettingTab extends PluginSettingTab {
 			});
 
 		new Setting(card)
-			.setName("Max notes per project column")
-			.setDesc("Maximum number of notes shown in each project column. Use 0 to show all.")
+			.setName("Max notes per project card")
+			.setDesc("Maximum number of notes shown in each project card. Use 0 to show all.")
 			.addText((text) => {
 				text.inputEl.type = "number";
 				text.inputEl.min = "0";
@@ -358,8 +354,8 @@ export class SkylineSettingTab extends PluginSettingTab {
 	private renderWorkflowSection(parent: HTMLElement): void {
 		const card = parent.createDiv({ cls: "skyline-settings-card" });
 		new Setting(card)
-			.setName("Workflow stages")
-			.setDesc("Global stages for Notes. Use the eye to hide or show a stage.")
+			.setName("Note order stages")
+			.setDesc("Rows for Notes (Current, Next, and Done by default). Use the eye to hide or show a stage.")
 			.setHeading();
 
 		const columns = this.plugin.settings.columns;
@@ -564,59 +560,10 @@ export class SkylineSettingTab extends PluginSettingTab {
 		const card = parent.createDiv({ cls: "skyline-settings-card" });
 		new Setting(card)
 			.setName("Projects page layout")
-			.setDesc("Control the Project columns and stage rows shown on the Projects page.")
+			.setDesc(
+				"Projects are grouped into stacked Current, Next, and Done rows. Drag a project card header into another row to move it. Sticky row headers show project and note counts with clearly styled Sort and Preview buttons beside them, plus navigation buttons that scroll to other rows (Current to Next, Next to Current or Done, Done back to Next). Each project card contains that project's notes."
+			)
 			.setHeading();
-
-		new Setting(card)
-			.setName("Project columns")
-			.setDesc(
-				"Show the top 3 to 5 Projects as columns. Drag column headers on the board to reorder them; Projects beyond this limit remain available from the Focus project picker."
-			)
-			.addDropdown((dropdown) => {
-				for (
-					let count = PROJECTS_COLUMN_LIMIT_MIN;
-					count <= PROJECTS_COLUMN_LIMIT_MAX;
-					count++
-				) {
-					dropdown.addOption(String(count), `${count} projects`);
-				}
-				dropdown
-					.setValue(String(normaliseProjectsColumnLimit(this.plugin.settings.projectsColumnLimit)))
-					.onChange(async (value) => {
-						this.plugin.settings.projectsColumnLimit = normaliseProjectsColumnLimit(
-							Number(value)
-						);
-						await this.plugin.saveSettings();
-					});
-			});
-
-		const completeStage = getCompleteWorkflowColumn(this.plugin.settings);
-		new Setting(card)
-			.setName(`Show ${completeStage} on Projects page`)
-			.setDesc(
-				`${completeStage} is hidden as a stage row by default on the Projects page. Notes keep their status and still move to ${completeStage} when completed.`
-			)
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.projectsShowCompleteStage)
-					.onChange(async (value) => {
-						this.plugin.settings.projectsShowCompleteStage = value;
-						await this.plugin.saveSettings();
-					})
-			);
-
-		if (normaliseProjectColumnOrder(this.plugin.settings.projectColumnOrder).length > 0) {
-			new Setting(card)
-				.setName("Project column order")
-				.setDesc("Saved automatically when you drag or move Project columns on the Projects page.")
-				.addButton((button) =>
-					button.setButtonText("Reset order").onClick(async () => {
-						this.plugin.settings.projectColumnOrder = [];
-						await this.plugin.saveSettings();
-						this.redisplayPreservingScroll();
-					})
-				);
-		}
 	}
 
 	private renderProjectsSection(parent: HTMLElement): void {
@@ -747,6 +694,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 									path: "",
 									outcome: "",
 									status: "active",
+									lane: "current",
 									colour: "",
 									isImplicit: true,
 								},
@@ -759,6 +707,7 @@ export class SkylineSettingTab extends PluginSettingTab {
 										path: "",
 										outcome: "",
 										status: "active",
+										lane: "current",
 										colour: "",
 										isImplicit: true,
 									});

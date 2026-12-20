@@ -38,21 +38,21 @@ describe("Per-project workflow columns", () => {
 		const columns = DEFAULT_SETTINGS.columns;
 		const overrides = normaliseProjectColumnOverrides(
 			{
-				Journal: ["Organised", "Removed stage"],
+				Journal: ["Archive", "Removed stage"],
 				Everything: columns,
 				Empty: [],
-				Invalid: "Draft",
-				"": ["Draft"],
+				Invalid: "Next",
+				"": ["Next"],
 			},
 			columns
 		);
-		expect(overrides).toEqual({ Journal: ["Organised"] });
+		expect(overrides).toEqual({ Journal: ["Archive"] });
 
 		const settings: SkylineSettings = {
 			...DEFAULT_SETTINGS,
 			projectColumnOverrides: overrides,
 		};
-		expect(getProjectWorkflowColumns(settings, "Journal")).toEqual(["Organised"]);
+		expect(getProjectWorkflowColumns(settings, "Journal")).toEqual(["Archive"]);
 		expect(getProjectWorkflowColumns(settings, "Missing")).toEqual(columns);
 		expect(getProjectWorkflowColumns(settings, null)).toEqual(columns);
 	});
@@ -61,9 +61,9 @@ describe("Per-project workflow columns", () => {
 		const settings: SkylineSettings = {
 			...DEFAULT_SETTINGS,
 			projectColumnOverrides: {
-				Journal: ["Organised"],
+				Journal: ["Next"],
 				Archive: ["Archive"],
-				Writing: ["Draft", "Organised"],
+				Writing: ["Current", "Next"],
 			},
 		};
 		const folders: FolderSnapshot = {
@@ -77,10 +77,10 @@ describe("Per-project workflow columns", () => {
 		};
 		const entries: RawNoteEntry[] = [
 			idea("Skyline/Journal/Today.md"),
-			idea("Skyline/Journal/Old draft.md", "Draft"),
+			idea("Skyline/Journal/Old draft.md", "Current"),
 			idea("Skyline/Archive/Finished.md", "Archive"),
-			idea("Skyline/Writing/Current draft.md", "Draft"),
-			idea("Skyline/Writing/Inbox note.md", "Inbox"),
+			idea("Skyline/Writing/Current draft.md", "Current"),
+			idea("Skyline/Writing/Finished note.md", "Archive"),
 			idea("Skyline/Loose thought.md"),
 		];
 
@@ -90,10 +90,10 @@ describe("Per-project workflow columns", () => {
 		const writing = workspace.ideasBoard.rows.find((row) => row.name === "Writing")!;
 		const unassigned = workspace.ideasBoard.rows.find((row) => row.isUnassigned)!;
 
-		expect(journal.columns).toEqual(["Organised", NEEDS_ATTENTION_COLUMN]);
-		expect(journal.cells.get("Inbox")).toBeUndefined();
-		expect(journal.cells.get("Draft")).toBeUndefined();
-		expect(journal.cells.get("Organised")?.ungroupedItems.map((item) => item.title)).toEqual([
+		expect(journal.columns).toEqual(["Next", NEEDS_ATTENTION_COLUMN]);
+		expect(journal.cells.get("Current")).toBeUndefined();
+		expect(journal.cells.get("Archive")).toBeUndefined();
+		expect(journal.cells.get("Next")?.ungroupedItems.map((item) => item.title)).toEqual([
 			"Today",
 		]);
 		expect(
@@ -102,17 +102,20 @@ describe("Per-project workflow columns", () => {
 
 		expect(archive.columns).toEqual(["Archive"]);
 		expect(archive.cells.get("Archive")?.totalCount).toBe(1);
-		expect(writing.columns).toEqual(["Draft", "Organised", NEEDS_ATTENTION_COLUMN]);
+		expect(writing.columns).toEqual(["Current", "Next", NEEDS_ATTENTION_COLUMN]);
 		expect(
 			writing.cells.get(NEEDS_ATTENTION_COLUMN)?.ungroupedItems.map((item) => item.title)
-		).toEqual(["Inbox note"]);
+		).toEqual(["Finished note"]);
+		expect(writing.cells.get("Current")?.ungroupedItems.map((item) => item.title)).toEqual([
+			"Current draft",
+		]);
 		expect(unassigned.columns).toEqual(DEFAULT_SETTINGS.columns);
 	});
 
 	it("supports a separate workflow subset for unassigned files", () => {
 		const settings: SkylineSettings = {
 			...DEFAULT_SETTINGS,
-			unassignedColumns: ["Inbox", "Draft"],
+			unassignedColumns: ["Current", "Next"],
 		};
 		const folders: FolderSnapshot = {
 			rootExists: true,
@@ -120,55 +123,60 @@ describe("Per-project workflow columns", () => {
 			projectGroups: new Map(),
 		};
 		const entries: RawNoteEntry[] = [
-			idea("Skyline/Plain inbox.md"),
-			idea("Skyline/Current draft.md", "Draft"),
-			idea("Skyline/Existing organised.md", "Organised"),
+			idea("Skyline/Plain current.md"),
+			idea("Skyline/Existing next.md", "Next"),
+			idea("Skyline/Existing archived.md", "Archive"),
 		];
 
 		const workspace = buildWorkspaceModel(entries, folders, settings, { todayIso: TODAY });
 		const unassigned = workspace.ideasBoard.rows.find((row) => row.isUnassigned)!;
-		expect(unassigned.columns).toEqual(["Inbox", "Draft", NEEDS_ATTENTION_COLUMN]);
-		expect(unassigned.cells.get("Organised")).toBeUndefined();
+		expect(unassigned.columns).toEqual(["Current", "Next", NEEDS_ATTENTION_COLUMN]);
 		expect(unassigned.cells.get("Archive")).toBeUndefined();
-		expect(unassigned.cells.get("Inbox")?.ungroupedItems.map((item) => item.title)).toEqual([
-			"Plain inbox",
+		expect(unassigned.cells.get("Current")?.ungroupedItems.map((item) => item.title)).toEqual([
+			"Plain current",
 		]);
-		expect(unassigned.cells.get("Draft")?.ungroupedItems.map((item) => item.title)).toEqual([
-			"Current draft",
+		expect(unassigned.cells.get("Next")?.ungroupedItems.map((item) => item.title)).toEqual([
+			"Existing next",
 		]);
 		expect(
 			unassigned.cells.get(NEEDS_ATTENTION_COLUMN)?.ungroupedItems.map((item) => item.title)
-		).toEqual(["Existing organised"]);
+		).toEqual(["Existing archived"]);
 	});
 });
 
 describe("Transposed Projects page settings helpers", () => {
-	it("hides the complete workflow stage by default and respects global stage visibility", () => {
+	it("includes the complete workflow stage by default and respects global stage visibility", () => {
 		expect(getCompleteWorkflowColumn(DEFAULT_SETTINGS)).toBe("Archive");
 		expect(getCompleteWorkflowColumn({ completeColumn: "  " })).toBe("Archive");
 		expect(getProjectsStageColumns(DEFAULT_SETTINGS, false)).toEqual([
-			"Inbox",
-			"Draft",
-			"Organised",
+			"Current",
+			"Next",
+			"Archive",
 		]);
-		expect(getProjectsStageColumns(DEFAULT_SETTINGS, true)).toEqual([
-			"Inbox",
-			"Draft",
-			"Organised",
-			NEEDS_ATTENTION_COLUMN,
-		]);
+		expect(
+			getProjectsStageColumns(
+				{ ...DEFAULT_SETTINGS, projectsShowCompleteStage: false },
+				false
+			)
+		).toEqual(["Current", "Next"]);
+		expect(
+			getProjectsStageColumns(
+				{ ...DEFAULT_SETTINGS, projectsShowCompleteStage: false },
+				true
+			)
+		).toEqual(["Current", "Next", NEEDS_ATTENTION_COLUMN]);
 
 		const customSettings: SkylineSettings = {
 			...DEFAULT_SETTINGS,
-			columns: ["Inbox", "Draft", "Done"],
-			completeColumn: "Done",
-			hiddenColumns: ["Draft"],
+			columns: ["Current", "Next", "Archive"],
+			completeColumn: "Archive",
+			hiddenColumns: ["Next"],
 			projectsShowCompleteStage: false,
 		};
-		expect(getProjectsStageColumns(customSettings, false)).toEqual(["Inbox"]);
+		expect(getProjectsStageColumns(customSettings, false)).toEqual(["Current"]);
 		expect(
 			getProjectsStageColumns({ ...customSettings, projectsShowCompleteStage: true }, false)
-		).toEqual(["Inbox", "Done"]);
+		).toEqual(["Current", "Archive"]);
 	});
 
 	it("normalises the project column limit and persisted order", () => {
@@ -289,7 +297,7 @@ describe("Transposed Projects page settings helpers", () => {
 			"Alpha",
 		]);
 		expect(addProjectColumnFirst(["Beta"], "   ")).toEqual(["Beta"]);
-		expect(projectsStageRowKey("Inbox")).toBe("stage:Inbox");
+		expect(projectsStageRowKey("Current")).toBe("stage:Current");
 	});
 
 	it("builds workspace rows that can be presented as ordered project columns", () => {

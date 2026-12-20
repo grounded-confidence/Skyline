@@ -1,10 +1,6 @@
 import { shiftIsoMonth } from "./calendarRanges";
 import { parseIdeaNote, parseProjectNote, parseTaskNote, parseTimeboxNote } from "./parser";
 import { getProjectWorkflowColumns, getVisibleWorkflowColumns } from "./projectColumns";
-import {
-	evaluateProjectPriorityVisibility,
-	projectScheduleKey,
-} from "./projectSchedule";
 import { evaluateActiveTimeboxState, isProjectKeyAllowedByFilter } from "./timeboxEngine";
 import {
 	BoardCell,
@@ -51,7 +47,7 @@ function compareDueAscending(a: string | null, b: string | null): number {
 }
 
 export const NOTE_SORT_OPTIONS: ReadonlyArray<{ value: NoteSortBy; label: string }> = [
-	{ value: "priority", label: "Priority" },
+	{ value: "tags", label: "Tags" },
 	{ value: "date-added-desc", label: "Date added (newest)" },
 	{ value: "date-added-asc", label: "Date added (oldest)" },
 	{ value: "date-modified-desc", label: "Recently updated" },
@@ -60,11 +56,21 @@ export const NOTE_SORT_OPTIONS: ReadonlyArray<{ value: NoteSortBy; label: string
 	{ value: "name-desc", label: "Name (Z to A)" },
 ];
 
+/** Compares tag lists alphabetically, with tagged notes before untagged ones. */
+function compareTagsAscending(a: string[], b: string[]): number {
+	const aKey = a.map((tag) => tag.toLowerCase()).sort().join(" ");
+	const bKey = b.map((tag) => tag.toLowerCase()).sort().join(" ");
+	if (aKey && bKey) return COLLATOR.compare(aKey, bKey);
+	if (aKey && !bKey) return -1;
+	if (!aKey && bKey) return 1;
+	return 0;
+}
+
 /** Compares two notes according to the chosen sort order. */
 export function compareIdeas(
 	a: SkylineIdea,
 	b: SkylineIdea,
-	sortBy: NoteSortBy = "priority"
+	sortBy: NoteSortBy = "tags"
 ): number {
 	switch (sortBy) {
 		case "date-added-desc": {
@@ -85,18 +91,18 @@ export function compareIdeas(
 		case "due-asc": {
 			const dueDiff = compareDueAscending(a.due, b.due);
 			if (dueDiff !== 0) return dueDiff;
-			const prioDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
-			if (prioDiff !== 0) return prioDiff;
+			const tagDiff = compareTagsAscending(a.tags, b.tags);
+			if (tagDiff !== 0) return tagDiff;
 			return COLLATOR.compare(a.title, b.title);
 		}
 		case "name-asc":
 			return COLLATOR.compare(a.title, b.title);
 		case "name-desc":
 			return COLLATOR.compare(b.title, a.title);
-		case "priority":
+		case "tags":
 		default: {
-			const prioDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
-			if (prioDiff !== 0) return prioDiff;
+			const tagDiff = compareTagsAscending(a.tags, b.tags);
+			if (tagDiff !== 0) return tagDiff;
 			const dueDiff = compareDueAscending(a.due, b.due);
 			if (dueDiff !== 0) return dueDiff;
 			return COLLATOR.compare(a.title, b.title);
@@ -167,14 +173,12 @@ export function getPrioritiesTimeframeDates(
 }
 
 /**
- * Returns the Priorities bucket for an active task (`due-soon`, `next`, or `later`),
+ * Returns the Priorities bucket for an active task (`current` or `next`),
  * or `null` for completed tasks (which belong in `doneTasks`).
  *
  * When `todayIso` is provided, the active Day / Week / Month `timeframe` dynamically updates:
- * - Tasks with `due <= horizonEnd` -> `"due-soon"`
- * - Tasks with `start > horizonEnd` -> `"later"`
- * - Tasks with `todayIso < start <= horizonEnd` -> `"next"`
- * - Tasks with `start <= todayIso` -> `"due-soon"` when stored in `"later"`, otherwise `task.bucket`
+ * - Tasks due within the horizon, or started on or before today, are `"current"`
+ * - Remaining active tasks, including future starts, are `"next"`
  */
 export function classifyTaskBucket(
 	task: SkylineTask,
@@ -186,13 +190,11 @@ export function classifyTaskBucket(
 		const horizonEnd = getPrioritiesHorizonEndIso(todayIso, timeframe);
 		const due = task.due?.trim() ?? "";
 		if (due && ISO_DATE_PATTERN.test(due) && due <= horizonEnd) {
-			return "due-soon";
+			return "current";
 		}
 		const start = task.start?.trim() ?? "";
-		if (start && ISO_DATE_PATTERN.test(start)) {
-			if (start > horizonEnd) return "later";
-			if (start > todayIso) return "next";
-			return task.bucket === "later" ? "due-soon" : task.bucket;
+		if (start && ISO_DATE_PATTERN.test(start) && start <= todayIso) {
+			return "current";
 		}
 	}
 	return task.bucket;
@@ -251,7 +253,7 @@ export function buildCellGroupTree(
 	column: string,
 	isNeedsAttentionColumn: boolean,
 	items: SkylineIdea[],
-	sortBy: NoteSortBy = "priority"
+	sortBy: NoteSortBy = "tags"
 ): BoardCell {
 	const rootMap = new Map<string, MutableGroupNode>();
 	const ungrouped: SkylineIdea[] = [];
@@ -319,7 +321,7 @@ function collectGroupIdeas(nodes: GroupTreeNode[], out: SkylineIdea[]): void {
 export function limitCellForDisplay(
 	cell: BoardCell,
 	maxNotes: number,
-	sortBy: NoteSortBy = "priority"
+	sortBy: NoteSortBy = "tags"
 ): { visibleCell: BoardCell; hiddenCount: number } {
 	if (maxNotes <= 0 || cell.totalCount <= maxNotes) {
 		return { visibleCell: cell, hiddenCount: 0 };
@@ -501,6 +503,7 @@ export function buildWorkspaceModel(
 			path: "",
 			outcome: "",
 			status: "active",
+			lane: "current",
 			colour: "",
 			isImplicit: true,
 		});
@@ -632,10 +635,8 @@ export function buildWorkspaceModel(
 	const priorities = buildPriorities(
 		visibleIdeas,
 		visibleTasks,
-		projects,
 		settings,
 		options.todayIso,
-		nowUtcMs,
 		isIdeaFocusActive ? activeFocusedIdeaIds : null
 	);
 
@@ -722,35 +723,27 @@ function buildIdeasBoard(
 function buildPriorities(
 	ideas: SkylineIdea[],
 	tasks: ResolvedTask[],
-	projects: SkylineProject[],
 	settings: SkylineSettings,
 	todayIso: string,
-	nowUtcMs: number,
 	focusedIdeaIds: Set<string> | null = null
 ): PrioritiesModel {
-	const projectById = new Map(projects.map((p) => [p.id, p]));
-	const priorityIdeas = (
-		focusedIdeaIds
-			? ideas.filter((idea) => focusedIdeaIds.has(idea.id))
-			: ideas.filter((idea) => {
-					if (!idea.inPriorities) return false;
-					const folderName = idea.projectId
-						? projectById.get(idea.projectId)?.folderName ?? idea.folderProjectName
-						: null;
-					return evaluateProjectPriorityVisibility(
-						projectScheduleKey(folderName),
-						settings,
-						nowUtcMs
-					).visible;
-				})
-	).sort((a, b) => compareIdeas(a, b, settings.noteSortBy));
+	const statusRank = new Map(settings.columns.map((column, index) => [column, index]));
+	const priorityIdeas = ideas
+		.filter((idea) =>
+			focusedIdeaIds ? focusedIdeaIds.has(idea.id) : idea.inPriorities
+		)
+		.sort((a, b) => {
+			const aRank = statusRank.get(a.status) ?? settings.columns.length;
+			const bRank = statusRank.get(b.status) ?? settings.columns.length;
+			if (aRank !== bRank) return aRank - bRank;
+			return compareIdeas(a, b, settings.noteSortBy);
+		});
 
 	const byTask = (a: ResolvedTask, b: ResolvedTask): number =>
 		comparePriorityTasks(a.task, b.task);
 
-	const dueSoonTasks: ResolvedTask[] = [];
+	const currentTasks: ResolvedTask[] = [];
 	const nextTasks: ResolvedTask[] = [];
-	const laterTasks: ResolvedTask[] = [];
 	const doneTasks: ResolvedTask[] = [];
 
 	for (const resolved of tasks) {
@@ -759,26 +752,23 @@ function buildPriorities(
 			todayIso,
 			settings.prioritiesTimeframe
 		);
-		if (bucket === "due-soon") dueSoonTasks.push(resolved);
+		if (bucket === "current") currentTasks.push(resolved);
 		else if (bucket === "next") nextTasks.push(resolved);
-		else if (bucket === "later") laterTasks.push(resolved);
 		else doneTasks.push(resolved);
 	}
 
-	dueSoonTasks.sort(byTask);
+	currentTasks.sort(byTask);
 	nextTasks.sort(byTask);
-	laterTasks.sort(byTask);
 	doneTasks.sort(byTask);
 
 	return {
 		ideas: priorityIdeas,
-		dueSoonTasks,
+		currentTasks,
 		nextTasks,
-		laterTasks,
 		doneTasks,
 		doneTodayCount: doneTasks.filter((t) => t.task.completed === todayIso).length,
 		totalDoneCount: doneTasks.length,
-		totalActiveTasks: dueSoonTasks.length + nextTasks.length + laterTasks.length,
+		totalActiveTasks: currentTasks.length + nextTasks.length,
 	};
 }
 
@@ -797,7 +787,6 @@ function matchesIdeaSearch(
 		includesQuery(project?.title, query) ||
 		includesQuery(project?.outcome, query) ||
 		includesQuery(idea.groupPath, query) ||
-		includesQuery(idea.priority, query) ||
 		includesQuery(idea.due, query) ||
 		includesQuery(idea.start, query) ||
 		includesQuery(idea.estimate, query) ||

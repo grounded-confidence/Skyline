@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normaliseSkylineColour, skylineColourClass } from "../src/colours";
+import { normaliseSkylineColour, skylineColourClass, tagColour } from "../src/colours";
 import { parseIdeaNote, parseProjectNote, parseTaskNote, parseTimeboxNote } from "../src/parser";
 import { DEFAULT_SETTINGS, RawNoteEntry } from "../src/types";
 
@@ -48,6 +48,14 @@ describe("Skyline colour coding", () => {
 		expect(task?.colour).toBe("red");
 		expect(timebox?.mode).toBe("event");
 		expect(timebox?.colour).toBe("green");
+	});
+
+	it("assigns tags stable palette colours", () => {
+		expect(tagColour("writing")).toBe(tagColour("#Writing"));
+		expect(["red", "orange", "yellow", "green", "blue", "purple"]).toContain(
+			tagColour("writing")
+		);
+		expect(tagColour("writing")).not.toBe(tagColour("video"));
 	});
 
 	it("defaults existing notes to no colour", () => {

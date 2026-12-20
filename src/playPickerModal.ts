@@ -1,4 +1,5 @@
 import { App, Modal, Notice, setIcon } from "obsidian";
+import { renderTagBadge } from "./tagBadges";
 import { applyActiveSkylineTheme } from "./themes";
 import { buildPlayCandidates, PlayCandidate, PlayFilterMode } from "./timeboxEngine";
 import {
@@ -52,7 +53,6 @@ export class PlayPickerModal extends Modal {
 		const tabs: Array<{ mode: PlayFilterMode; label: string }> = [
 			{ mode: "recommended", label: "Recommended" },
 			{ mode: "neglected", label: "Neglected" },
-			{ mode: "priority", label: "High priority" },
 			{ mode: "fits", label: "Fits block" },
 		];
 		const tabBtns: HTMLButtonElement[] = [];
@@ -185,10 +185,14 @@ export class PlayPickerModal extends Modal {
 
 			const titleLine = info.createDiv({ cls: "skyline-play-row-title-line" });
 			titleLine.createSpan({ text: cand.idea.title, cls: "skyline-play-row-title" });
-			if (cand.idea.priority) {
+			for (const tag of cand.idea.tags.slice(0, 2)) {
+				renderTagBadge(titleLine, tag);
+			}
+			if (cand.idea.tags.length > 2) {
 				titleLine.createSpan({
-					text: cand.idea.priority,
-					cls: `skyline-priority-pill is-${cand.idea.priority}`,
+					text: `+${cand.idea.tags.length - 2}`,
+					cls: "skyline-badge skyline-tag-overflow",
+					attr: { title: cand.idea.tags.map((t) => `#${t}`).join(" ") },
 				});
 			}
 

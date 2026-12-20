@@ -1,7 +1,7 @@
 import { App, FuzzySuggestModal, Modal, Notice, Setting } from "obsidian";
 import { getProjectWorkflowColumns } from "./projectColumns";
 import { applyActiveSkylineTheme } from "./themes";
-import { ResolvedTask, SkylineSettings } from "./types";
+import { FocusTargetType, ResolvedTask, SkylineSettings } from "./types";
 import { VaultService } from "./vaultService";
 
 export class CaptureThoughtModal extends Modal {
@@ -45,7 +45,7 @@ export class CaptureThoughtModal extends Modal {
 		new Setting(this.contentEl).setName("Save as").addDropdown((dropdown) => {
 			dropdown
 				.addOption("note", "Unassigned note")
-				.addOption("task", "Task in Later")
+				.addOption("task", "Task in Next")
 				.setValue(this.destination)
 				.onChange((value) => {
 					this.destination = value === "task" ? "task" : "note";
@@ -74,18 +74,17 @@ export class CaptureThoughtModal extends Modal {
 				await this.vaultService.createTask({
 					title: this.title,
 					status: "todo",
-					bucket: "later",
+					bucket: "next",
 					ideaId: null,
 					priority: "",
 				});
 			} else {
-				const status = getProjectWorkflowColumns(this.settings, null)[0] ?? "Inbox";
+				const status = getProjectWorkflowColumns(this.settings, null)[0] ?? "Current";
 				await this.vaultService.createIdea({
 					title: this.title,
 					project: null,
 					groupPath: "",
 					status,
-					priority: "",
 				});
 			}
 			this.close();
@@ -124,6 +123,41 @@ export class FocusTaskPickerModal extends FuzzySuggestModal<ResolvedTask> {
 	}
 
 	onChooseItem(item: ResolvedTask): void {
+		this.onSelect(item);
+	}
+}
+
+export interface FocusTargetChoice {
+	type: FocusTargetType;
+	id: string;
+	title: string;
+	subtitle: string;
+	typeLabel: string;
+}
+
+export class FocusTargetPickerModal extends FuzzySuggestModal<FocusTargetChoice> {
+	constructor(
+		app: App,
+		private readonly choices: FocusTargetChoice[],
+		private readonly onSelect: (choice: FocusTargetChoice) => void
+	) {
+		super(app);
+		this.setPlaceholder("Choose a task, note, or project to focus on");
+		this.modalEl.addClass("skyline-modal");
+		applyActiveSkylineTheme(this.modalEl);
+	}
+
+	getItems(): FocusTargetChoice[] {
+		return this.choices;
+	}
+
+	getItemText(item: FocusTargetChoice): string {
+		return item.subtitle
+			? `${item.title} · ${item.typeLabel} · ${item.subtitle}`
+			: `${item.title} · ${item.typeLabel}`;
+	}
+
+	onChooseItem(item: FocusTargetChoice): void {
 		this.onSelect(item);
 	}
 }

@@ -26,7 +26,7 @@ function makeResolved(overrides: Partial<SkylineTask> = {}): ResolvedTask {
 			path: "Skyline/Tasks/Task.md",
 			title: "Task",
 			status: "todo",
-			bucket: "later",
+			bucket: "next",
 			ideaId: "idea_1",
 			priority: "",
 			colour: "",
@@ -87,6 +87,21 @@ describe("Focus session state", () => {
 			occurrenceDateIso: "2026-12-16",
 			endAtMs: NOW + 25 * 60_000,
 		});
+	});
+
+	it("supports note and project focus targets", () => {
+		const noteSession = createFocusSession("idea_1", NOW, undefined, "note");
+		expect(noteSession.focusType).toBe("note");
+		expect(noteSession.targetId).toBe("idea_1");
+		expect(normaliseFocusSession(noteSession)).toEqual(noteSession);
+
+		const projectSession = createFocusSession("proj_1", NOW, OCCURRENCE, "project");
+		expect(projectSession.focusType).toBe("project");
+		expect(projectSession.timeboxId).toBe("tb_1");
+		expect(normaliseFocusSession(projectSession)).toEqual(projectSession);
+		expect(
+			normaliseFocusSession({ ...projectSession, focusType: "project", targetId: "" })
+		).toBeNull();
 	});
 
 	it("starts early or expired calendar blocks without a misleading countdown", () => {
@@ -166,7 +181,7 @@ describe("Next checklist step", () => {
 describe("Work-in-progress guidance", () => {
 	it("warns only above one in-progress task and the configured Next limit", () => {
 		const tasks = [
-			makeResolved({ id: "task_1", status: "in-progress" }),
+			makeResolved({ id: "task_1", status: "in-progress", bucket: "current" }),
 			makeResolved({ id: "task_2", status: "in-progress", bucket: "next" }),
 			makeResolved({ id: "task_3", bucket: "next" }),
 			makeResolved({ id: "task_4", bucket: "next" }),

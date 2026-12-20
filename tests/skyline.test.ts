@@ -118,9 +118,27 @@ describe("Entity frontmatter parsing (Project, Idea, Task)", () => {
 			path: "Skyline/Content/Content.md",
 			outcome: "Weekly series published",
 			status: "active",
+			lane: "current",
 			colour: "",
 			isImplicit: false,
 		});
+
+		const parsedNextLane = parseProjectNote(
+			{
+				...validProj,
+				frontmatter: { ...validProj.frontmatter, lane: "Next" },
+			},
+			baseSettings
+		);
+		expect(parsedNextLane?.lane).toBe("next");
+		const parsedArchived = parseProjectNote(
+			{
+				...validProj,
+				frontmatter: { ...validProj.frontmatter, status: "archived" },
+			},
+			baseSettings
+		);
+		expect(parsedArchived?.lane).toBe("done");
 
 		const nestedFakeProj: RawNoteEntry = {
 			path: "Skyline/Content/Subfolder/Sub.md",
@@ -159,10 +177,74 @@ describe("Entity frontmatter parsing (Project, Idea, Task)", () => {
 		expect(idea?.folderProjectName).toBe("Content");
 		expect(idea?.groupPath).toBe("Blog");
 		expect(idea?.isNeedsAttention).toBe(true);
-		expect(idea?.priority).toBe("high");
+		expect("priority" in (idea ?? {})).toBe(false);
 		expect(idea?.tags).toEqual(["writing", "v1", "launch"]);
 		expect(idea?.customProperties).toEqual([{ key: "channel", value: "Newsletter" }]);
 		expect(extractCustomProperties({ type: "idea", id: "idea_1", status: "Draft" })).toEqual([]);
+	});
+
+	it("maps legacy workflow stages to Current, Next, and Archive while keeping each stage visible as a note tag", () => {
+		const legacyNotes: RawNoteEntry[] = [
+			{
+				path: "Skyline/Content/Inbox note.md",
+				basename: "Inbox note",
+				frontmatter: { type: "idea", status: "Inbox" },
+				subtasksTotal: 0,
+				subtasksDone: 0,
+			},
+			{
+				path: "Skyline/Content/Draft note.md",
+				basename: "Draft note",
+				frontmatter: { type: "idea", status: "Draft" },
+				subtasksTotal: 0,
+				subtasksDone: 0,
+			},
+			{
+				path: "Skyline/Content/Organised note.md",
+				basename: "Organised note",
+				frontmatter: { type: "idea", status: "Organised" },
+				subtasksTotal: 0,
+				subtasksDone: 0,
+			},
+			{
+				path: "Skyline/Content/Archive note.md",
+				basename: "Archive note",
+				frontmatter: { type: "idea", status: "Archive" },
+				subtasksTotal: 0,
+				subtasksDone: 0,
+			},
+		];
+		const parsed = legacyNotes.map((entry) => parseIdeaNote(entry, DEFAULT_SETTINGS));
+		expect(parsed.map((idea) => idea?.status)).toEqual([
+			"Next",
+			"Current",
+			"Current",
+			"Archive",
+		]);
+		expect(parsed.map((idea) => idea?.tags)).toEqual([
+			["Inbox"],
+			["Draft"],
+			["Organised"],
+			["Archive"],
+		]);
+	});
+
+	it("normalises legacy task buckets into Current and Next", () => {
+		const parseBucket = (bucket: string): string | undefined =>
+			parseTaskNote(
+				{
+					path: `Skyline/Tasks/${bucket}.md`,
+					basename: bucket,
+					frontmatter: { type: "task", bucket },
+					subtasksTotal: 0,
+					subtasksDone: 0,
+				},
+				DEFAULT_SETTINGS
+			)?.bucket;
+		expect(parseBucket("due-soon")).toBe("current");
+		expect(parseBucket("current")).toBe("current");
+		expect(parseBucket("next")).toBe("next");
+		expect(parseBucket("later")).toBe("next");
 	});
 
 	it("parses Task notes and strictly ignores any stray project_id property", () => {
@@ -342,7 +424,7 @@ describe("Relational invariant: task.idea.project derivation", () => {
 });
 
 describe("Priorities view & Ideas matrix models", () => {
-	it("defaults tasks to Later and places them in user-chosen Due Soon, Next, and Later buckets", () => {
+	it("defaults tasks to Next and places them in Current, Next, and Done buckets", () => {
 		expect(addDaysIso("2026-12-07", 7)).toBe("2026-12-14");
 
 		const entries: RawNoteEntry[] = [
@@ -449,13 +531,13 @@ describe("Priorities view & Ideas matrix models", () => {
 		};
 
 		const ws = buildWorkspaceModel(entries, folders, baseSettings, { todayIso: TODAY });
-		expect(ws.priorities.dueSoonTasks.map((t) => t.task.title)).toEqual([
+		expect(ws.priorities.currentTasks.map((t) => t.task.title)).toEqual([
 			"Overdue item",
 			"Due today",
 		]);
-		expect(ws.priorities.nextTasks.map((t) => t.task.title)).toEqual(["Next task"]);
-		expect(ws.priorities.laterTasks.map((t) => t.task.title)).toEqual([
+		expect(ws.priorities.nextTasks.map((t) => t.task.title)).toEqual([
 			"Default task",
+			"Next task",
 			"Later explicit",
 		]);
 		expect(ws.priorities.doneTasks.map((t) => t.task.title)).toEqual([
@@ -470,6 +552,52 @@ describe("Priorities view & Ideas matrix models", () => {
 		const sorted = ws.tasks.map((t) => t.task).sort(comparePriorityTasks);
 		expect(sorted[0]?.title).toBe("Overdue item");
 		expect(sorted[sorted.length - 1]?.title).toBe("Done last week");
+	});
+
+	it("orders Priorities notes by status order from Current to Next to Archive", () => {
+		const entries: RawNoteEntry[] = [
+			{
+				path: "Skyline/Content/Next note.md",
+				basename: "Next note",
+				frontmatter: { type: "idea", id: "n1", status: "Next", in_priorities: true },
+				subtasksTotal: 0,
+				subtasksDone: 0,
+			},
+			{
+				path: "Skyline/Content/Archive note.md",
+				basename: "Archive note",
+				frontmatter: { type: "idea", id: "n2", status: "Archive", in_priorities: true },
+				subtasksTotal: 0,
+				subtasksDone: 0,
+			},
+			{
+				path: "Skyline/Content/Current note.md",
+				basename: "Current note",
+				frontmatter: { type: "idea", id: "n3", status: "Current", in_priorities: true },
+				subtasksTotal: 0,
+				subtasksDone: 0,
+			},
+		];
+		const folders: FolderSnapshot = {
+			rootExists: true,
+			projectNames: ["Content"],
+			projectGroups: new Map([["Content", []]]),
+		};
+		const ws = buildWorkspaceModel(
+			entries,
+			folders,
+			{
+				...DEFAULT_SETTINGS,
+				rootFolder: "Skyline",
+				tasksFolder: "Tasks",
+			},
+			{ todayIso: TODAY }
+		);
+		expect(ws.priorities.ideas.map((i) => i.title)).toEqual([
+			"Current note",
+			"Next note",
+			"Archive note",
+		]);
 	});
 
 	it("shows only visible notes marked in_priorities in Priorities view, while showing all active projects in Ideas view", () => {
@@ -522,6 +650,7 @@ describe("Priorities view & Ideas matrix models", () => {
 					status: "Draft",
 					project_id: "proj_1",
 					in_priorities: true,
+					tags: ["beta"],
 				},
 				subtasksTotal: 0,
 				subtasksDone: 0,
@@ -545,9 +674,9 @@ describe("Priorities view & Ideas matrix models", () => {
 					type: "idea",
 					id: "idea_3",
 					status: "Inbox",
-					priority: "high",
 					project_id: "proj_inbox",
 					in_priorities: true,
+					tags: ["alpha"],
 				},
 				subtasksTotal: 0,
 				subtasksDone: 0,
@@ -590,7 +719,7 @@ describe("Priorities view & Ideas matrix models", () => {
 			"Project 2",
 		]);
 
-		// Priorities view shows only visible notes marked in_priorities (ordered by priority)
+		// Priorities view shows only visible notes marked in_priorities, ordered by configured stage
 		expect(ws.priorities.ideas.map((i) => i.title)).toEqual(["Raw thought", "Short idea"]);
 		// in_priorities is a reserved key and never leaks into customProperties
 		expect(ws.priorities.ideas.every((i) => i.customProperties.length === 0)).toBe(true);
@@ -608,7 +737,7 @@ describe("Priorities view & Ideas matrix models", () => {
 		expect(p1DraftCell?.groups[0]?.children[0]?.fullPath).toBe("YouTube/Shorts");
 	});
 
-	it("orders ideas by priority, due date, title and surfaces Needs attention when needed", () => {
+	it("orders ideas by tags, due date, title and surfaces Needs attention when needed", () => {
 		const folders: FolderSnapshot = {
 			rootExists: true,
 			projectNames: ["Alpha"],
@@ -618,7 +747,7 @@ describe("Priorities view & Ideas matrix models", () => {
 			{
 				path: "Skyline/Alpha/B low.md",
 				basename: "B low",
-				frontmatter: { type: "idea", id: "i1", status: "Draft", priority: "low" },
+				frontmatter: { type: "idea", id: "i1", status: "Draft" },
 				subtasksTotal: 0,
 				subtasksDone: 0,
 			},
@@ -629,7 +758,7 @@ describe("Priorities view & Ideas matrix models", () => {
 					type: "idea",
 					id: "i2",
 					status: "Draft",
-					priority: "high",
+					tags: ["beta"],
 					due: "2026-12-20",
 				},
 				subtasksTotal: 0,
@@ -642,7 +771,7 @@ describe("Priorities view & Ideas matrix models", () => {
 					type: "idea",
 					id: "i3",
 					status: "Draft",
-					priority: "high",
+					tags: ["beta"],
 					due: "2026-12-10",
 				},
 				subtasksTotal: 0,
@@ -711,7 +840,8 @@ describe("Regular Markdown file compatibility (notes created outside Skyline)", 
 		};
 		const parsedPartial = parseIdeaNote(partialFmIdea, baseSettings);
 		expect(parsedPartial?.status).toBe("Draft");
-		expect(parsedPartial?.priority).toBe("high");
+		expect("priority" in (parsedPartial ?? {})).toBe(false);
+		expect(parsedPartial?.customProperties).toEqual([]);
 
 		const archivedPlain: RawNoteEntry = {
 			path: "Skyline/Content/Hidden.md",
@@ -798,7 +928,7 @@ describe("Regular Markdown file compatibility (notes created outside Skyline)", 
 		expect(ws.tasks.map((t) => ({ title: t.task.title, status: t.task.status }))).toEqual([
 			{ title: "Proofread intro", status: "todo" },
 		]);
-		expect(ws.priorities.dueSoonTasks.map((t) => t.task.title)).toEqual(["Proofread intro"]);
+		expect(ws.priorities.currentTasks.map((t) => t.task.title)).toEqual(["Proofread intro"]);
 		expect(ws.priorities.ideas).toEqual([]);
 	});
 });

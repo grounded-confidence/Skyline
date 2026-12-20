@@ -1,4 +1,11 @@
 export type Priority = "high" | "medium" | "low" | "";
+export type ProjectLane = "current" | "next" | "done";
+export const PROJECT_LANES: readonly ProjectLane[] = ["current", "next", "done"];
+export const PROJECT_LANE_LABELS: Record<ProjectLane, string> = {
+	current: "Current",
+	next: "Next",
+	done: "Done",
+};
 export type ProjectStatus = "active" | "archived";
 export type NamedSkylineColour = "red" | "orange" | "yellow" | "green" | "blue" | "purple";
 /** Empty string, one of the named presets, or a custom `#rrggbb` hex colour. */
@@ -26,13 +33,14 @@ export const DEFAULT_CUSTOM_THEME_COLOURS: SkylineCustomThemeColours = {
 	border: "",
 };
 export type TaskStatus = "todo" | "in-progress" | "done";
-export type TaskBucket = "due-soon" | "next" | "later";
+export type TaskBucket = "current" | "next";
 export type ActiveViewMode = "focus" | "priorities" | "ideas" | "calendar" | "direction";
+export type FocusTargetType = "task" | "note" | "project";
 export type CalendarSubView = "day" | "week" | "month" | "year";
 export type CalendarAnchorMode = "period" | "rolling";
 export type PrioritiesTimeframe = "day" | "week" | "month";
 export type NoteSortBy =
-	| "priority"
+	| "tags"
 	| "date-added-desc"
 	| "date-added-asc"
 	| "date-modified-desc"
@@ -82,7 +90,11 @@ export const PROJECTS_COLUMN_LIMIT_MAX = 5;
 export const DEFAULT_PROJECTS_COLUMN_LIMIT = 4;
 
 export interface SkylineFocusSession {
-	/** Task currently receiving single-action Focus. */
+	/** What kind of item is being focused. Older saved sessions default to "task". */
+	focusType?: FocusTargetType;
+	/** Stable ID of the focused task, note, or project. */
+	targetId?: string;
+	/** Task currently receiving single-action Focus (kept for compatibility). */
 	taskId: string;
 	/** Optional Note Focus time-box that supplied the session timer. */
 	timeboxId: string | null;
@@ -131,7 +143,7 @@ export interface SkylineSettings {
 	prioritiesFocusProjects: string[];
 	/** Optional per-project visibility schedules (keyed by project folder name or `"unassigned"`) for Priorities Notes. */
 	prioritiesProjectSchedules: Record<string, ProjectPrioritySchedule>;
-	/** Active Day / Week / Month horizon filter on the Priorities page (controls Due Soon and Timeboxes). */
+	/** Active Day / Week / Month horizon filter on the Priorities page (controls Current tasks and Timeboxes). */
 	prioritiesTimeframe: PrioritiesTimeframe;
 	/** Advisory maximum number of active tasks in Next. Zero disables the warning. */
 	nextTaskLimit: number;
@@ -139,17 +151,17 @@ export interface SkylineSettings {
 	projectsColumnLimit: number;
 	/** Persisted Project folder order for Projects page columns. */
 	projectColumnOrder: string[];
-	/** Whether the complete workflow stage (Archive by default) is shown as a row on the Projects page. */
+	/** Legacy toggle for showing the complete note stage (Archive by default) as a row. */
 	projectsShowCompleteStage: boolean;
 	/** Current single-action Focus session, if any. Task notes remain the source of truth for status. */
 	focusSession: SkylineFocusSession | null;
-	/** Default priority assigned when creating new items. */
+	/** Default priority assigned when creating new tasks. */
 	defaultPriority: Priority;
 	/** Whether archived projects appear on the boards. */
 	showArchivedProjects: boolean;
 	/** Whether cards display rendered Markdown note content. */
 	showNoteContent: boolean;
-	/** Maximum number of notes shown per project column on the board. Zero shows all. */
+	/** Maximum number of notes shown per project card on the Projects page. Zero shows all. */
 	maxNotesPerCell: number;
 	/** Ordering used to rank notes on the board and decide which top notes appear first. */
 	noteSortBy: NoteSortBy;
@@ -159,6 +171,8 @@ export interface SkylineSettings {
 	customThemeColours: SkylineCustomThemeColours;
 	/** Persisted collapsed row keys. */
 	collapsedRows: string[];
+	/** Persisted collapsed Project lane keys on the Projects page (Done is closed by default). */
+	collapsedProjectLanes: ProjectLane[];
 	/** Persisted collapsed group keys (`rowKey::column::groupPath`). */
 	collapsedGroups: string[];
 }
@@ -171,7 +185,7 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
 	calendarSubView: "month",
 	hasCompletedSetup: false,
 	defaultView: "focus",
-	columns: ["Inbox", "Draft", "Organised", "Archive"],
+	columns: ["Current", "Next", "Archive"],
 	completeColumn: "Archive",
 	projectColumnOverrides: {},
 	unassignedColumns: [],
@@ -183,16 +197,17 @@ export const DEFAULT_SETTINGS: SkylineSettings = {
 	nextTaskLimit: 3,
 	projectsColumnLimit: DEFAULT_PROJECTS_COLUMN_LIMIT,
 	projectColumnOrder: [],
-	projectsShowCompleteStage: false,
+	projectsShowCompleteStage: true,
 	focusSession: null,
 	defaultPriority: "medium",
 	showArchivedProjects: false,
 	showNoteContent: false,
 	maxNotesPerCell: 5,
-	noteSortBy: "priority",
+	noteSortBy: "tags",
 	themePreset: "auto",
 	customThemeColours: { ...DEFAULT_CUSTOM_THEME_COLOURS },
 	collapsedRows: [],
+	collapsedProjectLanes: ["done"],
 	collapsedGroups: [],
 };
 
@@ -230,6 +245,8 @@ export interface SkylineProject {
 	path: string;
 	outcome: string;
 	status: ProjectStatus;
+	/** Work-order lane used to group projects on the Projects page. */
+	lane: ProjectLane;
 	colour: SkylineColour;
 	/** True when the folder has no project note yet */
 	isImplicit: boolean;
@@ -247,7 +264,6 @@ export interface SkylineIdea {
 	groupSegments: string[];
 	status: string;
 	isNeedsAttention: boolean;
-	priority: Priority;
 	colour: SkylineColour;
 	/** Whether this idea is explicitly sent to the Priorities view. */
 	inPriorities: boolean;
@@ -336,9 +352,8 @@ export interface IdeasBoardModel {
 
 export interface PrioritiesModel {
 	ideas: SkylineIdea[];
-	dueSoonTasks: ResolvedTask[];
+	currentTasks: ResolvedTask[];
 	nextTasks: ResolvedTask[];
-	laterTasks: ResolvedTask[];
 	doneTasks: ResolvedTask[];
 	doneTodayCount: number;
 	totalDoneCount: number;

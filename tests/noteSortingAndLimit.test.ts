@@ -6,7 +6,7 @@ function makeEntry(
 	name: string,
 	opts: {
 		folder?: string;
-		priority?: string;
+		tags?: string[];
 		due?: string;
 		ctime?: number;
 		mtime?: number;
@@ -17,8 +17,8 @@ function makeEntry(
 		path: `${folder}/${name}.md`,
 		basename: name,
 		frontmatter: {
-			status: "Inbox",
-			...(opts.priority ? { priority: opts.priority } : {}),
+			status: "Current",
+			...(opts.tags ? { tags: opts.tags } : {}),
 			...(opts.due ? { due: opts.due } : {}),
 		},
 		subtasksTotal: 0,
@@ -44,24 +44,24 @@ function buildSingleProjectCell(entries: RawNoteEntry[], overrides: Partial<Skyl
 		{ todayIso: "2026-12-17" }
 	);
 	const row = ws.ideasBoard.rows.find((r) => r.name === "Content Ideas")!;
-	return row.cells.get("Inbox")!;
+	return row.cells.get("Current")!;
 }
 
 describe("Note sorting and per-column display limit", () => {
 	const sampleEntries: RawNoteEntry[] = [
-		makeEntry("Zulu", { priority: "low", due: "2026-12-20", ctime: 3000, mtime: 100 }),
-		makeEntry("Alpha", { priority: "high", due: "2026-12-25", ctime: 1000, mtime: 500 }),
-		makeEntry("Mango", { priority: "medium", due: "2026-12-18", ctime: 4000, mtime: 200 }),
-		makeEntry("Bravo", { priority: "", ctime: 2000, mtime: 400 }),
-		makeEntry("Delta", { priority: "low", ctime: 5000, mtime: 300 }),
-		makeEntry("Charlie", { priority: "high", due: "2026-12-19", ctime: 6000, mtime: 600 }),
+		makeEntry("Zulu", { tags: ["beta"], due: "2026-12-20", ctime: 3000, mtime: 100 }),
+		makeEntry("Alpha", { tags: ["alpha"], due: "2026-12-25", ctime: 1000, mtime: 500 }),
+		makeEntry("Mango", { tags: ["beta"], due: "2026-12-18", ctime: 4000, mtime: 200 }),
+		makeEntry("Bravo", { ctime: 2000, mtime: 400 }),
+		makeEntry("Delta", { tags: ["gamma"], ctime: 5000, mtime: 300 }),
+		makeEntry("Charlie", { tags: ["alpha"], due: "2026-12-19", ctime: 6000, mtime: 600 }),
 	];
 
-	it("sorts notes by date added, priority, due date, recently updated, and name", () => {
+	it("sorts notes by tags, due date, date added, recently updated, title, and name", () => {
 		const cell = buildSingleProjectCell(sampleEntries);
 		const ideas = cell.ungroupedItems;
 
-		expect([...ideas].sort((a, b) => compareIdeas(a, b, "priority")).map((i) => i.title)).toEqual([
+		expect([...ideas].sort((a, b) => compareIdeas(a, b, "tags")).map((i) => i.title)).toEqual([
 			"Charlie",
 			"Alpha",
 			"Mango",
@@ -121,7 +121,7 @@ describe("Note sorting and per-column display limit", () => {
 
 	it("shows all notes when maxNotesPerCell is 0", () => {
 		const cell = buildSingleProjectCell(sampleEntries);
-		const { visibleCell, hiddenCount } = limitCellForDisplay(cell, 0, "priority");
+		const { visibleCell, hiddenCount } = limitCellForDisplay(cell, 0, "tags");
 
 		expect(hiddenCount).toBe(0);
 		expect(visibleCell.ungroupedItems).toHaveLength(6);
@@ -146,15 +146,15 @@ describe("Note sorting and per-column display limit", () => {
 
 	it("applies per-column search filters and sort orders only to the targeted column", () => {
 		const entries: RawNoteEntry[] = [
-			makeEntry("Beta Inbox", { ctime: 100 }),
-			makeEntry("Alpha Inbox", { ctime: 500 }),
+			makeEntry("Beta Current", { ctime: 100 }),
+			makeEntry("Alpha Current", { ctime: 500 }),
 			{
-				...makeEntry("Zulu Draft", { ctime: 100 }),
-				frontmatter: { status: "Draft" },
+				...makeEntry("Zulu Next", { ctime: 100 }),
+				frontmatter: { status: "Next" },
 			},
 			{
-				...makeEntry("Alpha Draft", { ctime: 500 }),
-				frontmatter: { status: "Draft" },
+				...makeEntry("Alpha Next", { ctime: 500 }),
+				frontmatter: { status: "Next" },
 			},
 		];
 
@@ -168,18 +168,20 @@ describe("Note sorting and per-column display limit", () => {
 			{ ...DEFAULT_SETTINGS, noteSortBy: "name-asc" },
 			{
 				todayIso: "2026-12-18",
-				columnSearchQueries: new Map([["Inbox", "beta"]]),
-				columnSortBy: new Map([["Draft", "name-desc"]]),
+				columnSearchQueries: new Map([["Current", "beta"]]),
+				columnSortBy: new Map([["Next", "name-desc"]]),
 			}
 		);
 
 		const row = ws.ideasBoard.rows.find((r) => r.name === "Content Ideas")!;
-		// Inbox is filtered to "beta" only
-		expect(row.cells.get("Inbox")!.ungroupedItems.map((i) => i.title)).toEqual(["Beta Inbox"]);
-		// Draft is unfiltered, and sorted descending by name
-		expect(row.cells.get("Draft")!.ungroupedItems.map((i) => i.title)).toEqual([
-			"Zulu Draft",
-			"Alpha Draft",
+		// Current is filtered to "beta" only
+		expect(row.cells.get("Current")!.ungroupedItems.map((i) => i.title)).toEqual([
+			"Beta Current",
+		]);
+		// Next is unfiltered, and sorted descending by name
+		expect(row.cells.get("Next")!.ungroupedItems.map((i) => i.title)).toEqual([
+			"Zulu Next",
+			"Alpha Next",
 		]);
 		expect(ws.ideasBoard.totalItems).toBe(3);
 	});

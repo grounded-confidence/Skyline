@@ -1,7 +1,6 @@
 import {
 	ActiveTimeboxState,
 	CalendarSegment,
-	Priority,
 	ProjectHoursFilter,
 	SkylineIdea,
 	SkylineProject,
@@ -19,7 +18,7 @@ import {
 	zonedWallTimeToUtcMs,
 } from "./timezone";
 
-export type PlayFilterMode = "recommended" | "neglected" | "priority" | "fits";
+export type PlayFilterMode = "recommended" | "neglected" | "fits";
 
 export interface PlayCandidate {
 	idea: SkylineIdea;
@@ -30,13 +29,6 @@ export interface PlayCandidate {
 	score: number;
 	reason: string;
 }
-
-const PRIORITY_SCORE: Record<Priority, number> = {
-	high: 30,
-	medium: 18,
-	low: 8,
-	"": 4,
-};
 
 /**
  * Parses a human-readable effort estimate string into minutes.
@@ -452,31 +444,25 @@ export function buildPlayCandidates(params: {
 		const daysSinceTouched =
 			lastActivityMs > 0 ? Math.max(0, (nowUtcMs - lastActivityMs) / dayMs) : 30;
 		const neglectedScore = Math.min(45, Math.round(daysSinceTouched * 2));
-		const priorityScore = PRIORITY_SCORE[idea.priority];
 		const fitBonus = fitsDuration ? 18 : 0;
 
-		let score = priorityScore + neglectedScore + fitBonus;
-		let reason = "Eligible idea";
+		let score = neglectedScore + fitBonus;
+		let reason = "Eligible note";
 
 		if (filterMode === "neglected") {
-			score = neglectedScore * 3 + priorityScore;
+			score = neglectedScore * 3;
 			reason =
 				daysSinceTouched >= 1
 					? `Untouched for ${Math.round(daysSinceTouched)}d`
 					: "Recently updated";
-		} else if (filterMode === "priority") {
-			score = priorityScore * 3 + fitBonus;
-			reason = idea.priority ? `${idea.priority} priority` : "No priority set";
 		} else if (filterMode === "fits") {
-			score = 100 - Math.abs(occurrence.durationMinutes - (estimateMinutes ?? 0)) + priorityScore;
+			score = 100 - Math.abs(occurrence.durationMinutes - (estimateMinutes ?? 0));
 			reason = `Fits ${occurrence.durationMinutes}m (${idea.estimate ?? ""})`;
 		} else {
 			if (fitsDuration) {
 				reason = `Fits block (${idea.estimate})`;
 			} else if (daysSinceTouched >= 7) {
 				reason = `Neglected (${Math.round(daysSinceTouched)}d)`;
-			} else if (idea.priority === "high") {
-				reason = "High priority";
 			} else if (project) {
 				reason = project.title;
 			}

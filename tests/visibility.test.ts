@@ -32,7 +32,7 @@ describe("Board visibility settings", () => {
 		const settings: SkylineSettings = {
 			...DEFAULT_SETTINGS,
 			hiddenProjects: ["Assets"],
-			hiddenColumns: ["Inbox"],
+			hiddenColumns: ["Next"],
 		};
 		const folders: FolderSnapshot = {
 			rootExists: true,
@@ -43,12 +43,12 @@ describe("Board visibility settings", () => {
 			]),
 		};
 		const entries: RawNoteEntry[] = [
-			idea("Skyline/Assets/Logo.md", "asset", "Draft", true),
-			idea("Skyline/Writing/Inbox note.md", "writing-inbox", "Inbox", true),
-			idea("Skyline/Writing/Current draft.md", "writing-draft", "Draft", true),
-			idea("Skyline/Writing/Organised note.md", "writing-organised", "Organised"),
-			idea("Skyline/Loose draft.md", "loose-draft", "Draft", true),
-			idea("Skyline/Loose inbox.md", "loose-inbox", "Inbox", true),
+			idea("Skyline/Assets/Logo.md", "asset", "Archive", true),
+			idea("Skyline/Writing/Next note.md", "writing-next", "Next", true),
+			idea("Skyline/Writing/Current draft.md", "writing-draft", "Current", true),
+			idea("Skyline/Writing/Organised note.md", "writing-organised", "Current"),
+			idea("Skyline/Loose draft.md", "loose-draft", "Current", true),
+			idea("Skyline/Loose next.md", "loose-next", "Next", true),
 			task("Asset task", "asset"),
 			task("Writing task", "writing-draft"),
 			task("Standalone task"),
@@ -58,14 +58,14 @@ describe("Board visibility settings", () => {
 			todayIso: "2026-12-08",
 		});
 
-		expect(workspace.ideasBoard.columns).toEqual(["Draft", "Organised", "Archive"]);
+		expect(workspace.ideasBoard.columns).toEqual(["Current", "Archive"]);
 		expect(workspace.ideasBoard.rows.map((row) => row.name)).toEqual(["Writing", "Unassigned"]);
 		expect(workspace.ideasBoard.totalItems).toBe(3);
 		expect(workspace.ideasBoard.hasNeedsAttention).toBe(false);
 		const writing = workspace.ideasBoard.rows.find((row) => row.name === "Writing")!;
-		expect(writing.cells.get("Inbox")).toBeUndefined();
-		expect(writing.cells.get("Draft")?.totalCount).toBe(1);
-		expect(writing.cells.get("Organised")?.totalCount).toBe(1);
+		expect(writing.cells.get("Next")).toBeUndefined();
+		expect(writing.cells.get("Current")?.totalCount).toBe(2);
+		expect(writing.cells.get("Archive")?.totalCount ?? 0).toBe(0);
 
 		expect(workspace.priorities.ideas.map((item) => item.id)).toEqual([
 			"loose-draft",

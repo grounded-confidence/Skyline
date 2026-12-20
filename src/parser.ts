@@ -1,6 +1,7 @@
 import {
 	CustomProperty,
 	Priority,
+	ProjectLane,
 	ProjectStatus,
 	RawNoteEntry,
 	SkylineIdea,
@@ -44,6 +45,21 @@ const RESERVED_FRONTMATTER_KEYS = new Set([
 	"cssclasses",
 	"cssclass",
 ]);
+
+export const LEGACY_STAGE_TAGS: Record<string, { status: string; tag: string }> = {
+	inbox: { status: "Next", tag: "Inbox" },
+	draft: { status: "Current", tag: "Draft" },
+	organised: { status: "Current", tag: "Organised" },
+	organized: { status: "Current", tag: "Organised" },
+	archive: { status: "Archive", tag: "Archive" },
+	done: { status: "Archive", tag: "Archive" },
+};
+
+/** Returns the visible tag name for a legacy workflow stage status, if any. */
+export function legacyStageTagForStatus(status: unknown): string | null {
+	if (typeof status !== "string") return null;
+	return LEGACY_STAGE_TAGS[status.trim().toLowerCase()]?.tag ?? null;
+}
 
 /**
  * Normalizes a vault folder path by stripping leading/trailing slashes and collapsing repeats.
@@ -148,11 +164,22 @@ export function normalizeTaskStatus(raw: unknown): TaskStatus {
 }
 
 export function normalizeTaskBucket(raw: unknown): TaskBucket {
-	if (typeof raw !== "string") return "later";
+	if (typeof raw !== "string") return "next";
 	const cleaned = raw.trim().toLowerCase();
-	if (cleaned === "due-soon" || cleaned === "due soon") return "due-soon";
-	if (cleaned === "next") return "next";
-	return "later";
+	if (cleaned === "current" || cleaned === "due-soon" || cleaned === "due soon") {
+		return "current";
+	}
+	return "next";
+}
+
+export function normalizeProjectLane(raw: unknown): ProjectLane {
+	if (typeof raw === "string") {
+		const cleaned = raw.trim().toLowerCase();
+		if (cleaned === "current" || cleaned === "next" || cleaned === "done") {
+			return cleaned;
+		}
+	}
+	return "current";
 }
 
 export function normalizePriority(raw: unknown): Priority {
@@ -321,6 +348,13 @@ export function parseProjectNote(
 	const fm = entry.frontmatter ?? {};
 	const root = normalizeFolderPath(settings.rootFolder);
 	const folderName = hierarchy.projectFolder;
+	const status = normalizeProjectStatus(fm["status"]);
+	const lane =
+		fm["lane"] !== undefined
+			? normalizeProjectLane(fm["lane"])
+			: status === "archived"
+				? "done"
+				: "current";
 	return {
 		id: optionalId(fm["id"]) ?? `folder:${folderName}`,
 		title: entry.basename,
@@ -328,7 +362,8 @@ export function parseProjectNote(
 		folderPath: root ? `${root}/${folderName}` : folderName,
 		path: entry.path,
 		outcome: normalizeStringField(fm["outcome"]) ?? "",
-		status: normalizeProjectStatus(fm["status"]),
+		status,
+		lane,
 		colour: normaliseSkylineColour(fm["colour"] ?? fm["color"]),
 		isImplicit: false,
 	};
@@ -364,13 +399,20 @@ export function parseIdeaNote(entry: RawNoteEntry, settings: ParseSettings): Sky
 
 	const projectColumns = getProjectWorkflowColumns(settings, hierarchy.projectFolder);
 	const rawStatus = fm["status"];
-	const status =
+	let status =
 		typeof rawStatus === "string" && rawStatus.trim().length > 0
 			? rawStatus.trim()
-			: projectColumns[0] ?? settings.columns[0] ?? "Inbox";
+			: projectColumns[0] ?? settings.columns[0] ?? "Current";
 	const mergedTags = normalizeTags(fm["tags"] ?? fm["tag"]);
 	for (const inlineTag of normalizeTags(entry.inlineTags)) {
 		if (!mergedTags.includes(inlineTag)) mergedTags.push(inlineTag);
+	}
+	const legacyStage = LEGACY_STAGE_TAGS[status.toLowerCase()];
+	if (legacyStage && settings.columns.includes(legacyStage.status)) {
+		status = legacyStage.status;
+		if (legacyStage.tag && !mergedTags.includes(legacyStage.tag)) {
+			mergedTags.push(legacyStage.tag);
+		}
 	}
 
 	return {
@@ -383,7 +425,6 @@ export function parseIdeaNote(entry: RawNoteEntry, settings: ParseSettings): Sky
 		groupSegments: hierarchy.groupSegments,
 		status,
 		isNeedsAttention: !settings.columns.includes(status),
-		priority: normalizePriority(fm["priority"]),
 		colour: normaliseSkylineColour(fm["colour"] ?? fm["color"]),
 		inPriorities: fm["in_priorities"] === true,
 		start: normalizeDateValue(fm["start"]),

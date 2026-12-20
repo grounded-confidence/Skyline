@@ -21,10 +21,17 @@ import {
 	serializeDirectionLog,
 } from "./direction";
 import { generateEntityId } from "./id";
-import { normalizeFolderPath, replaceNoteBody, stripFrontmatter } from "./parser";
+import {
+	legacyStageTagForStatus,
+	normalizeFolderPath,
+	normalizeTags,
+	replaceNoteBody,
+	stripFrontmatter,
+} from "./parser";
 import { getProjectWorkflowColumns } from "./projectColumns";
 import {
 	Priority,
+	ProjectLane,
 	ProjectStatus,
 	RawNoteEntry,
 	SkylineIdea,
@@ -80,7 +87,6 @@ export interface CreateIdeaInput {
 	project: SkylineProject | null;
 	groupPath: string;
 	status: string;
-	priority: Priority;
 	colour?: SkylineColour;
 	inPriorities?: boolean;
 	due?: string;
@@ -472,6 +478,7 @@ export class VaultService {
 		const id = generateEntityId("proj");
 		const outcome = (input.outcome ?? "").trim();
 		const status: ProjectStatus = input.status ?? "active";
+		const lane: ProjectLane = "current";
 		const colour: SkylineColour = input.colour ?? "";
 
 		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
@@ -479,6 +486,7 @@ export class VaultService {
 			fm["id"] = id;
 			fm["outcome"] = outcome;
 			fm["status"] = status;
+			fm["lane"] = lane;
 			if (colour) fm["colour"] = colour;
 		});
 
@@ -490,6 +498,7 @@ export class VaultService {
 			path: file.path,
 			outcome,
 			status,
+			lane,
 			colour,
 			isImplicit: false,
 		};
@@ -540,8 +549,28 @@ export class VaultService {
 			fm["id"] = newId;
 			if (fm["outcome"] === undefined) fm["outcome"] = "";
 			if (fm["status"] === undefined) fm["status"] = "active";
+			if (fm["lane"] === undefined) fm["lane"] = "current";
 		});
 		return { id: newId, file };
+	}
+
+	async setProjectLane(project: SkylineProject, lane: ProjectLane): Promise<void> {
+		let targetFile: TFile | null = null;
+		if (project.path) {
+			const existing = this.app.vault.getAbstractFileByPath(project.path);
+			if (existing instanceof TFile) targetFile = existing;
+		}
+		if (!targetFile) {
+			const ensured = await this.ensureProjectNote(project.folderName);
+			targetFile = ensured.file;
+		}
+		await this.app.fileManager.processFrontMatter(
+			targetFile,
+			(fm: Record<string, unknown>) => {
+				fm["type"] = "project";
+				fm["lane"] = lane;
+			}
+		);
 	}
 
 	async updateProject(
@@ -716,14 +745,13 @@ export class VaultService {
 		const initialBody = input.notes?.trim() ? `${input.notes.trim()}\n` : "";
 		const file = await this.app.vault.create(filePath, initialBody);
 
-		const defaultStatus = allowedColumns[0] ?? settings.columns[0] ?? "Inbox";
+		const defaultStatus = allowedColumns[0] ?? settings.columns[0] ?? "Current";
 		const isCompleteStatus = Boolean(
 			settings.completeColumn && input.status === settings.completeColumn
 		);
 		const needsFrontmatter =
 			input.status !== defaultStatus ||
 			Boolean(input.colour) ||
-			Boolean(input.priority) ||
 			Boolean(input.inPriorities) ||
 			Boolean(input.start?.trim()) ||
 			Boolean(input.due?.trim()) ||
@@ -737,9 +765,6 @@ export class VaultService {
 					fm["status"] = input.status;
 				}
 				if (input.colour) fm["colour"] = input.colour;
-				if (input.priority) {
-					fm["priority"] = input.priority;
-				}
 				if (input.inPriorities) {
 					fm["in_priorities"] = true;
 				}
@@ -857,11 +882,22 @@ export class VaultService {
 		if (statusChanged || projectChanged) {
 			const cache = this.app.metadataCache.getFileCache(abstractFile);
 			const hasExplicitProjectId = cache?.frontmatter?.["project_id"] !== undefined;
+			const legacyTag = statusChanged
+				? legacyStageTagForStatus(cache?.frontmatter?.["status"])
+				: null;
 			if (statusChanged || hasExplicitProjectId) {
 				await this.app.fileManager.processFrontMatter(
 					abstractFile,
 					(fm: Record<string, unknown>) => {
 						if (statusChanged) {
+							if (legacyTag) {
+								const tags = normalizeTags(fm["tags"] ?? fm["tag"]);
+								if (!tags.includes(legacyTag)) {
+									tags.push(legacyTag);
+								}
+								delete fm["tag"];
+								fm["tags"] = tags;
+							}
 							fm["status"] = targetStatus;
 						}
 						if (projectChanged && fm["project_id"] !== undefined) {
@@ -925,7 +961,7 @@ export class VaultService {
 				options.targetStatus ??
 				(allowedColumns.includes(idea.status)
 					? idea.status
-					: allowedColumns[0] ?? settings.columns[0] ?? "Inbox");
+					: allowedColumns[0] ?? settings.columns[0] ?? "Current");
 			const moved = await this.moveIdea({
 				idea,
 				targetStatus: resolvedStatus,
@@ -1024,17 +1060,19 @@ export class VaultService {
 		new Notice(`Deleted project "${project.title}" (moved to trash).`);
 	}
 
-	async setIdeaPriority(idea: SkylineIdea, priority: Priority): Promise<void> {
+	async setIdeaTags(idea: SkylineIdea, tags: string[]): Promise<void> {
 		const abstractFile = this.app.vault.getAbstractFileByPath(idea.path);
 		if (!(abstractFile instanceof TFile)) return;
 
+		const normalized = normalizeTags(tags);
 		await this.app.fileManager.processFrontMatter(
 			abstractFile,
 			(fm: Record<string, unknown>) => {
-				if (priority) {
-					fm["priority"] = priority;
+				delete fm["tag"];
+				if (normalized.length > 0) {
+					fm["tags"] = normalized;
 				} else {
-					delete fm["priority"];
+					delete fm["tags"];
 				}
 			}
 		);
@@ -1158,7 +1196,7 @@ export class VaultService {
 			fm["type"] = "task";
 			fm["id"] = taskId;
 			fm["status"] = input.status;
-			fm["bucket"] = input.bucket ?? "later";
+			fm["bucket"] = input.bucket ?? "next";
 			if (input.colour) fm["colour"] = input.colour;
 			if (resolvedIdeaId) {
 				fm["idea_id"] = resolvedIdeaId;
@@ -1221,9 +1259,9 @@ export class VaultService {
 		const taskFile = await this.createTask({
 			title: taskTitle,
 			status: "todo",
-			bucket: idea.due ? "due-soon" : "next",
+			bucket: idea.due ? "current" : "next",
 			ideaId: resolvedIdeaId,
-			priority: idea.priority,
+			priority: settings.defaultPriority,
 			colour: idea.colour,
 			due: idea.due ?? undefined,
 		});
@@ -1231,6 +1269,15 @@ export class VaultService {
 		await this.app.fileManager.processFrontMatter(
 			abstractFile,
 			(fm: Record<string, unknown>) => {
+				const legacyTag = legacyStageTagForStatus(fm["status"]);
+				if (legacyTag) {
+					const tags = normalizeTags(fm["tags"] ?? fm["tag"]);
+					if (!tags.includes(legacyTag)) {
+						tags.push(legacyTag);
+					}
+					delete fm["tag"];
+					fm["tags"] = tags;
+				}
 				fm["status"] = archiveColumn;
 				if (!fm["completed"]) {
 					fm["completed"] = todayIsoDate();
@@ -1700,7 +1747,7 @@ export class VaultService {
 	 * Creating the task first ensures the note is not modified if task creation fails.
 	 */
 	async promoteChecklistItemToTask(
-		source: { path: string; id?: string | null; priority?: Priority },
+		source: { path: string; id?: string | null },
 		itemIndex: number
 	): Promise<{ title: string; file: TFile }> {
 		const abstractFile = this.app.vault.getAbstractFileByPath(source.path);
@@ -1721,9 +1768,9 @@ export class VaultService {
 		const file = await this.createTask({
 			title,
 			status: "todo",
-			bucket: "later",
+			bucket: "next",
 			ideaId: source.id ?? null,
-			priority: source.priority || this.getSettings().defaultPriority,
+			priority: this.getSettings().defaultPriority,
 		});
 
 		await this.app.vault.process(abstractFile, (latest) => {

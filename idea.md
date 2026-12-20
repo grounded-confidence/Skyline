@@ -6,7 +6,7 @@ Status: Version one in build; wireframes for two views received and requirements
 
 ## One-line summary
 
-An Obsidian plugin with two views over plain Markdown notes: a **Priorities view** (what to do now: due-soon tasks beside the ideas being worked on) and an **Ideas view** (a project by stage matrix of every idea). Projects, ideas and tasks are related notes.
+An Obsidian plugin with two views over plain Markdown notes: a **Priorities view** (what to do now: current tasks beside the ideas being worked on) and an **Ideas view** (Current, Next, and Done project lanes containing project cards and their notes). Projects, ideas and tasks are related notes.
 
 ## Problem
 
@@ -44,8 +44,8 @@ Project  1 ---- 0..*  Idea  1 ---- 0..*  Task
 
 | Entity | Fields | Notes |
 |---|---|---|
-| Project | `id`, `title`, `outcome`, `status` | status is `active` or `archived`. Title is the folder and note name |
-| Idea | `id`, `title`, `notes`, `status`, `project_id` | `project_id` is nullable (Unassigned). `notes` is the Markdown body. `status` is a global workflow column. Optional: `priority`, `start`, `due`, `tags`, `estimate`, `completed` |
+| Project | `id`, `title`, `outcome`, `status`, `lane` | status is `active` or `archived`. `lane` is `current`, `next`, or `done` and places the Project card in a lane on the Projects page. Title is the folder and note name |
+| Idea | `id`, `title`, `notes`, `status`, `project_id` | `project_id` is nullable (Unassigned). `notes` is the Markdown body. `status` is a note order row (`Current`, `Next`, or `Archive` by default). Optional: `start`, `due`, `tags`, `estimate`, `completed`. Legacy stages (`Inbox`, `Draft`, `Organised`, `Archive`) become visible coloured tags on the specific note. Notes with no project appear directly inside the Current, Next, and Done boxes alongside project cards, with Archive notes in Done. Tags are also shown as coloured pills in place of priority, each with its own colour |
 | Task | `id`, `title`, `status`, `idea_id` | `idea_id` is nullable (standalone task). status is `todo`, `in-progress` or `done`. Optional: `priority`, `due`, `completed` |
 | TimeBox | `id`, `title`, `mode`, `date`, `start_time`, `end_time`, `timezone` | Stored in `Skyline/Timeboxes/`. `mode` is `event`, `idea`, `projects`, or `play`. Optional: `repeat_days`, `skipped_dates`, `idea_id`, `task_id`, `included_projects`, `excluded_projects` |
 
@@ -81,9 +81,8 @@ status: active
 ---
 type: idea
 id: idea_e5f6a7b8
-status: Organised
+status: Current
 project_id: proj_a1b2c3d4
-priority: medium
 due: 2026-12-20
 tags: [writing]
 ---
@@ -108,17 +107,17 @@ Identifiers are short prefixed random slugs (`proj_`, `idea_`, `task_`). A folde
 
 A split page (wireframe 1):
 
-- **Left, Tasks**: numbered cards with a circular status toggle. Tasks are grouped into collapsible **Due Soon**, **Next**, **Later**, and **Done** buckets chosen by the user, sorted by due date, then priority within each bucket. Drag a card between buckets to re-bucket it, or drop it on Done to complete it. Each card shows a due badge, priority, and the derived `Project / Idea` link. New tasks default to Later.
-- **Right, Ideas**: a dotted canvas with the configured Priorities columns (default Draft and Organised). One section per active project that has at least one idea in those columns. Empty cells show a dashed "Empty" slot that still accepts drops. Cards open the note on click and can be dragged between columns.
+- **Left, Tasks**: numbered cards with a circular status toggle. Tasks are grouped into collapsible **Current**, **Next**, and **Done** buckets chosen by the user, sorted by due date, then priority within each bucket. Drag a card between buckets to re-bucket it, or drop it on Done to complete it. Each card shows a due badge, priority, and the derived `Project / Idea` link. New tasks default to Next.
+- **Right, Ideas**: a dotted canvas with the configured note order rows (default Current, Next, Archive). Standalone notes outside projects appear directly inside the Current, Next, and Done boxes alongside project cards, with Archive notes in Done. Empty cells show a dashed "Empty" slot that still accepts drops. Cards open the note on click and can be dragged between rows.
 
 ### Ideas view (page 2)
 
 A matrix (wireframe 2):
 
-- Projects down the left (folder icon, name, outcome), stages across the top (Inbox, Draft, Organised, Archive, each with an icon and count)
+- Project cards grouped into draggable Current, Next, and Done lanes; each card contains its notes, and stages such as Inbox, Draft, Organised, and Archive are shown as visible note tags
 - Empty cells show a dotted "+ Add idea" box that opens inline add
 - Cells with ideas show cards, grouped into a collapsible tree when groups exist
-- Toolbar: "New project" and "New idea"; focus on one project; collapsible rows
+- Toolbar: "New project" and "New idea"
 - On mobile a project list leads into a focus view with a switch to the full matrix
 
 ### Calendar view (page 3)
@@ -127,19 +126,19 @@ A matrix (wireframe 2):
 - Unified time-box blocks with optional weekly repeat (`Mon-Fri`, `Sat-Sun`, or custom weekdays):
   - **Idea Focus**: links one Idea and optionally one of its Tasks; while active, Priorities focuses on that Idea and either the selected Task or all linked Tasks, and Ideas view focuses on its Project
   - **Project Hours**: sets each Project (plus Unassigned) to Neither, Include, or Exclude; while active, Priorities and Ideas filter accordingly (with a toolbar override toggle), while Calendar always shows the full schedule
-  - **Play**: open free-time slot with a Play Picker (Recommended, Neglected, High priority, Fits block, and Surprise me shuffle); assigning an Idea to a recurring Play block applies only to that single date
+  - **Play**: open free-time slot with a Play Picker (Recommended, Neglected, Fits block, and Surprise me shuffle); assigning an Idea to a recurring Play block applies only to that single date
 
 ## Behaviour
 
 - **Single-action Focus**: start from any active Task or Note Focus time-box. Show only the Task, linked working note, next unchecked checklist item, optional countdown, and essential session controls. Pause, resume, complete, choose another Task, or extend a timed session by 15 minutes without editing the calendar block.
-- **Distraction capture**: save a thought as an Unassigned note or a standalone Later task and restore the previous workspace leaf. Opening a working note does not clear Focus; a command returns to the session.
+- **Distraction capture**: save a thought as an Unassigned note or a standalone Next task and restore the previous workspace leaf. Opening a working note does not clear Focus; a command returns to the session.
 - **Gentle WIP limits**: ask before switching Focus and return other in-progress Tasks to To do. Warn quietly when more than one Task is in progress or Next exceeds the configurable advisory limit.
 - **Quick add idea** and **quick add task**: modals, plus inline add from any Ideas cell and a plus button in the Tasks pane
 - **Task toggle**: clicking the circle marks a task done (stamping `completed`); clicking again returns it to todo
 - **Move idea between stages**: updates `status` (and `completed` when entering the complete column)
 - **Move idea between projects or groups**: moves the file and updates `project_id`; never overwrites; Undo toast
 - **Add task from an idea**: card menu entry pre-links `idea_id`
-- **Ordering**: ideas by priority, due date, title; tasks by due date, priority, in-progress first, title; done tasks last
+- **Ordering**: ideas by tags, due date, title; tasks by due date, priority, in-progress first, title; done tasks last
 - **Needs attention**: an idea whose status is not a configured column appears in a temporary column rather than disappearing
 
 ## Settings
@@ -147,13 +146,13 @@ A matrix (wireframe 2):
 - Root folder (default `Skyline`)
 - Tasks folder name (default `Tasks`)
 - Default view (Priorities or Ideas)
-- Workflow columns (add, rename, reorder, remove, mark one as complete)
-- Per-project workflow column subsets (all global columns by default)
+- Projects page lanes (Current, Next, Done) with draggable project cards; project menu includes lane moves on mobile
+- Per-project work order subsets (all global stages by default)
 - Hidden global columns and hidden projects (nothing hidden by default)
-- Priorities columns (which columns appear in the Priorities view; default Draft and Organised)
+- Priorities rows (which stages appear in Priorities; default Current, Next, Archive)
 - Due soon window in days (default 7)
 - Advisory Next task limit (default 3; zero disables the reminder)
-- Default priority
+- Default task priority
 - Show archived projects
 - Show note content on cards
 

@@ -18,6 +18,7 @@ import { VaultService } from "./vaultService";
 
 const UNASSIGNED_VALUE = "__unassigned__";
 const STANDALONE_IDEA_VALUE = "__standalone__";
+const NEW_PROJECT_VALUE = "__new_project__";
 
 export function formatIdeaOptionLabel(
 	idea: SkylineIdea,
@@ -75,7 +76,6 @@ export class QuickAddIdeaModal extends Modal {
 	private selectedProjectId: string | null;
 	private groupPath: string;
 	private selectedStatus: string;
-	private selectedPriority: Priority;
 	private selectedColour: SkylineColour;
 	private inPriorities: boolean;
 	private startDate = "";
@@ -106,8 +106,7 @@ export class QuickAddIdeaModal extends Modal {
 		this.selectedStatus =
 			defaults.status && availableColumns.includes(defaults.status)
 				? defaults.status
-				: availableColumns[0] ?? settings.columns[0] ?? "Inbox";
-		this.selectedPriority = settings.defaultPriority;
+				: availableColumns[0] ?? settings.columns[0] ?? "Current";
 		this.selectedColour = defaults.colour ?? "";
 		this.inPriorities = defaults.inPriorities ?? false;
 	}
@@ -154,7 +153,7 @@ export class QuickAddIdeaModal extends Modal {
 				this.getSelectedProject()?.folderName ?? null
 			);
 			if (!availableColumns.includes(this.selectedStatus)) {
-				this.selectedStatus = availableColumns[0] ?? this.settings.columns[0] ?? "Inbox";
+				this.selectedStatus = availableColumns[0] ?? this.settings.columns[0] ?? "Current";
 			}
 			statusDropdown.selectEl.empty();
 			for (const column of availableColumns) {
@@ -217,16 +216,16 @@ export class QuickAddIdeaModal extends Modal {
 			});
 		});
 
-		new Setting(contentEl).setName("Priority").addDropdown((dropdown) => {
-			dropdown.addOption("", "None");
-			dropdown.addOption("low", "Low");
-			dropdown.addOption("medium", "Medium");
-			dropdown.addOption("high", "High");
-			dropdown.setValue(this.selectedPriority);
-			dropdown.onChange((val) => {
-				this.selectedPriority = val as Priority;
+		new Setting(contentEl)
+			.setName("Tags")
+			.setDesc("Comma or space separated (for example, design, v1). Each tag is shown as a coloured pill.")
+			.addText((text) => {
+				text.setPlaceholder("e.g. writing, v1");
+				text.inputEl.addClass("skyline-input-full");
+				text.onChange((val) => {
+					this.tagsInput = val;
+				});
 			});
-		});
 
 		const colourSetting = new Setting(contentEl).setName("Colour");
 		renderColourPickerControl(colourSetting.controlEl, this.selectedColour, (val) => {
@@ -255,17 +254,6 @@ export class QuickAddIdeaModal extends Modal {
 				this.dueDate = val;
 			});
 		});
-
-		new Setting(contentEl)
-			.setName("Tags")
-			.setDesc("Comma or space separated (for example, design, v1).")
-			.addText((text) => {
-				text.setPlaceholder("e.g. writing, v1");
-				text.inputEl.addClass("skyline-input-full");
-				text.onChange((val) => {
-					this.tagsInput = val;
-				});
-			});
 
 		new Setting(contentEl)
 			.setName("Estimate")
@@ -311,7 +299,6 @@ export class QuickAddIdeaModal extends Modal {
 				project: proj,
 				groupPath: proj ? this.groupPath : "",
 				status: this.selectedStatus,
-				priority: this.selectedPriority,
 				colour: this.selectedColour,
 				inPriorities: this.inPriorities,
 				start: this.startDate,
@@ -331,6 +318,64 @@ export class QuickAddIdeaModal extends Modal {
 			const msg = err instanceof Error ? err.message : String(err);
 			new Notice(msg);
 		}
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+export class EditTagsModal extends Modal {
+	private tagsInput: string;
+
+	constructor(
+		app: App,
+		private readonly heading: string,
+		private readonly description: string,
+		initialTags: string[],
+		private readonly onSave: (tags: string[]) => void
+	) {
+		super(app);
+		this.tagsInput = initialTags.join(", ");
+	}
+
+	onOpen(): void {
+		applyActiveSkylineTheme(this.modalEl);
+		const { contentEl } = this;
+		contentEl.empty();
+		contentEl.addClass("skyline-modal");
+
+		new Setting(contentEl).setName(this.heading).setHeading();
+		new Setting(contentEl)
+			.setName("Tags")
+			.setDesc(this.description)
+			.addText((text) => {
+				text.setPlaceholder("e.g. writing, v1");
+				text.setValue(this.tagsInput);
+				text.inputEl.addClass("skyline-input-full");
+				text.onChange((val) => {
+					this.tagsInput = val;
+				});
+				text.inputEl.addEventListener("keydown", (e: KeyboardEvent) => {
+					if (e.key === "Enter" && !e.shiftKey) {
+						e.preventDefault();
+						this.submit();
+					}
+				});
+				window.setTimeout(() => text.inputEl.focus(), 20);
+			});
+
+		const footer = contentEl.createDiv({ cls: "skyline-modal-footer" });
+		footer.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
+		footer
+			.createEl("button", { text: "Save tags", cls: "mod-cta" })
+			.addEventListener("click", () => this.submit());
+	}
+
+	private submit(): void {
+		const tags = normalizeTags(this.tagsInput);
+		this.close();
+		this.onSave(tags);
 	}
 
 	onClose(): void {
@@ -367,7 +412,7 @@ export class QuickAddTaskModal extends Modal {
 		super(app);
 		this.selectedIdeaId = defaults.ideaId ?? null;
 		this.selectedStatus = defaults.status ?? "todo";
-		this.selectedBucket = defaults.bucket ?? "later";
+		this.selectedBucket = defaults.bucket ?? "next";
 		this.selectedPriority = settings.defaultPriority;
 		this.selectedColour = defaults.colour ?? "";
 	}
@@ -433,9 +478,8 @@ export class QuickAddTaskModal extends Modal {
 			});
 
 		new Setting(contentEl).setName("Bucket").addDropdown((dropdown) => {
-			dropdown.addOption("due-soon", "Due Soon");
+			dropdown.addOption("current", "Current");
 			dropdown.addOption("next", "Next");
-			dropdown.addOption("later", "Later");
 			dropdown.setValue(this.selectedBucket);
 			dropdown.onChange((val) => {
 				this.selectedBucket = val as TaskBucket;
@@ -471,7 +515,7 @@ export class QuickAddTaskModal extends Modal {
 		new Setting(contentEl)
 			.setName("Start date")
 			.setDesc(
-				"Shown on Calendar in the task colour. Appears in Later when far away, Next when approaching, and Due Soon on the start day."
+				"Shown on Calendar in the task colour. Appears in Next when far away and in Current when approaching or on the start day."
 			)
 			.addText((text) => {
 				text.inputEl.type = "date";
@@ -544,7 +588,8 @@ export class ProjectModal extends Modal {
 		private readonly onSaved?: (
 			projectName: string,
 			renamedFromFolder?: string,
-			isNewProject?: boolean
+			isNewProject?: boolean,
+			project?: SkylineProject
 		) => void,
 		private readonly onRequestDelete?: (project: SkylineProject) => void
 	) {
@@ -661,7 +706,7 @@ export class ProjectModal extends Modal {
 				});
 				this.close();
 				new Notice(`Created project "${created.title}".`);
-				this.onSaved?.(created.title, undefined, true);
+				this.onSaved?.(created.title, undefined, true, created);
 			}
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
@@ -799,16 +844,18 @@ export class MoveIdeaModal extends Modal {
 	private targetStatus: string;
 	private targetProjectId: string | null;
 	private targetGroup: string;
+	private projects: SkylineProject[];
 
 	constructor(
 		app: App,
 		private readonly idea: SkylineIdea,
 		private readonly vaultService: VaultService,
 		private readonly settings: SkylineSettings,
-		private readonly projects: SkylineProject[],
+		projects: SkylineProject[],
 		private readonly projectGroups: Map<string, string[]>
 	) {
 		super(app);
+		this.projects = [...projects];
 		this.targetProjectId = idea.projectId;
 		const availableColumns = getProjectWorkflowColumns(
 			settings,
@@ -837,6 +884,7 @@ export class MoveIdeaModal extends Modal {
 		let datalistEl: HTMLDataListElement | null = null;
 		let groupSettingEl: HTMLElement | null = null;
 		let statusDropdown: DropdownComponent | null = null;
+		let projectDropdown: DropdownComponent | null = null;
 
 		const refreshGroups = (): void => {
 			if (!datalistEl || !groupSettingEl || !groupInputEl) return;
@@ -871,13 +919,45 @@ export class MoveIdeaModal extends Modal {
 			statusDropdown.setValue(this.targetStatus);
 		};
 
-		new Setting(contentEl).setName("Project").addDropdown((dropdown) => {
-			dropdown.addOption(UNASSIGNED_VALUE, UNASSIGNED_LABEL);
+		const refreshProjectOptions = (): void => {
+			if (!projectDropdown) return;
+			projectDropdown.selectEl.empty();
+			projectDropdown.addOption(UNASSIGNED_VALUE, UNASSIGNED_LABEL);
+			projectDropdown.addOption(NEW_PROJECT_VALUE, "+ New project...");
 			for (const proj of this.projects) {
-				dropdown.addOption(proj.id, proj.title);
+				projectDropdown.addOption(proj.id, proj.title);
 			}
-			dropdown.setValue(this.targetProjectId ?? UNASSIGNED_VALUE);
+			const selectedValue =
+				this.targetProjectId &&
+				this.projects.some((project) => project.id === this.targetProjectId)
+					? this.targetProjectId
+					: UNASSIGNED_VALUE;
+			projectDropdown.setValue(selectedValue);
+		};
+
+		new Setting(contentEl).setName("Project").addDropdown((dropdown) => {
+			projectDropdown = dropdown;
+			refreshProjectOptions();
 			dropdown.onChange((val) => {
+				if (val === NEW_PROJECT_VALUE) {
+					dropdown.setValue(this.targetProjectId ?? UNASSIGNED_VALUE);
+					new ProjectModal(
+						this.app,
+						this.vaultService,
+						null,
+						(_folderName, _renamedFrom, _isNewProject, created) => {
+							if (!created) return;
+							this.projects = [...this.projects, created];
+							this.targetProjectId = created.id;
+							this.targetGroup = "";
+							if (groupInputEl) groupInputEl.value = "";
+							refreshProjectOptions();
+							refreshGroups();
+							refreshStatuses();
+						}
+					).open();
+					return;
+				}
 				const nextProjId = val === UNASSIGNED_VALUE ? null : val;
 				const nextProj = nextProjId
 					? this.projects.find((p) => p.id === nextProjId) ?? null

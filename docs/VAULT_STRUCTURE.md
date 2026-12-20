@@ -17,29 +17,27 @@ Check **Settings → Skyline** before migrating. The defaults are:
 | Timeboxes folder | `Timeboxes` | A reserved folder directly below the root for Calendar time-box notes. It is never a Project. |
 | Direction folder | `Direction` (fixed) | A reserved folder directly below the root for the live Direction matrix and Journey logs. It is never a Project. |
 | Default timezone | System timezone | Timezone used to display the Calendar view and to date Direction logs. Events in other timezones convert to this view automatically. |
-| Workflow columns | `Inbox`, `Draft`, `Organised`, `Archive` | Valid Idea statuses, in stage order. They appear as stage rows on the Projects page. |
-| Complete column | `Archive` | Entering this column stamps an Idea's `completed` date. Hidden as a stage row on the Projects page by default. |
-| Priorities membership | Not pinned | Ideas appear in Priorities only when `in_priorities: true`. Any workflow status can be pinned. |
+| Project lanes | `Current`, `Next`, `Done` | Projects page groups Projects into three draggable rows. Stored as `lane` (`current`, `next`, or `done`) on the Project note; missing values default to `current`. |
+| Note order stages | `Current`, `Next`, `Archive` | Stages for notes. Notes outside projects render directly inside the Current, Next, and Done boxes alongside project cards, with Archive notes in Done. |
+| Legacy note stages | `Inbox`, `Draft`, `Organised`, `Archive` | Older note stages become coloured tags visible on the specific note. Notes live inside their Project card. |
+| Priorities membership | Not pinned | Ideas appear in Priorities only when `in_priorities: true`. Any Idea can be pinned. |
 | Next task limit | `3` | Advisory reminder only. `0` disables it. Focus switching also helps keep one Task in progress. |
-| Project workflow columns | No overrides | Every Project and Unassigned notes use all global columns unless given a subset. |
-| Hidden columns | None | Global Idea statuses filtered from all views. |
+| Project order overrides | No overrides | Every Project and Unassigned notes use all note stages unless given a subset. |
+| Hidden columns | None | Global note statuses filtered from all views. |
 | Hidden projects | None | Project folders and their linked Tasks filtered from all views. |
-| Projects page columns | `4` (3 to 5) | Maximum Project columns shown on the Projects page. Extra Projects stay reachable from the Focus picker and the overflow project list. |
-| Projects page complete row | Hidden | The complete stage (`Archive` by default) is hidden as a stage row on the Projects page. Toggle **Show Archive on Projects page** in settings to display it. |
-| Project column order | Saved automatically | Project columns are draggable on the Projects page. The order is stored in plugin settings, not in notes, and can be reset. |
 
 The root, Tasks, and Timeboxes folder names are configurable. Replace the names in the examples below if your settings differ. An empty root folder setting means the vault root, so every non-hidden top-level folder except the Tasks, Timeboxes, and Direction folders becomes a Project.
 
-On the Projects page, Projects appear as columns and workflow stages as rows. Showing the top 3 to 5 Projects keeps the page focused: drag Project column headers to reorder them, use the Focus picker or overflow project list to bring another Project onto the board, or use the project context menu to move a column. Complete-stage notes stay safe while the complete stage is hidden by default. These preferences are stored in plugin settings under `projectsColumnLimit`, `projectColumnOrder`, and `projectsShowCompleteStage`.
+On the Projects page, Projects appear as cards in three stacked rows: `Current` (first), `Next`, and `Done`. Drag a project card header into another row to change its `lane` frontmatter. Each row header stays sticky as you scroll and shows the number of projects and notes in that row, with the Sort button beside those counts and the navigation buttons on the right: Current goes to Next, Next goes to Current or Done, and Done goes back to Next. Each project card shows up to 5 notes with a Show more button for the rest. Each project card contains that Project's notes and nested group folders. Notes outside projects appear directly inside those same three boxes alongside project cards: Current notes in Current, Next notes in Next, and Archive notes in Done, without needing a project. Legacy stage names (`Inbox`, `Draft`, `Organised`, `Archive`) stay visible as tags on each note.
 
 ### Per-project workflow subsets
 
-Under **Settings → Skyline → Project visibility & workflow columns**, each existing Project can use all global columns or a selected subset. For example:
+Under **Settings → Skyline → Project visibility & note order stages**, each existing Project can use all global rows or a selected subset. For example:
 
-- `Journal` can allow only `Organised`.
-- `Archive` can allow only `Archive`.
-- `Writing` can allow only `Draft` and `Organised`.
-- `Unassigned files` can allow only `Inbox` and `Draft` using the first settings row.
+- `Journal` can allow only `Current`.
+- `Done` can allow only `Done`.
+- `Writing` can allow only `Current` and `Next`.
+- `Unassigned files` can allow only `Next` and `Archive` using the first settings row.
 
 Projects and Unassigned notes without an override continue to use every global column, including columns added later. Every restricted Project and Unassigned notes must keep at least one column. Project overrides are stored in plugin settings under `projectColumnOverrides`, keyed by exact Project folder name, not in note frontmatter. The Unassigned subset is stored separately as `unassignedColumns`. Renaming a Project folder requires reviewing its override.
 
@@ -51,8 +49,8 @@ Right-click any visible workflow stage row header or Project column header on th
 
 Use the eye buttons in settings to hide or restore items in both Priorities and Projects views:
 
-- Each global column under **Workflow columns** has an eye button. At least one global column remains visible.
-- Each Project under **Project visibility & workflow columns** has its own eye button. For example, hiding `Assets` removes that Project column and its Ideas from both views. Tasks linked to its Ideas are also hidden; standalone Tasks and Tasks linked to unassigned Ideas remain visible.
+- Each global row under **Note order stages** has an eye button. At least one global row remains visible.
+- Each Project under **Project visibility & note order stages** has its own eye button. For example, hiding `Assets` removes that Project column and its Ideas from both views. Tasks linked to its Ideas are also hidden; standalone Tasks and Tasks linked to unassigned Ideas remain visible.
 
 Visibility changes only plugin settings. No files, folders, IDs, statuses, or frontmatter are changed. Hidden Projects remain available when adding Ideas or Tasks, and hidden statuses remain valid for capture and moves. Ideas in a hidden column are intentionally filtered rather than shown under Needs attention. Restore hidden items using the same settings lists, which remain visible even when their board entries are hidden.
 
@@ -72,8 +70,8 @@ Existing notes do not need frontmatter merely to appear in Skyline.
 
 With no frontmatter:
 
-- A regular note in a Project or group is an Idea in that Project's first allowed workflow column, normally `Inbox`.
-- A regular note directly in the root is an unassigned Idea in the first allowed workflow column for Unassigned notes.
+- A regular note in a Project or group is an Idea in that Project's first allowed work-order stage, normally `Current`.
+- A regular note directly in the root is an unassigned Idea in the first allowed work-order stage for Unassigned notes.
 - A regular note in `Tasks/` is a Task with `status: todo`.
 - A regular note in `Timeboxes/` is a TimeBox only when it has valid `start_time`, `end_time`, and either `date` or `repeat_days`. Explicit `type: timebox` is recommended for imports.
 
@@ -136,7 +134,7 @@ Important details:
 - The Tasks, Timeboxes, and Direction folder names are matched case-insensitively, but use the exact configured names for clarity.
 - Keep Task and TimeBox notes directly in their reserved folders. Nested folders do not create board groups.
 - The Direction folder is fixed as `Direction/` directly below the configured root. Do not use it as a Project folder.
-- Project and group membership comes from the path. Do not create folders named after workflow statuses such as `Inbox` or `Draft` unless you intentionally want them to be groups.
+- Project and group membership comes from the path. Do not create folders named after work-order or legacy stages such as `Current`, `Next`, `Done`, `Inbox`, or `Draft` unless you intentionally want them to be groups.
 - Filenames supply note titles. A separate `title` frontmatter property is not used.
 - Use one Project note at most per Project folder. Skyline creates `<Project>.md`, or `_project.md` if that filename is already occupied.
 
@@ -156,6 +154,7 @@ type: project
 id: proj_content_01
 outcome: Publish a consistent weekly video series
 status: active
+lane: current
 colour: blue
 ---
 ```
@@ -166,6 +165,7 @@ colour: blue
 | `id` | Recommended | A unique stable string. Skyline generates IDs beginning with `proj_`. |
 | `outcome` | No | Free text displayed with the Project. |
 | `status` | No | `active` or `archived`; defaults to `active`. Archived Projects are hidden unless enabled in settings. |
+| `lane` | No | `current`, `next`, or `done`; defaults to `current` (or `done` for archived Projects without a lane). Projects with the same lane are grouped in that box on the Projects page. |
 | `colour` | No | Accent colour: `red`, `orange`, `yellow`, `green`, `blue`, or `purple`. Omit for none. `color` is accepted as an alias. |
 
 The note's filename becomes its display title. Naming it after its folder, as in `Content/Content.md`, is the clearest convention.
@@ -187,10 +187,9 @@ Fully described Idea:
 ```yaml
 ---
 type: idea
-id: idea_launch_short_01
+id: idea_launch_01
 project_id: proj_content_01
-status: Organised
-priority: high
+status: Current
 colour: purple
 in_priorities: true
 start: 2026-12-10
@@ -209,16 +208,19 @@ estimate: 3h
 | `type` | No | Omit for plain Obsidian notes (`idea` is accepted for backwards compatibility). Do not use `project`, `task`, or `timebox` on a Note. |
 | `id` | Optional; added automatically when linked | A unique stable string stamped automatically if a Task or TimeBox links to this note. |
 | `project_id` | No | Optional parent Project `id`; omitted by default since folder location determines the Project. |
-| `status` | No | One configured workflow column allowed for this Project. Missing status defaults to the Project's first allowed column. Matching is case-sensitive. |
-| `priority` | No | `high`, `medium`, or `low`. |
+| `status` | No | One configured note order stage allowed for this Project (`Current`, `Next`, or `Archive` by default). Missing status defaults to the Project's first allowed stage. Matching is case-sensitive. Legacy `Inbox`, `Draft`, and `Organised` values map into these rows; old `Archive` stays in Archive and all legacy stage names are shown as tags on the note. |
 | `colour` | No | `red`, `orange`, `yellow`, `green`, `blue`, or `purple`. Omit for none. `color` is accepted as an alias. |
 | `in_priorities` | No | Boolean `true` pins the Idea to Priorities. Omit it or set `false` to leave it unpinned. |
 | `start` | No | Prefer `YYYY-MM-DD`. |
 | `due` | No | Prefer `YYYY-MM-DD`. |
-| `tags` | No | YAML list, comma-separated string, or space-separated string. Inline `#tags` are also read. |
+| `tags` | No | YAML list, comma-separated string, or space-separated string. Inline `#tags` are also read. Each tag appears as a coloured pill in place of priority and keeps its own colour across notes. |
 | `estimate` | No | Free text such as `30m`, `3h`, or `2 days`. |
 | `completed` | No | Normally managed by Skyline when entering or leaving the complete column. |
-| `archived` | No | Boolean `true` excludes the note from Projects. Prefer the `Archive` status for normal board completion. |
+| `archived` | No | Boolean `true` excludes the note from Projects. Prefer the `Done` status for normal board completion. |
+
+Notes use tags instead of priority. A legacy `priority` value on a Note is ignored (and is not shown as a custom property); Tasks still use `priority`.
+
+When loading older notes, `Inbox` maps to `Next`, `Draft` and `Organised` map to `Current`, and `Archive` stays in `Archive` (an interim `Done` value also maps to `Archive`). The original stage name is kept visible as a coloured tag on that specific note. Notes outside projects appear directly inside the Current, Next, and Done boxes alongside project cards (Archive notes in Done), so old archived notes can simply exist without belonging to a Project. The underlying frontmatter is not rewritten until you move or edit the note.
 
 An unknown or project-disabled Idea status is not discarded. It appears in the temporary **Needs attention** row (or column in single-project views) so it can be remapped.
 
@@ -259,7 +261,7 @@ Book the venue and confirm the recording time.
 | `id` | Recommended | A unique stable string. Skyline generates IDs beginning with `task_`. |
 | `idea_id` | No | The linked Idea's exact `id`, not its filename or path. Omit it for a standalone Task. |
 | `status` | No | `todo`, `in-progress`, or `done`; defaults to `todo`. `in progress` is also accepted. |
-| `bucket` | No | Priorities task bucket: `due-soon`, `next`, or `later`; defaults to `later`. |
+| `bucket` | No | Priorities task bucket: `current` or `next`; defaults to `next`. Legacy `due-soon` maps to `current`, and `later` maps to `next`. |
 | `priority` | No | `high`, `medium`, or `low`. |
 | `colour` | No | `red`, `orange`, `yellow`, `green`, `blue`, or `purple`. Omit for none. `color` is accepted as an alias. |
 | `due` | No | Prefer `YYYY-MM-DD`. |
@@ -433,7 +435,7 @@ An agent or person migrating an existing vault should follow this order:
 2. **Back up the vault.** Use a full copy or a committed Git snapshot that includes the notes.
 3. **Inventory before moving.** List Markdown notes, folders, existing `type` and `id` values, statuses, links, attachments, filename collisions, and supplied calendar files or event details.
 4. **Propose a mapping.** For each item, record its old path, new path, entity type, status, and parent IDs. For TimeBoxes, also record mode, local date/times, timezone, recurrence, exceptions, and linked Idea or Project rules. Ask about ambiguous classifications or schedules instead of guessing.
-5. **Map old statuses deliberately.** Use the configured Idea columns allowed for each Idea's Project and for Unassigned files, or the valid Task statuses. Do not put Idea statuses such as `Draft` on Tasks or Task statuses such as `done` on Ideas.
+5. **Map old statuses deliberately.** Use the configured note order stages allowed for each Idea's Project and for Unassigned files (`Current`, `Next`, `Archive` by default), or the valid Task statuses. Legacy Idea stages `Inbox`, `Draft`, `Organised`, and `Archive` are mapped to note order rows and kept as note tags. Notes outside projects can remain at the root and appear directly inside the Current, Next, and Done boxes alongside project cards, with Archive notes in Done. Do not put Idea stages such as `Draft` on Tasks or Task statuses such as `done` on Ideas.
 6. **Preserve content.** Keep Markdown bodies, unknown frontmatter, tags, aliases, and attachment locations. Add or change only the fields required by the approved mapping.
 7. **Avoid data loss.** Never overwrite a destination file. Resolve same-name collisions explicitly. Keep existing IDs unless they collide; never reuse an ID for two entities.
 8. **Preserve links.** Prefer moving or renaming through Obsidian so it can update links. If using filesystem tools, update affected wikilinks, Markdown links, embeds, and link aliases, then verify them in Obsidian.
@@ -449,7 +451,7 @@ Give this prompt and your notes, task lists, calendar files, or event details to
 ```text
 Migrate my Obsidian notes, tasks, ideas, calendar events, and time-boxes into Skyline.
 
-Read docs/VAULT_STRUCTURE.md if available and follow it. Confirm my actual settings in .obsidian/plugins/skyline/data.json, especially rootFolder, tasksFolder, timeboxesFolder, defaultTimezone, columns, projectColumnOverrides, and unassignedColumns. Defaults are Skyline/, Tasks/, Timeboxes/, Inbox/Draft/Organised/Archive, and the system timezone.
+Read docs/VAULT_STRUCTURE.md if available and follow it. Confirm my actual settings in .obsidian/plugins/skyline/data.json, especially rootFolder, tasksFolder, timeboxesFolder, defaultTimezone, columns, projectColumnOverrides, and unassignedColumns. Defaults are Skyline/, Tasks/, Timeboxes/, Current/Next/Archive, and the system timezone.
 
 Start in dry-run mode:
 1. Verify that a complete restorable backup exists before writing anything.

@@ -157,7 +157,7 @@ describe("Calendar month and year ranges", () => {
 		]);
 	});
 
-	it("places tasks with start dates into Later, Next when approaching, and Due Soon on start day", () => {
+	it("places tasks with start dates into Current once started and Next otherwise", () => {
 		const entries: RawNoteEntry[] = [
 			{
 				path: "Skyline/Tasks/Far future task.md",
@@ -203,20 +203,22 @@ describe("Calendar month and year ranges", () => {
 			{ ...DEFAULT_SETTINGS, prioritiesTimeframe: "week" },
 			{ todayIso: "2026-12-17" }
 		);
-		expect(ws.priorities.laterTasks.map((r) => r.task.title)).toEqual(["Far future task"]);
-		expect(ws.priorities.nextTasks.map((r) => r.task.title)).toEqual(["Upcoming task"]);
-		expect(ws.priorities.dueSoonTasks.map((r) => r.task.title)).toEqual(["Started task"]);
+		expect(ws.priorities.nextTasks.map((r) => r.task.title)).toEqual([
+			"Far future task",
+			"Upcoming task",
+		]);
+		expect(ws.priorities.currentTasks.map((r) => r.task.title)).toEqual(["Started task"]);
 		expect(ws.priorities.totalActiveTasks).toBe(3);
 
 		const upcoming = ws.tasks.find((r) => r.task.title === "Upcoming task")!.task;
-		expect(classifyTaskBucket(upcoming, "2026-12-17", "day")).toBe("later");
+		expect(classifyTaskBucket(upcoming, "2026-12-17", "day")).toBe("next");
 		expect(classifyTaskBucket(upcoming, "2026-12-17", "week")).toBe("next");
-		expect(classifyTaskBucket(upcoming, "2026-12-20", "day")).toBe("due-soon");
+		expect(classifyTaskBucket(upcoming, "2026-12-20", "day")).toBe("current");
 
-		const dueInTwoWeeks = { ...upcoming, start: null, due: "2026-12-30", bucket: "later" as const };
-		expect(classifyTaskBucket(dueInTwoWeeks, "2026-12-17", "day")).toBe("later");
-		expect(classifyTaskBucket(dueInTwoWeeks, "2026-12-17", "week")).toBe("later");
-		expect(classifyTaskBucket(dueInTwoWeeks, "2026-12-17", "month")).toBe("due-soon");
+		const dueInTwoWeeks = { ...upcoming, start: null, due: "2026-12-30", bucket: "next" as const };
+		expect(classifyTaskBucket(dueInTwoWeeks, "2026-12-17", "day")).toBe("next");
+		expect(classifyTaskBucket(dueInTwoWeeks, "2026-12-17", "week")).toBe("next");
+		expect(classifyTaskBucket(dueInTwoWeeks, "2026-12-17", "month")).toBe("current");
 
 		expect(getPrioritiesTimeframeDates("2026-12-17", "day")).toHaveLength(1);
 		expect(getPrioritiesTimeframeDates("2026-12-17", "week")).toHaveLength(7);

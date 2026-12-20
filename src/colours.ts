@@ -19,6 +19,26 @@ export const SKYLINE_COLOUR_OPTIONS: SkylineColourOption[] = [
 	{ value: "purple", label: "Purple", swatchHex: "#8a5cf6" },
 ];
 
+const TAG_COLOUR_PALETTE: readonly NamedSkylineColour[] = [
+	"blue",
+	"green",
+	"purple",
+	"orange",
+	"red",
+	"yellow",
+];
+
+/** Stable colour for a tag name, so each tag keeps its own colour across notes. */
+export function tagColour(tag: string): NamedSkylineColour {
+	const cleaned = tag.trim().replace(/^#+/, "").toLowerCase();
+	let hash = 2166136261;
+	for (let i = 0; i < cleaned.length; i++) {
+		hash ^= cleaned.charCodeAt(i);
+		hash = Math.imul(hash, 16777619);
+	}
+	return TAG_COLOUR_PALETTE[(hash >>> 0) % TAG_COLOUR_PALETTE.length]!;
+}
+
 const NAMED_SET = new Set<string>(
 	SKYLINE_COLOUR_OPTIONS.map((option) => option.value).filter((v) => v !== "")
 );
