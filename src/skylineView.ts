@@ -146,6 +146,8 @@ export class SkylineView extends ItemView {
 	private columnSortBy = new Map<string, NoteSortBy>();
 	/** Per-column note content preview overrides in the Projects matrix */
 	private columnShowContent = new Map<string, boolean>();
+	/** Per-row Preview button state on the Projects page */
+	private laneShowContent = new Map<ProjectLane, boolean>();
 	/** Focused row key (e.g. "project:proj_123" or "unassigned"), or null for full overview */
 	private focusedRowKey: string | null = null;
 	/** On mobile Ideas view, a project list leads into Focus by default */
@@ -3377,6 +3379,10 @@ export class SkylineView extends ItemView {
 			.then(() => this.render());
 	}
 
+	private isLanePreviewEnabled(lane: ProjectLane): boolean {
+		return this.laneShowContent.get(lane) ?? this.plugin.settings.showNoteContent;
+	}
+
 	private renderProjectLanes(
 		container: HTMLElement,
 		workspace: SkylineWorkspaceModel,
@@ -3499,7 +3505,7 @@ export class SkylineView extends ItemView {
 				this.openNoteSortMenu(e);
 			});
 
-			const previewActive = settings.showNoteContent;
+			const previewActive = this.isLanePreviewEnabled(lane);
 			const previewBtn = actionGroup.createEl("button", {
 				cls: `skyline-project-lane-nav-btn skyline-project-lane-preview-btn ${
 					previewActive ? "is-active" : ""
@@ -3520,10 +3526,8 @@ export class SkylineView extends ItemView {
 			previewBtn.createSpan({ text: "Preview" });
 			previewBtn.addEventListener("click", (e) => {
 				e.stopPropagation();
-				void (async () => {
-					this.plugin.settings.showNoteContent = !this.plugin.settings.showNoteContent;
-					await this.plugin.saveSettings();
-				})();
+				this.laneShowContent.set(lane, !this.isLanePreviewEnabled(lane));
+				this.render();
 			});
 
 			const nav = tools.createDiv({ cls: "skyline-project-lane-nav" });
@@ -3594,10 +3598,18 @@ export class SkylineView extends ItemView {
 					});
 				}
 				for (const row of laneRows) {
-					this.renderProjectLaneCard(body, row, workspace, renderGen);
+					this.renderProjectLaneCard(
+						body,
+						row,
+						workspace,
+						renderGen,
+						previewActive
+					);
 				}
 				for (const idea of laneIdeas) {
-					this.renderIdeaCard(body, idea, workspace, renderGen);
+					this.renderIdeaCard(body, idea, workspace, renderGen, {
+						showContentOverride: previewActive,
+					});
 				}
 				this.renderAddNoteTrigger(
 					laneEl,
@@ -3651,7 +3663,8 @@ export class SkylineView extends ItemView {
 		parent: HTMLElement,
 		row: BoardRow,
 		workspace: SkylineWorkspaceModel,
-		renderGen: number
+		renderGen: number,
+		showContentOverride?: boolean
 	): void {
 		const project = row.project;
 		const settings = this.plugin.settings;
@@ -3833,7 +3846,14 @@ export class SkylineView extends ItemView {
 				? limitCellForDisplay(cell, previewLimit, settings.noteSortBy)
 				: null;
 			const displayCell = limited ? limited.visibleCell : cell;
-			this.renderCellContents(body, row, displayCell, workspace, renderGen);
+			this.renderCellContents(
+				body,
+				row,
+				displayCell,
+				workspace,
+				renderGen,
+				showContentOverride
+			);
 
 			if (limited && limited.hiddenCount > 0) {
 				const moreBtn = card.createEl("button", {
@@ -4991,14 +5011,16 @@ export class SkylineView extends ItemView {
 		row: BoardRow,
 		cell: BoardCell,
 		workspace: SkylineWorkspaceModel,
-		renderGen: number
+		renderGen: number,
+		showContentOverride?: boolean
 	): void {
 		const bodyEl = cellEl.createDiv({ cls: "skyline-cell-body" });
+		const contentOverride = showContentOverride ?? this.columnShowContent.get(cell.column);
 
 		if (cell.groups.length === 0) {
 			for (const idea of cell.ungroupedItems) {
 				this.renderIdeaCard(bodyEl, idea, workspace, renderGen, {
-					showContentOverride: this.columnShowContent.get(cell.column),
+					showContentOverride: contentOverride,
 				});
 			}
 		} else {
@@ -5009,7 +5031,8 @@ export class SkylineView extends ItemView {
 					cell,
 					groupNode,
 					workspace,
-					renderGen
+					renderGen,
+					showContentOverride
 				);
 			}
 
@@ -5039,7 +5062,7 @@ export class SkylineView extends ItemView {
 				});
 				for (const idea of cell.ungroupedItems) {
 					this.renderIdeaCard(ungroupedCards, idea, workspace, renderGen, {
-						showContentOverride: this.columnShowContent.get(cell.column),
+						showContentOverride: contentOverride,
 					});
 				}
 			}
@@ -5101,7 +5124,8 @@ export class SkylineView extends ItemView {
 		cell: BoardCell,
 		node: GroupTreeNode,
 		workspace: SkylineWorkspaceModel,
-		renderGen: number
+		renderGen: number,
+		showContentOverride?: boolean
 	): void {
 		const collapseKey = groupCollapseKey(row.key, cell.column, node.fullPath);
 		const isCollapsed = this.plugin.settings.collapsedGroups.includes(collapseKey);
@@ -5187,7 +5211,8 @@ export class SkylineView extends ItemView {
 
 			for (const idea of node.directItems) {
 				this.renderIdeaCard(contentEl, idea, workspace, renderGen, {
-					showContentOverride: this.columnShowContent.get(cell.column),
+					showContentOverride:
+						showContentOverride ?? this.columnShowContent.get(cell.column),
 				});
 			}
 
@@ -5198,7 +5223,8 @@ export class SkylineView extends ItemView {
 					cell,
 					child,
 					workspace,
-					renderGen
+					renderGen,
+					showContentOverride
 				);
 			}
 		}

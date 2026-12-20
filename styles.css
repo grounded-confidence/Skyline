@@ -7505,6 +7505,10 @@
 	min-height: 0;
 }
 
+.skyline-project-lane.is-collapsed .skyline-project-lane-tools {
+	display: none;
+}
+
 .skyline-project-lane.is-drop-target {
 	outline: 2px dashed var(--interactive-accent);
 	outline-offset: -4px;
